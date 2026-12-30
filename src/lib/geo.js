@@ -1,0 +1,49 @@
+// გარე რუკის სერვისები. მისამართები გარემოს ცვლადებით იცვლება (იხ. .env.example).
+const PHOTON = () => process.env.PHOTON_URL || 'https://photon.komoot.io';
+const OSRM = () => process.env.OSRM_URL || 'https://router.project-osrm.org';
+
+const cache = (globalThis.__dtGeo ??= new Map());
+async function getJson(url) {
+  const hit = cache.get(url);
+  if (hit && hit.until > Date.now()) return hit.data;
+  const res = await fetch(url, { headers: { 'User-Agent': 'DashTaxi/0.1' }, signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new Error(`geo ${res.status}`);
+  const data = await res.json();
+  if (cache.size > 2000) cache.clear();
+  cache.set(url, { data, until: Date.now() + 3600_000 });
+  return data;
+}
+
+const label = (p) => [...new Set([p.name, [p.street, p.housenumber].filter(Boolean).join(' '), p.city || p.county]
+  .filter(Boolean))].join(', ');
+const toPlace = (f) => ({ label: label(f.properties), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });
+
+export async function search(text) {
+  const url = `${PHOTON()}/api/?q=${encodeURIComponent(text)}&limit=6&lat=41.7151&lon=44.8271&bbox=39.9,41,46.8,43.7`;
+  return (await getJson(url)).features.map(toPlace).filter((p) => p.label);
+}
+export async function reverse({ lat, lon }) {
+  const data = await getJson(`${PHOTON()}/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`);
+  return data.features[0] ? toPlace(data.features[0]).label : '';
+}
+
+export function straightKm(a, b) {
+  const rad = (d) => (d * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+// მარშრუტი OSRM-დან; თუ სერვისი არ პასუხობს, მიახლოებითი მანძილი.
+export async function directions(a, b) {
+  try {
+    const data = await getJson(`${OSRM()}/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=simplified&geometries=geojson`);
+    const r = data.routes[0];
+    return { distanceM: Math.round(r.distance), durationS: Math.round(r.duration),
+      path: r.geometry.coordinates.map(([lon, lat]) => [lat, lon]), estimated: false };
+  } catch {
+    const km = straightKm(a, b) * 1.35;
+    return { distanceM: Math.round(km * 1000), durationS: Math.round((km / 25) * 3600),
+      path: [[a.lat, a.lon], [b.lat, b.lon]], estimated: true };
+  }
+}
