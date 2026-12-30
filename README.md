@@ -53,6 +53,10 @@ sudo certbot --nginx -d dashtaxi.online -d www.dashtaxi.online
 
 თუ `dashtaxi.online`-ზე ახლა სხვა საიტია მიბმული, ჯერ ის კონფიგურაცია უნდა გამოირთოს.
 
+### ძველი საიტის ჩანაცვლება dashtaxi.online-ზე
+
+`./deploy.sh`-ის შემდეგ: `./replace-old.sh`. საიტის შემოწმების შემდეგ ძველის ფაილების წასაშლელად: `./replace-old.sh --delete`.
+
 **განახლება:** `git pull && sudo ./deploy.sh`
 
 **ბაზის ასლი:** `sudo docker compose exec -T db pg_dump -U postgres dash > backup.sql`
