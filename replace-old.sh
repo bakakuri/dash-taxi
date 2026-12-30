@@ -22,7 +22,7 @@ if [ "${1:-}" = "--delete" ]; then
 fi
 
 PORT=$(sed -n 's/^APP_PORT=//p' .env 2>/dev/null)
-[ -n "$PORT" ] && curl -fsS "http://127.0.0.1:$PORT/api/config" >/dev/null ||
+[ -n "$PORT" ] && curl -fsS --retry 40 --retry-delay 3 --retry-all-errors "http://127.0.0.1:$PORT/api/config" >/dev/null ||
   { echo "ახალი საიტი არ პასუხობს (ჯერ ./deploy.sh). ძველს არ შევეხე."; exit 1; }
 mkdir -p "$B" && chmod 700 "$B"
 
