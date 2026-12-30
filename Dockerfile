@@ -3,7 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-RUN npm run build
+# 1 GB RAM-იან სერვერზე აწყობამ swap-ის გამოყენება უნდა შეძლოს
+RUN NODE_OPTIONS=--max-old-space-size=1024 npm run build
 
 FROM node:22-alpine
 WORKDIR /app
