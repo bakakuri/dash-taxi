@@ -32,7 +32,7 @@ docker compose up -d --build
 docker compose ps
 
 if grep -q '^COMPOSE_PROFILES=$' .env && command -v caddy >/dev/null; then
-  echo "საიტი ჩართულია შიდა პორტზე. დომენის მისაბმელად გაუშვი: ./add-caddy.sh"
+  echo "საიტი ჩართულია შიდა პორტზე. დომენის მისაბმელად: ./add-caddy.sh <დომენი> (იხ. README)"
 elif grep -q '^COMPOSE_PROFILES=$' .env; then
   PORT=$(sed -n 's/^APP_PORT=//p' .env)
   cat > nginx-dashtaxi.conf <<CONF
