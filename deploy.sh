@@ -18,5 +18,32 @@ if [ ! -f .env ]; then
   echo "ადმინის პაროლი (შეინახე): $ADMIN"
 fi
 
+busy() { [ -n "$(ss -ltnH "sport = :$1")" ]; }
+
+# პირველ გაშვებაზე ვარჩევთ რეჟიმს. სერვერზე არსებულ საიტებს არაფერს ვუცვლით.
+if ! grep -q '^COMPOSE_PROFILES=' .env; then
+  PORT=3000
+  while busy "$PORT"; do PORT=$((PORT + 1)); done
+  if busy 80 || busy 443; then PROFILE=; else PROFILE=caddy; fi
+  printf 'APP_PORT=%s\nCOMPOSE_PROFILES=%s\n' "$PORT" "$PROFILE" >> .env
+fi
+
 docker compose up -d --build
 docker compose ps
+
+if grep -q '^COMPOSE_PROFILES=$' .env; then
+  PORT=$(sed -n 's/^APP_PORT=//p' .env)
+  cat > nginx-dashtaxi.conf <<CONF
+server {
+    listen 80;
+    server_name dashtaxi.online www.dashtaxi.online;
+    location / {
+        proxy_pass http://127.0.0.1:$PORT;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+CONF
+  echo "80/443 დაკავებულია: საიტი ჩართულია 127.0.0.1:$PORT-ზე. არსებულ ვებსერვერს დაამატე nginx-dashtaxi.conf (იხ. README)."
+fi

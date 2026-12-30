@@ -13,6 +13,7 @@ services:
   app:
     build: .
     restart: unless-stopped
+    ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
     environment:
       DATABASE_URL: postgres://postgres:${DB_PASSWORD}@db:5432/dash
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
@@ -22,6 +23,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
   caddy:
+    profiles: [caddy]   # მხოლოდ მაშინ, როცა 80/443 თავისუფალია
     image: caddy:2-alpine
     restart: unless-stopped
     ports: ["80:80", "443:443"]

@@ -35,6 +35,20 @@ sudo ./deploy.sh
 
 ადმინის პაროლი ეკრანზე ერთხელ დაიბეჭდება (ასევე ინახება `.env` ფაილში).
 
+### თუ სერვერზე სხვა საიტიც მუშაობს
+
+`deploy.sh` თვითონ ხვდება, რომ 80/443 დაკავებულია: Caddy არ ირთვება, საიტი მხოლოდ `127.0.0.1`-ზე ეშვება და არსებულ საიტს არაფერი ეცვლება. Nginx-ის შემთხვევაში:
+
+```sh
+sudo cp nginx-dashtaxi.conf /etc/nginx/sites-available/dashtaxi
+sudo ln -s /etc/nginx/sites-available/dashtaxi /etc/nginx/sites-enabled/dashtaxi
+sudo nginx -t && sudo systemctl reload nginx
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d dashtaxi.online -d www.dashtaxi.online
+```
+
+თუ `dashtaxi.online`-ზე ახლა სხვა საიტია მიბმული, ჯერ ის კონფიგურაცია უნდა გამოირთოს.
+
 **განახლება:** `git pull && sudo ./deploy.sh`
 
 **ბაზის ასლი:** `sudo docker compose exec -T db pg_dump -U postgres dash > backup.sql`
