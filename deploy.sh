@@ -18,7 +18,7 @@ if [ ! -f .env ]; then
   echo "ადმინის პაროლი (შეინახე): $ADMIN"
 fi
 
-busy() { [ -n "$(ss -ltnH "sport = :$1")" ]; }
+busy() { awk -v p="$(printf ':%04X' "$1")" '$4=="0A" && index($2,p) {f=1} END {exit !f}' /proc/net/tcp*; }
 
 # პირველ გაშვებაზე ვარჩევთ რეჟიმს. სერვერზე არსებულ საიტებს არაფერს ვუცვლით.
 if ! grep -q '^COMPOSE_PROFILES=' .env; then
