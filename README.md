@@ -16,6 +16,7 @@
 **2. VPS-ს მიეცი რეპოზიტორიის წაკითხვის უფლება** (VPS-ის ტერმინალში):
 
 ```sh
+mkdir -p ~/.ssh && chmod 700 ~/.ssh
 ssh-keygen -t ed25519 -f ~/.ssh/dash_taxi -N ""
 cat ~/.ssh/dash_taxi.pub
 ```
