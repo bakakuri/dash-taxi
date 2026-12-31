@@ -89,6 +89,7 @@ export default function NavMap({ config, night, car, done, ahead, turn, pins, fo
     const m = map.current;
     if (m && follow === 'overview' && ahead?.length > 1) {
       const bounds = ahead.reduce((b, p) => b.extend(p), new LngLatBounds(ahead[0], ahead[0]));
+      m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); // მიყოლის რეჟიმის დაშორება fitBounds-ს არ უნდა დაემატოს
       m.fitBounds(bounds, { pitch: 0, bearing: 0, padding: { top: 190, bottom: inset + 30, left: 50, right: 70 }, maxZoom: 16 });
     }
   }, [follow === 'overview', ahead?.length, ready]);
