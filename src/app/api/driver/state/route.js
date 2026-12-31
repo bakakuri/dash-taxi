@@ -7,7 +7,7 @@ import { tick, offerSeconds } from '@/lib/dispatch';
 import { overdueSql, balanceSql, payHour } from '@/lib/money';
 
 const FIELDS = `id,status,kind,tariff,price,distance_m,stops,comment,details,scheduled_at,arrived_at,wait_fee,debt,surge,
-  (company_id IS NOT NULL) AS invoice,from_label,from_lat,from_lon,to_label,to_lat,to_lon`;
+  (company_id IS NOT NULL) AS invoice,discount,from_label,from_lat,from_lon,to_label,to_lat,to_lon`;
 // მგზავრის საშუალო შეფასება მძღოლებისგან
 const PASSENGER = `(SELECT round(avg(p.passenger_rating),1)::float FROM orders p WHERE p.customer_phone=o.customer_phone)`;
 
@@ -42,9 +42,9 @@ export const GET = route(async ({ req }) => {
   const day = `(finished_at AT TIME ZONE 'Asia/Tbilisi')::date`, today = `(now() AT TIME ZONE 'Asia/Tbilisi')::date`;
   const [sums] = await q(
     `SELECT count(*) FILTER (WHERE ${day} = ${today})::int AS count,
-            COALESCE(sum(price - debt) FILTER (WHERE ${day} = ${today}),0)::int AS sum,
-            COALESCE(sum(price - debt) FILTER (WHERE ${day} > ${today} - 7),0)::int AS week,
-            COALESCE(sum(price - debt) FILTER (WHERE ${day} > ${today} - 30),0)::int AS month
+            COALESCE(sum(price - debt + discount) FILTER (WHERE ${day} = ${today}),0)::int AS sum,
+            COALESCE(sum(price - debt + discount) FILTER (WHERE ${day} > ${today} - 7),0)::int AS week,
+            COALESCE(sum(price - debt + discount) FILTER (WHERE ${day} > ${today} - 30),0)::int AS month
      FROM orders WHERE driver_id=$1 AND status='completed' AND finished_at > now() - interval '32 days'`, [d.id]);
   const trips = await q(
     `SELECT id,price,from_label,to_label,to_char(finished_at AT TIME ZONE 'Asia/Tbilisi','DD.MM HH24:MI') AS at

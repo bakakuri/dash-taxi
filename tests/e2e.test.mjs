@@ -188,11 +188,11 @@ test('განახლებები: ფასები, შეკვეთ�
   }
   assert.equal((await call(`/api/driver/orders/${id}`, { body: { action: 'rate', stars: 4 }, cookie: driver })).status, 200);
   let state = (await call('/api/driver/state', { cookie: driver })).data;
-  assert.equal(state.balance, -99);
-  assert.equal(state.today.week, 990);
+  assert.equal(state.balance, 0);
+  assert.equal(state.today.week, 1100);
   await manage({ action: 'driver.payment', id: me.id, amount: 500 });
   state = (await call('/api/driver/state', { cookie: driver })).data;
-  assert.equal(state.balance, 401);
+  assert.equal(state.balance, 500);
 
   // პაროლის შეცვლა და აღდგენა
   assert.equal((await call('/api/driver/password', { body: { old: 'wrong', password: 'another-pass' }, cookie: driver })).status, 400);
@@ -430,6 +430,24 @@ test('ლოდინი, გაუქმების საფასური, 
     assert.equal(report.rows.length, 1);
     assert.ok(report.rows[0].trips >= 3 && report.rows[0].commission > 0);
     assert.equal((await call(`/api/admin/drivers/${B.id}/earnings?by=month`)).status, 401);
+
+    // პრომო: მძღოლი სრულ თანხას იღებს (ნაღდი + ანაზღაურება), საკომისიო სრული ფასიდანაა
+    await A.go(false);
+    await manage({ action: 'promo.save', code: 'GIFT', amount: 150, max_uses: 0 });
+    made = await create('555700007', { promo: 'GIFT' });
+    o = await get(made.data.token);
+    assert.equal(o.discount, 150);
+    const had = await balance(B);
+    [offer] = (await B.state()).available;
+    for (const action of ['accept', 'arrived', 'start', 'complete']) await B.act(offer.id, action);
+    assert.equal(await balance(B), had + 150 - Math.round((o.price + 150) * 0.1));
+
+    // ადმინის ანგარიში ემთხვევა ბაზას
+    const mine = (await call('/api/admin/reports', { cookie: admin })).data.drivers.find((d) => d.phone === '+995555600002');
+    const [truth] = await sql(`SELECT count(*)::int AS trips, sum(price - debt + discount)::int AS turnover, sum(discount)::int AS promo,
+      (SELECT -sum(amount)::int FROM ledger WHERE driver_id=$1 AND kind='commission') AS commission
+      FROM orders WHERE driver_id=$1 AND status='completed'`, [B.id]);
+    assert.deepEqual([mine.trips, mine.turnover, mine.promo, mine.commission], [truth.trips, truth.turnover, truth.promo, truth.commission]);
 
     // ავტომატურად მიბმა
     await manage({ action: 'settings', auto_assign: '1' });

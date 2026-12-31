@@ -239,7 +239,7 @@ function DriverApp({ data, offline, reload }) {
   };
   const act = (action) => run(`/api/driver/orders/${order.id}`, { action });
   const step = async () => {
-    const summary = { id: order.id, price: order.price, name: order.customer_name, invoice: order.invoice };
+    const summary = { id: order.id, price: order.price, name: order.customer_name, invoice: order.invoice, discount: order.discount };
     if (await act(STEPS[order.status][0]) && order.status === 'ongoing') setDone(summary);
   };
   const toggle = () => { unlock(); run('/api/driver/location', { online: !online }); };
@@ -293,6 +293,7 @@ function DriverApp({ data, offline, reload }) {
               <p className="meta">მგზავრობა დასრულდა · {done.name}</p>
               <p className="price">{gel(done.price)}</p>
               <p className="meta">{done.invoice ? 'კორპორატიული შეკვეთა: ფულს ნუ გამოართმევ' : 'აიღე ნაღდი ფული მგზავრისგან'}</p>
+              {done.discount > 0 && <p className="meta">პრომო ფასდაკლება {gel(done.discount)} ბალანსზე დაგერიცხა</p>}
               <p className="meta">შეაფასე მგზავრი</p>
               <div className="stars">{[1, 2, 3, 4, 5].map((n) => (
                 <button key={n} aria-label={`${n}★`} onClick={async () => { await run(`/api/driver/orders/${done.id}`, { action: 'rate', stars: n }); setDone(null); }}>★</button>

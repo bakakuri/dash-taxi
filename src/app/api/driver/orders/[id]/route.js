@@ -70,12 +70,14 @@ export const POST = route(async ({ req, params, body }) => {
     // დასრულება და ყველა ანგარიშსწორება ერთი ბრძანებაა: ან ყველაფერი ჩაიწერება, ან არაფერი.
     //  ნაღდი: მძღოლს ერიცხება საკომისიო და სხვისი გაუქმების საფასური, რომელიც ფასში შედიოდა.
     //  ინვოისი: ფულს კომპანია იხდის, ამიტომ მძღოლს ფასი ბალანსზე ერიცხება.
+    //  პრომო: ფასდაკლებას ადმინი ფარავს. მძღოლს ერიცხება ბალანსზე, საკომისიო კი სრული ფასიდან ითვლება.
     rows = await q(`WITH done AS (
         UPDATE orders SET status='completed', finished_at=now()
-        WHERE ${mine} AND status='ongoing' RETURNING id, price, debt, company_id
+        WHERE ${mine} AND status='ongoing' RETURNING id, price, debt, discount, company_id
       ), money AS (
         INSERT INTO ledger (driver_id,order_id,amount,kind,note)
-        SELECT $2::int, id, -round((price - debt) * $3::numeric / 100)::int, 'commission', 'საკომისიო №' || id FROM done WHERE $3::numeric > 0
+        SELECT $2::int, id, -round((price - debt + discount) * $3::numeric / 100)::int, 'commission', 'საკომისიო №' || id FROM done WHERE $3::numeric > 0
+        UNION ALL SELECT $2::int, id, discount, 'promo', 'პრომო ანაზღაურება №' || id FROM done WHERE discount > 0
         UNION ALL SELECT $2::int, id, -debt, 'fee_out', 'წინა გაუქმების საფასური №' || id FROM done WHERE debt > 0
         UNION ALL SELECT $2::int, id, price, 'invoice', 'ინვოისის შეკვეთა №' || id FROM done WHERE company_id IS NOT NULL
       ), paid AS (

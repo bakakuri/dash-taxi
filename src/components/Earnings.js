@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { gel, usePoll } from '@/lib/client';
 
 const UNITS = [['day', 'დღიური'], ['week', 'კვირეული'], ['month', 'თვიური']];
-const KIND = { payment: 'გადახდა', commission: 'საკომისიო', fee_in: 'გაუქმების საფასური', fee_out: 'სხვისი საფასური', invoice: 'ინვოისი' };
+const KIND = { payment: 'გადახდა', commission: 'საკომისიო', fee_in: 'გაუქმების საფასური', fee_out: 'სხვისი საფასური', invoice: 'ინვოისი', promo: 'პრომო ანაზღაურება' };
 const day = (s) => s.split('-').reverse().join('.');
 const label = (by, period) => (by === 'month' ? period.slice(0, 7).split('-').reverse().join('.') : by === 'week' ? `${day(period)}-დან` : day(period));
 
