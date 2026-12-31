@@ -20,3 +20,6 @@ export function point(value, name = 'წერტილი') {
   if (!(lat >= 41 && lat <= 43.7 && lon >= 39.9 && lon <= 46.8)) fail(400, `აირჩიე მისამართი: ${name}`);
   return { lat, lon };
 }
+
+// მისამართიდან მიღებული ნომერი; არასწორი ან ზედმეტად დიდი = 0 (ვერ მოიძებნა).
+export const rowId = (v) => (/^[1-9]\d{0,8}$/.test(String(v)) ? Number(v) : 0);

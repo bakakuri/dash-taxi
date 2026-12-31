@@ -1,5 +1,5 @@
 'use client';
-import { use, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
@@ -22,6 +22,11 @@ export default function OrderPage({ params }) {
   const { data: config } = usePoll('/api/config', 600_000);
   const [problem, setProblem] = useState('');
   const [copied, setCopied] = useState(false);
+  const [chat, setChat] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const unread = Math.max(0, (o?.messages ?? 0) - seen);
+  useEffect(() => { if (chat) setSeen(o?.messages ?? 0); }, [chat, o?.messages]);
+  useEffect(() => { if (o?.messages > seen && !chat) navigator.vibrate?.(200); }, [o?.messages]);
   const act = async (action, body = {}) => {
     setProblem('');
     try { await api(`/api/orders/${token}/${action}`, body); } catch (e) { setProblem(e.message); }
@@ -64,10 +69,13 @@ export default function OrderPage({ params }) {
           <dd><b>{gel(o.price)}</b>{o.discount > 0 && ` (${t('ფასდაკლება')} ${gel(o.discount)})`}</dd>
         </dl>
         {o.driver_phone && <a className="btn dark" href={`tel:${o.driver_phone}`}>{t('დარეკვა')}</a>}
-        {live && <details className="chatbox"><summary>{t('ჩატი მძღოლთან')}</summary>
-          <Chat url={`/api/orders/${token}/messages`} me="passenger" placeholder={t('შეტყობინება')} send={t('გაგზავნა')} />
-        </details>}
-        {live && <div className="two">
+        {live && <div className="chatbox">
+          <button type="button" className="btn grey" aria-expanded={chat} onClick={() => setChat(!chat)}>
+            ✉ {t('ჩატი მძღოლთან')}{unread > 0 && !chat && <em className="badge">{unread}</em>}
+          </button>
+          {chat && <Chat url={`/api/orders/${token}/messages`} me="passenger" placeholder={t('შეტყობინება')} send={t('გაგზავნა')} />}
+        </div>}
+        {live && o.share_token && <div className="two">
           <button className="btn grey" onClick={share}>{t(copied ? 'ბმული დაკოპირდა' : 'მარშრუტის გაზიარება')}</button>
           <a className="btn sos" href="tel:112">SOS · 112</a>
         </div>}

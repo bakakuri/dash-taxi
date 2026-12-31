@@ -85,6 +85,8 @@ export default function OrderSection() {
     api('/api/places').then((r) => setPlaces(r.places)).catch(() => {});
     const me = stored('dt_me', {});
     setForm((f) => ({ ...f, name: me.name || '', phone: me.phone || '', companyCode: me.companyCode || '' }));
+    // დამახსოვრებული კომპანიის კოდი ხილული უნდა იყოს, თორემ შეკვეთა შეუმჩნევლად ინვოისზე წავა.
+    if (me.companyCode) setMore(true);
     setSaved(stored('dt_places', []));
     try { setLast(localStorage.getItem('dt_order')); } catch { /* გამორთულია */ }
     const s = new URLSearchParams(window.location.search).get('s');

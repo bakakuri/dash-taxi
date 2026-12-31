@@ -20,6 +20,7 @@ const KINDS = { airport: 'აეროპორტი', intercity: 'ქალა
 const clock = (iso) => new Date(iso).toLocaleString('ka-GE', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const nav = (p, via = []) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=driving${via.length ? `&waypoints=${via.map((v) => `${v.lat},${v.lon}`).join('%7C')}` : ''}`;
 const km = (m) => `${(m / 1000).toFixed(1)} კმ`;
+const size = (o) => (o.kind === 'hourly' ? o.details.hours && `${o.details.hours} საათი` : km(o.distance_m));
 
 // მიმართულება ორ წერტილს შორის გრადუსებში; null, თუ მანქანა თითქმის არ განძრეულა.
 function bearing(a, b) {
@@ -281,7 +282,7 @@ function DriverApp({ data, offline, reload }) {
               <div className="row">
                 <div>
                   <h2>{STEPS[order.status][2]}</h2>
-                  <p className="meta">{route ? `${Math.max(1, Math.round(route.durationS / 60))} წთ · ${km(route.distanceM)}` : km(order.distance_m)}</p>
+                  <p className="meta">{route ? `${Math.max(1, Math.round(route.durationS / 60))} წთ · ${km(route.distanceM)}` : size(order)}</p>
                 </div>
                 <b className="price small">{gel(order.price)}</b>
               </div>

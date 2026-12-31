@@ -52,7 +52,7 @@ button{cursor:pointer}
 .pin.stop{background:var(--muted);border-width:5px}
 .pin.free{width:16px;height:16px;margin:7px;background:var(--yellow);border-width:4px}
 .btn.sos{background:#b3261e;color:#fff}
-.chatbox summary{cursor:pointer;font-weight:700;padding:10px 0}
+.chatbox .btn{margin-bottom:8px}.badge{font-style:normal;font-size:12px;background:#b3261e;color:#fff;border-radius:10px;padding:0 7px;margin-left:8px}
 .chat ul{list-style:none;margin:0 0 8px;padding:0;max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .chat li{align-self:flex-start;max-width:85%;background:var(--soft);border-radius:14px;padding:6px 12px;overflow-wrap:anywhere}
 .chat li.mine{align-self:flex-end;background:#fff0a3}.chat li small{display:block;font-size:11px;color:var(--muted)}

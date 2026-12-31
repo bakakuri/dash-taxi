@@ -6,6 +6,7 @@ export const GET = route(async ({ params }) => {
   const [o] = await q(
     `SELECT o.status, o.kind, o.scheduled_at, o.stops, o.comment, o.share_token, o.discount,
             (o.company_id IS NOT NULL) AS invoice,
+            (SELECT count(*)::int FROM messages m WHERE m.order_id=o.id AND m.sender='driver') AS messages,
             o.tariff, t.name AS tariff_name, o.price, o.rating,
             o.from_label, o.from_lat, o.from_lon, o.to_label, o.to_lat, o.to_lon,
             d.name AS driver_name, d.phone AS driver_phone, d.car, d.plate,

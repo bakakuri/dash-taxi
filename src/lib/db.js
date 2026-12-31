@@ -102,6 +102,8 @@ INSERT INTO settings VALUES ('seeded_places','1') ON CONFLICT DO NOTHING;
 
 async function init() {
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+  // ბაზის გადატვირთვისას უმოქმედო კავშირი წყდება; შემდეგი მოთხოვნა ახალს გახსნის.
+  pool.on('error', (e) => console.error('db:', e.message));
   const c = await pool.connect();
   try {
     await c.query('SELECT pg_advisory_lock(7421)');

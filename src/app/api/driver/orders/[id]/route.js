@@ -1,3 +1,4 @@
+import { rowId } from '@/lib/validate';
 import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
 import { requireDriver } from '@/lib/auth';
@@ -9,7 +10,7 @@ const STEPS = { arrived: ['assigned', 'arrived'], start: ['arrived', 'ongoing'],
 export const POST = route(async ({ req, params, body }) => {
   const d = await requireDriver(req);
   if (d.status !== 'approved') fail(403, 'ანგარიში ჯერ არ არის დადასტურებული');
-  const id = Number(params.id) || 0;
+  const id = rowId(params.id);
   let rows = [];
   if (body.action === 'accept') {
     if (!d.online) fail(409, 'ჯერ ჩაირთე ხაზზე');
@@ -41,6 +42,7 @@ export const POST = route(async ({ req, params, body }) => {
       WHERE id=$1 AND driver_id=$2 AND status=$3 RETURNING id`, [id, d.id, from, to]);
   } else fail(400, 'უცნობი მოქმედება');
   if (!rows.length) fail(409, 'ეს მოქმედება ახლა შეუძლებელია');
+  if (body.action === 'release') await q('DELETE FROM messages WHERE order_id=$1', [id]);
   if (body.action === 'complete') {
     const percent = Number((await getSettings()).commission_percent) || 0;
     if (percent) {

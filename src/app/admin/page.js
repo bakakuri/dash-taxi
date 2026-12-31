@@ -8,6 +8,7 @@ import { api, gel, usePoll } from '@/lib/client';
 const Map = dynamic(() => import('@/components/AdminMap'), { ssr: false, loading: () => <div className="map" /> });
 const STATUS = { scheduled: 'წინასწარი', searching: 'ეძებს მძღოლს', assigned: 'გზაშია', arrived: 'ადგილზეა', ongoing: 'მგზავრობს',
   completed: 'დასრულდა', cancelled: 'გაუქმდა', expired: 'ვადა გაუვიდა', pending: 'ელოდება', approved: 'აქტიური', blocked: 'დაბლოკილი' };
+const CLASSES = { eco: 'ეკონომი', comfort: 'კომფორტი', business: 'ბიზნესი', van: 'მინივენი' };
 const KINDS = { taxi: 'ტაქსი', airport: 'აეროპორტი', intercity: 'ქალაქთაშორისი', delivery: 'მიწოდება', hourly: 'საათობრივი' };
 const PLACE_KINDS = { village: 'სოფელი (ფიქსირებული ფასი)', city: 'ქალაქი', airport: 'აეროპორტი', landmark: 'ორიენტირი' };
 const FIELDS = [['base', 'ჩაჯდომა'], ['per_km', '1 კმ'], ['per_min', '1 წთ'], ['min_price', 'მინიმუმი'], ['hourly', '1 საათი']];
@@ -140,7 +141,7 @@ function Drivers({ drivers, run }) {
       <thead><tr><th>სახელი</th><th>ნომერი</th><th>მანქანა</th><th>დოკუმენტები</th><th>★</th><th>ბალანსი</th><th>სტატუსი</th><th /></tr></thead>
       <tbody>{drivers.map((d) => (
         <tr key={d.id}>
-          <td>{d.online && <span className="live" title="ხაზზეა" />}{d.name}</td><td>{d.phone}</td><td>{d.car} · {d.plate}<br />{d.class}</td>
+          <td>{d.online && <span className="live" title="ხაზზეა" />}{d.name}</td><td>{d.phone}</td><td>{d.car} · {d.plate}<br />{CLASSES[d.class]}</td>
           <td>{DOCS.map(([k, label]) => d.docs.includes(k)
             ? <a key={k} href={`/api/admin/drivers/${d.id}/docs/${k}`} target="_blank" rel="noreferrer">✓ {label}<br /></a>
             : <span key={k} className="meta">— {label}<br /></span>)}</td>

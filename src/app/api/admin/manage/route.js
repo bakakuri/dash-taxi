@@ -11,6 +11,12 @@ const int = (v, name, min = 0, max = 10_000_000) => {
   if (!Number.isInteger(n) || n < min || n > max) fail(400, `არასწორი რიცხვი: ${name}`);
   return n;
 };
+const date = (v) => {
+  if (!v) return null;
+  const d = new Date(`${v}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) fail(400, 'არასწორი თარიღი');
+  return v;
+};
 const code = (v) => {
   const c = String(v ?? '').trim().toUpperCase();
   if (!/^[A-Z0-9_-]{3,20}$/.test(c)) fail(400, 'კოდი: 3-20 ლათინური ასო ან ციფრი');
@@ -40,7 +46,7 @@ const ACTIONS = {
     if (!percent && !amount) fail(400, 'მიუთითე პროცენტი ან თანხა');
     await q(`INSERT INTO promos (code,percent,amount,max_uses,expires_on) VALUES ($1,$2,$3,$4,$5)
       ON CONFLICT (code) DO UPDATE SET percent=$2, amount=$3, max_uses=$4, expires_on=$5, active=true`,
-    [code(b.code), percent, amount, int(b.max_uses, 'რაოდენობა'), /^\d{4}-\d{2}-\d{2}$/.test(b.expires_on) ? b.expires_on : null]);
+    [code(b.code), percent, amount, int(b.max_uses, 'რაოდენობა'), date(b.expires_on)]);
   },
   async 'promo.delete'(b) { await q('DELETE FROM promos WHERE code=$1', [String(b.code)]); },
   async 'company.save'(b) {
@@ -77,7 +83,9 @@ const ACTIONS = {
   async 'driver.payment'(b) {
     const amount = int(b.amount, 'თანხა', -10_000_000);
     if (!amount) fail(400, 'მიუთითე თანხა');
-    await q('INSERT INTO ledger (driver_id,amount,note) VALUES ($1,$2,$3)', [int(b.id, 'id'), amount, 'ადმინი']);
+    const rows = await q('INSERT INTO ledger (driver_id,amount,note) SELECT id,$2,$3 FROM drivers WHERE id=$1 RETURNING id',
+      [int(b.id, 'id'), amount, 'ადმინი']);
+    if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
   },
 };
 

@@ -5,6 +5,8 @@ import { fail } from './http.js';
 
 const scryptAsync = promisify(scrypt);
 const sha = (s) => createHash('sha256').update(s).digest('hex');
+// ადმინის სესია პაროლზეა მიბმული: პაროლის შეცვლა ყველა ძველ შესვლას აუქმებს.
+const sessionHash = (role, token) => sha(role === 'admin' ? `${token}:${process.env.ADMIN_PASSWORD}` : token);
 export const randomToken = () => randomBytes(24).toString('base64url');
 
 export async function hashPassword(password) {
@@ -27,12 +29,12 @@ const readCookie = (req, role) =>
 export async function startSession(role, driverId = null) {
   const token = randomToken();
   await q('DELETE FROM sessions WHERE expires_at < now()');
-  await q(`INSERT INTO sessions VALUES ($1,$2,$3, now() + interval '30 days')`, [sha(token), role, driverId]);
+  await q(`INSERT INTO sessions VALUES ($1,$2,$3, now() + interval '30 days')`, [sessionHash(role, token), role, driverId]);
   return Response.json({ ok: true }, { headers: { 'Set-Cookie': cookie(role, token, 30 * 86400) } });
 }
 export async function endSession(req, role) {
   const token = readCookie(req, role);
-  if (token) await q('DELETE FROM sessions WHERE token_hash=$1', [sha(token)]);
+  if (token) await q('DELETE FROM sessions WHERE token_hash=$1', [sessionHash(role, token)]);
   return Response.json({ ok: true }, { headers: { 'Set-Cookie': cookie(role, '', 0) } });
 }
 
@@ -47,6 +49,6 @@ export async function requireDriver(req) {
 export async function requireAdmin(req) {
   const token = readCookie(req, 'admin');
   const [s] = token ? await q(
-    `SELECT 1 FROM sessions WHERE token_hash=$1 AND role='admin' AND expires_at > now()`, [sha(token)]) : [];
+    `SELECT 1 FROM sessions WHERE token_hash=$1 AND role='admin' AND expires_at > now()`, [sessionHash('admin', token)]) : [];
   if (!s) fail(401, 'შედი სისტემაში');
 }

@@ -6,7 +6,7 @@ export const DOCS = [['selfie', 'სახის ფოტო'], ['license', '�
 
 // ტელეფონის დიდი ფოტო გაგზავნამდე პატარავდება და JPEG-ად გარდაიქმნება.
 async function toJpeg(file) {
-  const img = await createImageBitmap(file);
+  const img = await createImageBitmap(file).catch(() => { throw new Error('ეს ფაილი ფოტოდ ვერ წავიკითხე. აირჩიე JPG ან PNG.'); });
   const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(img.width * scale);

@@ -203,4 +203,23 @@ test('განახლებები: ფასები, შეკვეთ�
   assert.equal((await call('/api/admin/reports', { cookie: admin })).data.drivers.length >= 1, true);
   for (const path of ['/api/admin/data', '/api/admin/reports']) assert.equal((await call(path)).status, 401);
   assert.equal((await call('/api/admin/manage', { body: { action: 'settings' } })).status, 401);
+
+  // ზედმეტად დიდი ნომერი სერვერის შეცდომას არ იწვევს
+  assert.equal((await call(`/api/admin/orders/${'9'.repeat(30)}`, { body: {}, cookie: admin })).status, 409);
+  await manage({ action: 'driver.payment', id: 999999, amount: 100 }, 404);
+  await manage({ action: 'promo.save', code: 'BADDATE', percent: 5, expires_on: '2026-13-45' }, 400);
+  // ერთჯერადი კოდი პარალელურ შეკვეთებზე ერთხელ მუშაობს
+  await manage({ action: 'promo.save', code: 'ONCE1', amount: 100, max_uses: 1 });
+  const both = await Promise.all(['555400011', '555400012', '555400013'].map((n) => create(n, { promo: 'ONCE1' })));
+  assert.equal(both.filter((r) => r.status === 200).length, 1);
+  // მძღოლის უარის შემდეგ მიმოწერა იშლება
+  await manage({ action: 'block.remove', phone: '+995555400003' });
+  const again = await create('555400003');
+  const driver2 = (await call('/api/driver/login', { body: { phone: reg.phone, password } })).cookie;
+  const next = (await overview()).orders.find((o) => o.customer_phone === '+995555400003' && o.status === 'searching').id;
+  await call('/api/driver/location', { body: { online: true }, cookie: driver2 });
+  assert.equal((await call(`/api/driver/orders/${next}`, { body: { action: 'accept' }, cookie: driver2 })).status, 200);
+  await call(`/api/orders/${again.data.token}/messages`, { body: { body: 'საიდუმლო' } });
+  await call(`/api/driver/orders/${next}`, { body: { action: 'release' }, cookie: driver2 });
+  assert.equal((await call(`/api/orders/${again.data.token}/messages`)).data.messages.length, 0);
 });

@@ -51,6 +51,10 @@ export async function createOrder(body) {
   const token = randomToken();
   const fromLabel = text(body.from?.label, 'საიდან', 160);
   let id;
+  // კოდს ვიკავებთ ატომურად, რომ ლიმიტს პარალელურმა შეკვეთებმა არ გადააჭარბონ.
+  if (trip.promo && !(await q('UPDATE promos SET used=used+1 WHERE code=$1 AND (max_uses=0 OR used<max_uses) RETURNING code', [trip.promo])).length) {
+    fail(400, 'პრომო კოდი არ მოქმედებს');
+  }
   try {
     [{ id }] = await q(`INSERT INTO orders (token,share_token,tariff,kind,status,scheduled_at,from_label,from_lat,from_lon,
         to_label,to_lat,to_lon,stops,comment,details,promo,discount,company_id,distance_m,duration_s,price,customer_name,customer_phone)
@@ -61,9 +65,9 @@ export async function createOrder(body) {
       JSON.stringify(trip.stops), optional(body.comment, 200), JSON.stringify(details), trip.promo, tariff.discount,
       company?.id ?? null, trip.distanceM, trip.durationS, tariff.price, name, tel]);
   } catch (e) {
+    if (trip.promo) await q('UPDATE promos SET used=used-1 WHERE code=$1', [trip.promo]);
     if (e.code === '23505') fail(409, 'ამ ნომერზე უკვე არის აქტიური შეკვეთა');
     throw e;
   }
-  if (trip.promo) await q('UPDATE promos SET used=used+1 WHERE code=$1', [trip.promo]);
   return { token, id };
 }
