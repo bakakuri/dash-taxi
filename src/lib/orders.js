@@ -3,24 +3,23 @@ import { quote } from './trip.js';
 import { randomToken } from './auth.js';
 import { phone, text } from './validate.js';
 import { fail } from './http.js';
-
-// ერთი პროცესია, ამიტომ რიგი მეხსიერებაში საკმარისია.
-const queues = (globalThis.__dtQueues ??= new Map());
-function inTurn(key, fn) {
-  const next = (queues.get(key) ?? Promise.resolve()).then(fn);
-  queues.set(key, next.catch(() => {}));
-  return next;
-}
+import { inTurn } from './queue.js';
+import { dispatch } from './dispatch.js';
+import { getSettings } from './settings.js';
 
 const optional = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
 // შეკვეთის შექმნა საიტიდან ან ადმინიდან. ფასი ყოველთვის სერვერზე ითვლება.
-export async function createOrder(body) {
+export async function createOrder(body, { admin = false } = {}) {
+  const tel = phone(body.phone);
   const code = optional(body.companyCode, 40)?.toUpperCase();
-  return code ? inTurn(code, () => place(body, code)) : place(body, null);
+  // ერთი ნომრის (და ერთი კომპანიის) შეკვეთები რიგრიგობით ითვლება, რომ ლიმიტები არ დაირღვეს.
+  const made = await inTurn(`tel:${tel}`, () => (code ? inTurn(`co:${code}`, () => place(body, code, admin)) : place(body, null, admin)));
+  await dispatch(true);
+  return made;
 }
 
-async function place(body, code) {
+async function place(body, code, admin) {
   const name = text(body.name, 'სახელი', 40);
   const tel = phone(body.phone);
   if ((await q('SELECT 1 FROM blocked_phones WHERE phone=$1', [tel])).length) {
@@ -64,6 +63,20 @@ async function place(body, code) {
   }
 
   await expireOrders();
+  const settings = await getSettings();
+  const max = Math.min(5, Math.max(1, Number(settings.max_active_orders) || 2));
+  const [{ active }] = await q(`SELECT count(*)::int AS active FROM orders WHERE customer_phone=$1
+    AND status IN ('searching','assigned','arrived','ongoing')`, [tel]);
+  if (!scheduled && active >= max) fail(409, 'ამ ნომერზე აქტიური შეკვეთების ლიმიტი შევსებულია');
+  // გადაუხდელი გაუქმების საფასური ემატება ნაღდ შეკვეთას; მგზავრმა უნდა დაადასტუროს.
+  let debt = 0;
+  if (!company && !scheduled) {
+    [{ debt }] = await q(`SELECT COALESCE(sum(amount),0)::int AS debt FROM fees
+      WHERE phone=$1 AND paid_at IS NULL AND paid_order IS NULL`, [tel]);
+    if (debt && !admin && Number(body.acceptDebt) !== debt) {
+      fail(409, 'ამ ნომერზე გადაუხდელი გაუქმების საფასურია. ის ფასს დაემატება, დაადასტურე თავიდან.', { debt });
+    }
+  }
   const token = randomToken();
   const fromLabel = text(body.from?.label, 'საიდან', 160);
   let id;
@@ -73,17 +86,17 @@ async function place(body, code) {
   }
   try {
     [{ id }] = await q(`INSERT INTO orders (token,share_token,tariff,kind,status,scheduled_at,from_label,from_lat,from_lon,
-        to_label,to_lat,to_lon,stops,comment,details,promo,discount,company_id,distance_m,duration_s,price,customer_name,customer_phone)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING id`,
+        to_label,to_lat,to_lon,stops,comment,details,promo,discount,company_id,distance_m,duration_s,price,customer_name,customer_phone,surge,debt)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id`,
     [token, randomToken(), tariff.id, trip.kind, scheduled ? 'scheduled' : 'searching', scheduled,
       fromLabel, trip.from.lat, trip.from.lon,
       trip.kind === 'hourly' ? `${trip.hours} საათი მძღოლით` : text(body.to?.label, 'სად', 160), trip.to.lat, trip.to.lon,
       JSON.stringify(trip.stops), optional(body.comment, 200), JSON.stringify(details), trip.promo, tariff.discount,
-      company?.id ?? null, trip.distanceM, trip.durationS, tariff.price, name, tel]);
+      company?.id ?? null, trip.distanceM, trip.durationS, tariff.price + debt, name, tel, trip.surge, debt]);
   } catch (e) {
     if (trip.promo) await q('UPDATE promos SET used=used-1 WHERE code=$1', [trip.promo]);
-    if (e.code === '23505') fail(409, 'ამ ნომერზე უკვე არის აქტიური შეკვეთა');
     throw e;
   }
+  if (debt) await q('UPDATE fees SET paid_order=$2 WHERE phone=$1 AND paid_at IS NULL AND paid_order IS NULL', [tel, id]);
   return { token, id };
 }

@@ -1,10 +1,16 @@
-import { q, expireOrders } from '@/lib/db';
+import { q } from '@/lib/db';
+import { tick } from '@/lib/dispatch';
+import { getSettings } from '@/lib/settings';
 import { route, fail } from '@/lib/http';
 
 export const GET = route(async ({ params }) => {
-  await expireOrders();
+  await tick();
+  const s = await getSettings();
   const [o] = await q(
-    `SELECT o.status, o.kind, o.scheduled_at, o.stops, o.comment, o.share_token, o.discount,
+    `SELECT o.status, o.kind, o.scheduled_at, o.stops, o.comment, o.share_token, o.discount, o.queued, o.wait_fee, o.debt, o.surge, o.cancelled_by,
+            EXTRACT(EPOCH FROM now() - GREATEST(o.arrived_at, o.scheduled_at))::int AS waited,
+            (o.company_id IS NULL AND (o.status='arrived' OR (o.status='assigned' AND NOT o.queued
+               AND o.accepted_at < now() - make_interval(mins => $2::int)))) AS charged,
             (o.company_id IS NOT NULL) AS invoice,
             (SELECT count(*)::int FROM messages m WHERE m.order_id=o.id AND m.sender='driver') AS messages,
             o.tariff, t.name AS tariff_name, o.price, o.rating,
@@ -13,8 +19,13 @@ export const GET = route(async ({ params }) => {
             CASE WHEN o.status IN ('assigned','arrived','ongoing') THEN d.lat END AS driver_lat,
             CASE WHEN o.status IN ('assigned','arrived','ongoing') THEN d.lon END AS driver_lon
      FROM orders o JOIN tariffs t ON t.id=o.tariff LEFT JOIN drivers d ON d.id=o.driver_id
-     WHERE o.token=$1`, [params.token]);
+     WHERE o.token=$1`, [params.token, Number(s.cancel_free_min) || 0]);
   if (!o) fail(404, 'შეკვეთა ვერ მოიძებნა');
   if (!['assigned', 'arrived', 'ongoing'].includes(o.status)) delete o.driver_phone;
+  // რა დაჯდება ახლა გაუქმება და როგორ ითვლება ლოდინი.
+  o.cancel_fee = o.charged ? Number(s.cancel_fee) || 0 : 0;
+  o.wait = o.status === 'arrived' && o.kind !== 'hourly' && Number(s.wait_per_min)
+    ? { waited: Math.max(0, o.waited ?? 0), free: Number(s.wait_free_min) || 0, perMin: Number(s.wait_per_min) } : null;
+  delete o.charged; delete o.waited;
   return o;
 });

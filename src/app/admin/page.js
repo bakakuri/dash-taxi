@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import { DOCS } from '@/components/DriverDocs';
 import { api, gel, usePoll } from '@/lib/client';
+import Earnings from '@/components/Earnings';
 
 const Map = dynamic(() => import('@/components/AdminMap'), { ssr: false, loading: () => <div className="map" /> });
 const STATUS = { scheduled: 'წინასწარი', searching: 'ეძებს მძღოლს', assigned: 'გზაშია', arrived: 'ადგილზეა', ongoing: 'მგზავრობს',
@@ -91,6 +92,8 @@ function NewOrder({ tiles, tariffs, run }) {
   );
 }
 
+const tariffUnit = (v) => Number(v || 0) / 100;
+
 function Orders({ tiles, data, run }) {
   const { orders, drivers } = data;
   const onMap = drivers.filter((d) => d.online && d.lat != null);
@@ -109,13 +112,16 @@ function Orders({ tiles, data, run }) {
               {o.comment && <><br />💬 {o.comment}</>}
               {o.details.recipient && <><br />📦 {o.details.item} · {o.details.recipient} {o.details.recipientPhone}</>}</td>
             <td>{o.customer_name}<br />{o.customer_phone}{o.company && <><br />🏢 {o.company}</>}</td>
-            <td>{o.driver_name || (o.status === 'searching' ? (
+            <td>{o.driver_name || (o.status === 'searching' ? (<>
+              {o.offered_name && <small>ეთავაზება: {o.offered_name}<br /></small>}
               <select defaultValue="" aria-label={`მძღოლი შეკვეთისთვის ${o.id}`}
                 onChange={(e) => { const d = e.target.value; if (d && confirm('მივაბათ მძღოლი?')) run('/api/admin/manage', { action: 'order.assign', id: o.id, driver: Number(d) }); e.target.value = ''; }}>
                 <option value="">მიაბი…</option>
                 {free.map((d) => <option key={d.id} value={d.id}>{d.online ? '● ' : ''}{d.name}</option>)}
-              </select>) : '—')}{o.rating ? ` ★${o.rating}` : ''}</td>
-            <td><span className={`tag ${o.status}`}>{STATUS[o.status]}</span></td><td>{gel(o.price)}</td>
+              </select></>) : '—')}{o.queued && o.status === 'assigned' ? <small><br />შემდეგი რიგში</small> : ''}{o.rating ? ` ★${o.rating}` : ''}</td>
+            <td><span className={`tag ${o.status}`}>{STATUS[o.status]}</span>{o.cancelled_by === 'noshow' && <><br /><small>არ გამოცხადდა</small></>}</td>
+            <td>{gel(o.price)}{o.surge > 1 && <><br /><small>×{Number(o.surge.toFixed(2))}</small></>}
+              {o.wait_fee > 0 && <><br /><small>ლოდინი {gel(o.wait_fee)}</small></>}{o.debt > 0 && <><br /><small>საფასური {gel(o.debt)}</small></>}</td>
             <td>{['scheduled', 'searching', 'assigned', 'arrived', 'ongoing'].includes(o.status) &&
               <button onClick={() => confirm(`გავაუქმოთ №${o.id}?`) && run(`/api/admin/orders/${o.id}`, {})}>გაუქმება</button>}
               <button onClick={() => confirm(`დავბლოკოთ ნომერი ${o.customer_phone}?`) && run('/api/admin/manage', { action: 'block.add', phone: o.customer_phone })}>ნომრის ბლოკი</button></td>
@@ -126,34 +132,54 @@ function Orders({ tiles, data, run }) {
   );
 }
 
-function Drivers({ drivers, run }) {
+const FILTERS = [['', 'ყველა'], ['online', 'ხაზზე'], ['pending', 'დასადასტურებელი'], ['unpaid', 'გადაუხდელი'], ['blocked', 'დაბლოკილი']];
+
+function Drivers({ drivers, run, filter, setFilter }) {
+  const [history, setHistory] = useState(null);
   const reset = async (d) => {
     if (!confirm(`შევუცვალოთ პაროლი: ${d.name}?`)) return;
     const r = await run('/api/admin/manage', { action: 'driver.reset', id: d.id });
     if (r) window.prompt('დროებითი პაროლი (გადაეცი მძღოლს):', r.password);
   };
-  const pay = (d) => {
-    const v = window.prompt(`${d.name}: რამდენი ₾ შეიტანა? (მინუსით ჩამოწერა)`);
+  const pay = (d, amount, question) => {
+    const v = window.prompt(question, amount);
     if (v) run('/api/admin/manage', { action: 'driver.payment', id: d.id, amount: tetri(v.replace(',', '.')) });
   };
   return (
-    <div className="scroll"><table>
-      <thead><tr><th>სახელი</th><th>ნომერი</th><th>მანქანა</th><th>დოკუმენტები</th><th>★</th><th>ბალანსი</th><th>სტატუსი</th><th /></tr></thead>
-      <tbody>{drivers.map((d) => (
-        <tr key={d.id}>
-          <td>{d.online && <span className="live" title="ხაზზეა" />}{d.name}</td><td>{d.phone}</td><td>{d.car} · {d.plate}<br />{CLASSES[d.class]}</td>
-          <td>{DOCS.map(([k, label]) => d.docs.includes(k)
-            ? <a key={k} href={`/api/admin/drivers/${d.id}/docs/${k}`} target="_blank" rel="noreferrer">✓ {label}<br /></a>
-            : <span key={k} className="meta">— {label}<br /></span>)}</td>
-          <td>{d.rating ?? '—'}</td><td>{gel(d.balance)}</td>
-          <td><span className={`tag ${d.status}`}>{STATUS[d.status]}</span></td>
-          <td>{d.status !== 'approved'
-            ? <button onClick={() => (d.docs.length === 4 || confirm('დოკუმენტები არასრულია. მაინც დავადასტუროთ?')) && run(`/api/admin/drivers/${d.id}`, { status: 'approved' })}>დადასტურება</button>
-            : <button onClick={() => confirm(`დავბლოკოთ ${d.name}?`) && run(`/api/admin/drivers/${d.id}`, { status: 'blocked' })}>დაბლოკვა</button>}
-            <button onClick={() => pay(d)}>ბალანსი</button><button onClick={() => reset(d)}>პაროლი</button></td>
-        </tr>
-      ))}</tbody>
-    </table></div>
+    <>
+      <div className="seg" role="group" aria-label="ფილტრი">
+        {FILTERS.map(([v, l]) => <button key={v} aria-pressed={v === filter} onClick={() => setFilter(v)}>{l}</button>)}
+      </div>
+      {history && (
+        <div className="box">
+          <div className="row"><b>{history.name}: ნამუშევარი</b><button className="link" onClick={() => setHistory(null)}>დახურვა</button></div>
+          <Earnings url={`/api/admin/drivers/${history.id}/earnings`} />
+        </div>
+      )}
+      <div className="scroll"><table>
+        <thead><tr><th>№</th><th>სახელი</th><th>ნომერი</th><th>მანქანა</th><th>დოკუმენტები</th><th>★</th><th>ბალანსი</th><th>სტატუსი</th><th /></tr></thead>
+        <tbody>{drivers.map((d) => (
+          <tr key={d.id}>
+            <td>{d.id}</td>
+            <td>{d.online && <span className="live" title="ხაზზეა" />}{d.name}</td><td>{d.phone}</td><td>{d.car} · {d.plate}<br />{CLASSES[d.class]}</td>
+            <td>{DOCS.map(([k, label]) => d.docs.includes(k)
+              ? <a key={k} href={`/api/admin/drivers/${d.id}/docs/${k}`} target="_blank" rel="noreferrer">✓ {label}<br /></a>
+              : <span key={k} className="meta">— {label}<br /></span>)}</td>
+            <td>{d.rating ?? '—'}</td>
+            <td className={d.balance < 0 ? 'minus' : ''}>{gel(d.balance)}
+              {d.overdue > 0 && <><br /><span className="tag unpaid">გადაუხდელი {gel(d.overdue)}</span></>}</td>
+            <td><span className={`tag ${d.status}`}>{STATUS[d.status]}</span></td>
+            <td>{d.balance < 0 && <button onClick={() => pay(d, (-d.balance / 100).toFixed(2), `${d.name}: მიიღე გადახდა? თანხა ₾`)}>გადახდის დადასტურება</button>}
+              {d.status !== 'approved'
+                ? <button onClick={() => (d.docs.length === 4 || confirm('დოკუმენტები არასრულია. მაინც დავადასტუროთ?')) && run(`/api/admin/drivers/${d.id}`, { status: 'approved' })}>დადასტურება</button>
+                : <button onClick={() => confirm(`დავბლოკოთ ${d.name}?`) && run(`/api/admin/drivers/${d.id}`, { status: 'blocked' })}>დაბლოკვა</button>}
+              <button onClick={() => setHistory(d)}>ნამუშევარი</button>
+              <button onClick={() => pay(d, '', `${d.name}: ბალანსის ცვლილება ₾ (მინუსით ჩამოწერა)`)}>ბალანსი</button><button onClick={() => reset(d)}>პაროლი</button></td>
+          </tr>
+        ))}</tbody>
+      </table></div>
+      {drivers.length === 0 && <p className="meta">ვერ მოიძებნა.</p>}
+    </>
   );
 }
 
@@ -276,10 +302,12 @@ function Tariff({ t, run }) {
   );
 }
 
-function Settings({ settings, blocked, tariffs, run }) {
+const MONEY = ['debt_limit', 'wait_per_min', 'cancel_fee']; // ბაზაში თეთრებში ინახება
+function Settings({ settings, blocked, fees, tariffs, run }) {
   const submit = async (e) => {
     const f = formData(e);
-    if (await run('/api/admin/manage', { action: 'settings', ...f, debt_limit: tetri(f.debt_limit) })) alert('შენახულია');
+    const money = Object.fromEntries(MONEY.map((k) => [k, tetri(f[k].replace(',', '.'))]));
+    if (await run('/api/admin/manage', { action: 'settings', ...f, ...money })) alert('შენახულია');
   };
   const block = async (e) => {
     const f = formData(e), form = e.target;
@@ -297,12 +325,37 @@ function Settings({ settings, blocked, tariffs, run }) {
         {field('dispatcher_phone', 'დისპეტჩერის ნომერი (საიტზე გამოჩნდება)')}
         {field('company_name', 'ორგანიზაციის სახელი')}{field('company_id', 'საიდენტიფიკაციო კოდი')}
         {field('company_address', 'მისამართი')}{field('company_email', 'ელფოსტა')}
-        {field('commission_percent', 'საკომისიო მძღოლისგან, %')}
-        {field('debt_limit', 'მძღოლის დავალიანების ლიმიტი, ₾ (0 = ულიმიტო)', String(Number(settings.debt_limit) / 100))}
-        {field('center_lat', 'ცენტრის განედი')}{field('center_lon', 'ცენტრის გრძედი')}{field('center_radius_km', 'ცენტრის რადიუსი, კმ (ფიქსირებული ფასებისთვის)')}
-        {field('dispatch_radius_km', 'შეკვეთას ხედავს მძღოლი ამ მანძილამდე, კმ (0 = ყველა). ჯერ ახლომყოფები')}
+        <h3>საკომისიო</h3>
+        {field('commission_percent', 'საკომისიო მძღოლისგან, % (0 = არ ირიცხება)')}
+        {field('pay_hour', 'გადახდის ვადა: ყოველდღე ამ საათზე (0-23). გადაუხდელი ხაზიდან ვარდება')}
+        {field('debt_limit', 'დამატებით: დაუყოვნებლივი ლიმიტი, ₾ (0 = არ არის)', String(tariffUnit(settings.debt_limit)))}
+        <h3>ფასიანი ლოდინი და გაუქმება</h3>
+        {field('wait_free_min', 'უფასო ლოდინი, წუთი')}
+        {field('wait_per_min', 'ლოდინის ფასი წუთში, ₾ (0 = გამორთული)', String(tariffUnit(settings.wait_per_min)))}
+        {field('cancel_fee', 'გაუქმების საფასური, ₾ (0 = გამორთული)', String(tariffUnit(settings.cancel_fee)))}
+        {field('cancel_free_min', 'უფასო გაუქმება შეკვეთის აღებიდან, წუთი (მისვლის შემდეგ ყოველთვის ფასიანია)')}
+        <h3>პიკის საათი</h3>
+        {field('surge_windows', 'საათები და კოეფიციენტი, მაგ.: 08:00-10:00=1.3, 17:00-19:00=1.5')}
+        {field('surge_now', 'კოეფიციენტი ახლა, ხელით (1 = არ არის, მაქს. 3)')}
+        <h3>შეკვეთის მიბმა</h3>
+        <label className="labelled">მძღოლზე მიბმა
+          <select name="auto_assign" defaultValue={settings.auto_assign}>
+            <option value="0">შეთავაზება ერთ მძღოლს, ის ადასტურებს</option>
+            <option value="1">ავტომატურად მიბმა, დადასტურების გარეშე</option>
+          </select>
+        </label>
+        {field('offer_seconds', 'რამდენი წამი აქვს მძღოლს მისაღებად')}
+        {field('dispatch_radius_km', 'მძღოლის მაქსიმალური მანძილი მგზავრამდე, კმ (0 = ულიმიტო)')}
+        {field('next_order_km', 'შემდეგი შეკვეთა, როცა დანიშნულებამდე დარჩა, კმ (0 = გამორთული)')}
+        {field('max_active_orders', 'ერთი ნომრიდან ერთდროული მანქანები (1-5)')}
         <button className="btn">შენახვა</button>
       </form>
+      <h2>გადაუხდელი გაუქმების საფასურები</h2>
+      {fees.length === 0 && <p className="meta">არ არის.</p>}
+      {fees.map((f) => (
+        <div className="tariffrow" key={f.id}><b>{f.phone}</b><span>{gel(f.amount)} · {f.at}{f.added ? ' · დამატებულია მიმდინარე შეკვეთას' : ''}</span>
+          {!f.added && <button className="link" onClick={() => confirm('ჩამოვწეროთ?') && run('/api/admin/manage', { action: 'fee.forgive', id: f.id })}>ჩამოწერა</button>}</div>
+      ))}
       <h2>დაბლოკილი ნომრები</h2>
       <form className="tariffrow" onSubmit={block}>
         <input name="phone" placeholder="5XX XX XX XX" aria-label="ნომერი" required /><input name="reason" placeholder="მიზეზი" aria-label="მიზეზი" />
@@ -316,7 +369,7 @@ function Settings({ settings, blocked, tariffs, run }) {
   );
 }
 
-function Panel({ data, run, problem, find, setFind }) {
+function Panel({ data, run, problem, find, setFind, filter, setFilter }) {
   const [tab, setTab] = useState('orders');
   const extra = usePoll('/api/admin/data', 10_000);
   const { data: config } = usePoll('/api/config', 600_000);
@@ -330,30 +383,31 @@ function Panel({ data, run, problem, find, setFind }) {
       <header><Logo /><button className="link" onClick={() => run('/api/admin/logout', {})}>გასვლა</button></header>
       {problem && <p className="error sticky" role="alert">{problem}</p>}
       <div className="stats">
-        {[['აქტიური შეკვეთები', stats.active], ['ხაზზე მყოფი მძღოლები', stats.online], ['დღეს შესრულებული', stats.done], ['დღის ბრუნვა', gel(stats.turnover)]]
+        {[['აქტიური შეკვეთები', stats.active], ['ხაზზე მყოფი მძღოლები', stats.online], ['დღეს შესრულებული', stats.done], ['დღის ბრუნვა', gel(stats.turnover)], ['ვადაგადაცილებული მძღოლები', stats.unpaid]]
           .map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
       </div>
       <nav className="tabs">{TABS.map(([v, l]) => (
-        <button key={v} aria-pressed={v === tab} onClick={() => { setTab(v); setFind(''); }}>{l}{v === 'drivers' && pending > 0 && <em>{pending}</em>}</button>
+        <button key={v} aria-pressed={v === tab} onClick={() => { setTab(v); setFind(''); setFilter(''); }}>{l}{v === 'drivers' && (pending > 0 || stats.unpaid > 0) && <em>{pending + stats.unpaid}</em>}</button>
       ))}</nav>
       {(tab === 'orders' || tab === 'drivers') && (
         <input className="search" type="search" value={find} onChange={(e) => setFind(e.target.value)}
-          placeholder={tab === 'orders' ? 'ძებნა: ნომერი, სახელი ან შეკვეთის №' : 'ძებნა: სახელი, ნომერი ან მანქანის ნომერი'} aria-label="ძებნა" />
+          placeholder={tab === 'orders' ? 'ძებნა: №, მგზავრი, ნომერი, მისამართი, მძღოლი' : 'ძებნა: სახელი, ნომერი, მანქანა, სახ. ნომერი, №'} aria-label="ძებნა" />
       )}
       {tab === 'orders' && <Orders tiles={config?.tiles} data={data} run={save} />}
       {tab === 'new' && <NewOrder tiles={config?.tiles} tariffs={tariffs} run={save} />}
-      {tab === 'drivers' && <Drivers drivers={drivers} run={save} />}
+      {tab === 'drivers' && <Drivers drivers={drivers} run={save} filter={filter} setFilter={setFilter} />}
       {tab === 'places' && x && <Places tiles={config?.tiles} places={x.places} tariffs={tariffs} run={save} />}
       {tab === 'promos' && x && <Promos promos={x.promos} companies={x.companies} run={save} />}
       {tab === 'reports' && <Reports />}
-      {tab === 'settings' && x && <Settings settings={x.settings} blocked={x.blocked} tariffs={tariffs} run={save} />}
+      {tab === 'settings' && x && <Settings settings={x.settings} blocked={x.blocked} fees={x.fees} tariffs={tariffs} run={save} />}
     </main>
   );
 }
 
 export default function AdminPage() {
   const [find, setFind] = useState('');
-  const { data, error, reload } = usePoll(find ? `/api/admin/overview?q=${encodeURIComponent(find)}` : '/api/admin/overview', 5000);
+  const [filter, setFilter] = useState('');
+  const { data, error, reload } = usePoll(`/api/admin/overview?q=${encodeURIComponent(find)}&f=${filter}`, 5000);
   const [problem, setProblem] = useState('');
   const run = async (url, body) => {
     setProblem('');
@@ -372,5 +426,5 @@ export default function AdminPage() {
       </main>
     );
   }
-  return <Panel data={data} run={run} problem={problem} find={find} setFind={setFind} />;
+  return <Panel data={data} run={run} problem={problem} find={find} setFind={setFind} filter={filter} setFilter={setFilter} />;
 }

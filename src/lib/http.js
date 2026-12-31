@@ -1,7 +1,7 @@
 export class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; }
 }
-export const fail = (status, message) => { throw new HttpError(status, message); };
+export const fail = (status, message, extra) => { throw new HttpError(status, message, extra); };
 
 export const clientIp = (req) => (req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim();
 
@@ -37,7 +37,7 @@ export function route(handler, { limit = 4000 } = {}) {
       const out = await handler({ req, body, params, query: new URL(req.url).searchParams });
       return out instanceof Response ? out : Response.json(out ?? { ok: true }, { headers: { 'Cache-Control': 'no-store' } });
     } catch (e) {
-      if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
+      if (e instanceof HttpError) return Response.json({ error: e.message, ...e.extra }, { status: e.status });
       console.error(e);
       return Response.json({ error: 'სერვერის შეცდომა' }, { status: 500 });
     }

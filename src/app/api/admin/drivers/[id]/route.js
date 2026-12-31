@@ -12,8 +12,9 @@ export const POST = route(async ({ req, params, body }) => {
   if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
   if (body.status === 'blocked') {
     await q(`DELETE FROM messages WHERE order_id IN (SELECT id FROM orders WHERE driver_id=$1 AND status IN ('assigned','arrived'))`, [id]);
-    await q(`UPDATE orders SET status='searching', driver_id=NULL, created_at=now()
+    await q(`UPDATE orders SET status='searching', driver_id=NULL, queued=false, created_at=now()
       WHERE driver_id=$1 AND status IN ('assigned','arrived')`, [id]);
+    await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [id]);
     await q(`DELETE FROM sessions WHERE driver_id=$1`, [id]);
   }
 });

@@ -29,10 +29,6 @@ CREATE TABLE IF NOT EXISTS orders (
   driver_id int REFERENCES drivers(id), rating int CHECK (rating BETWEEN 1 AND 5), cancelled_by text,
   created_at timestamptz NOT NULL DEFAULT now(), accepted_at timestamptz, finished_at timestamptz
 );
-CREATE UNIQUE INDEX IF NOT EXISTS one_active_order_per_driver ON orders(driver_id)
-  WHERE status IN ('assigned','arrived','ongoing');
-CREATE UNIQUE INDEX IF NOT EXISTS one_active_order_per_phone ON orders(customer_phone)
-  WHERE status IN ('searching','assigned','arrived','ongoing');
 -- საწყისი ტარიფები (თანხა თეთრებში). შეცვალე ადმინ პანელიდან.
 INSERT INTO tariffs (id,name,sort,base,per_km,per_min,min_price) VALUES
   ('eco','ეკონომი',1,200,60,15,500),
@@ -118,6 +114,62 @@ END $$;
 CREATE OR REPLACE TRIGGER orders_release_promo AFTER UPDATE OF status ON orders FOR EACH ROW
   WHEN (NEW.status IN ('cancelled','expired') AND OLD.status NOT IN ('cancelled','expired') AND NEW.promo IS NOT NULL)
   EXECUTE FUNCTION release_promo();
+
+-- ლოდინი, გაუქმების საფასური, პიკი, შემდეგი შეკვეთა და ერთ მძღოლზე შეთავაზება.
+ALTER TABLE orders
+  ADD COLUMN IF NOT EXISTS queued boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS arrived_at timestamptz,
+  ADD COLUMN IF NOT EXISTS wait_fee int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS debt int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS surge real NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS offered_to int,
+  ADD COLUMN IF NOT EXISTS offered_at timestamptz,
+  ADD COLUMN IF NOT EXISTS declined int[] NOT NULL DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS declined_at timestamptz;
+ALTER TABLE ledger ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'payment';
+UPDATE ledger SET kind='commission' WHERE order_id IS NOT NULL AND kind='payment';
+-- გაუქმების საფასური: ემატება მგზავრის შემდეგ შეკვეთას და ერიცხება მძღოლს, ვისაც გაუუქმეს.
+CREATE TABLE IF NOT EXISTS fees (
+  id serial PRIMARY KEY, phone text NOT NULL, amount int NOT NULL,
+  from_order int NOT NULL UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+  driver_id int NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  paid_order int, paid_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS fees_unpaid ON fees(phone) WHERE paid_at IS NULL;
+DROP INDEX IF EXISTS one_active_order_per_phone;
+DROP INDEX IF EXISTS one_active_order_per_driver;
+CREATE UNIQUE INDEX IF NOT EXISTS one_current_order_per_driver ON orders(driver_id)
+  WHERE status IN ('assigned','arrived','ongoing') AND NOT queued;
+CREATE UNIQUE INDEX IF NOT EXISTS one_next_order_per_driver ON orders(driver_id) WHERE status='assigned' AND queued;
+CREATE INDEX IF NOT EXISTS orders_offer ON orders(offered_to) WHERE status='searching';
+
+CREATE OR REPLACE FUNCTION order_moved() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  -- გაუქმებულ შეკვეთაზე მიბმული საფასური შემდეგზე გადადის.
+  IF NEW.status IN ('cancelled','expired') THEN
+    UPDATE fees SET paid_order = NULL WHERE paid_order = NEW.id AND paid_at IS NULL;
+  END IF;
+  -- მიმდინარე შეკვეთა დასრულდა ან მოიხსნა: მძღოლის შემდეგი შეკვეთა ხდება მიმდინარე.
+  IF OLD.driver_id IS NOT NULL AND NOT OLD.queued AND OLD.status IN ('assigned','arrived','ongoing')
+     AND (NEW.status NOT IN ('assigned','arrived','ongoing') OR NEW.driver_id IS DISTINCT FROM OLD.driver_id) THEN
+    UPDATE orders SET queued = false, accepted_at = now() WHERE driver_id = OLD.driver_id AND queued AND status = 'assigned';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER orders_moved AFTER UPDATE OF status ON orders FOR EACH ROW
+  WHEN (OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION order_moved();
+
+-- ბალანსი ინახება მძღოლთან და ახლდება ყოველ ოპერაციაზე, რომ ყოველ ჯერზე მთელი ისტორია არ გადაითვალოს.
+ALTER TABLE drivers ADD COLUMN IF NOT EXISTS balance int;
+UPDATE drivers d SET balance = COALESCE((SELECT sum(amount) FROM ledger WHERE driver_id = d.id), 0) WHERE balance IS NULL;
+ALTER TABLE drivers ALTER COLUMN balance SET DEFAULT 0, ALTER COLUMN balance SET NOT NULL;
+CREATE OR REPLACE FUNCTION add_balance() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE drivers SET balance = balance + NEW.amount WHERE id = NEW.driver_id;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER ledger_balance AFTER INSERT ON ledger FOR EACH ROW EXECUTE FUNCTION add_balance();
+CREATE INDEX IF NOT EXISTS ledger_recent ON ledger(driver_id, created_at) INCLUDE (amount) WHERE amount < 0;
 `;
 
 async function init() {
@@ -146,13 +198,8 @@ export async function expireOrders() {
   // ათასობით გახსნილი ეკრანი ერთდროულად ითხოვს; საკმარისია 2 წამში ერთხელ.
   if (Date.now() - (globalThis.__dtExpired ?? 0) < 2000) return;
   globalThis.__dtExpired = Date.now();
-  await q(`UPDATE orders SET status='searching', created_at=now() WHERE id IN (
-             SELECT DISTINCT ON (customer_phone) id FROM orders o
-             WHERE status='scheduled' AND scheduled_at <= now() + interval '30 minutes'
-               AND NOT EXISTS (SELECT 1 FROM orders a WHERE a.customer_phone=o.customer_phone
-                               AND a.status IN ('searching','assigned','arrived','ongoing'))
-             ORDER BY customer_phone, scheduled_at)`)
-    .catch((e) => { if (e.code !== '23505') throw e; }); // პარალელურმა მოთხოვნამ დაასწრო
+  await q(`UPDATE orders SET status='searching', created_at=now()
+           WHERE status='scheduled' AND scheduled_at <= now() + interval '30 minutes'`);
   await q(`UPDATE orders SET status='expired', finished_at=now()
            WHERE (status='searching' AND created_at < now() - interval '15 minutes'
                   AND (scheduled_at IS NULL OR scheduled_at < now() - interval '15 minutes'))

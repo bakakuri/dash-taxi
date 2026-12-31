@@ -71,6 +71,7 @@ export default function OrderSection() {
   const [trip, setTrip] = useState(null);
   const [tariff, setTariff] = useState('eco');
   const [requote, setRequote] = useState(0);
+  const [debt, setDebt] = useState(0);
   const [form, setForm] = useState({ name: '', phone: '', recipient: '', recipientPhone: '', item: '', comment: '', when: '', promo: '', companyCode: '' });
   const [hours, setHours] = useState(2);
   const [more, setMore] = useState(false);
@@ -104,11 +105,12 @@ export default function OrderSection() {
     let stale = false;
     setError('');
     const timer = setTimeout(() => {
-      api('/api/quote', { kind, from, to, stops: filled, hours, promo: form.promo.trim() })
+      api('/api/quote', { kind, from, to, stops: filled, hours, promo: form.promo.trim(), scheduledAt: form.when ? new Date(form.when).toISOString() : null })
         .then((r) => !stale && setTrip(r)).catch((e) => !stale && setError(e.message));
     }, 300);
     return () => { stale = true; clearTimeout(timer); };
-  }, [kind, from, to, filled, hours, form.promo, requote]);
+  }, [kind, from, to, filled, hours, form.promo, form.when, requote]);
+  useEffect(() => { setDebt(0); }, [form.phone, form.companyCode, form.when]);
 
   // ახლომახლო თავისუფალი მანქანები
   useEffect(() => {
@@ -155,7 +157,7 @@ export default function OrderSection() {
     setBusy(true); setError('');
     try {
       const { token } = await api('/api/orders', {
-        ...form, kind, from, to, stops: filled, hours, tariff: current?.id, expectedPrice: current?.price,
+        ...form, kind, from, to, stops: filled, hours, tariff: current?.id, expectedPrice: current?.price, acceptDebt: debt,
         scheduledAt: form.when ? new Date(form.when).toISOString() : null,
       });
       store('dt_me', { name: form.name, phone: form.phone, companyCode: form.companyCode });
@@ -163,6 +165,7 @@ export default function OrderSection() {
       try { localStorage.setItem('dt_order', token); } catch { /* გამორთულია */ }
       router.push(`/order/${token}`);
     } catch (err) {
+      if (err.data?.debt) setDebt(err.data.debt);
       if (err.status === 409) { setRequote((n) => n + 1); setTimeout(() => setError(err.message), 800); }
       setError(err.message); setBusy(false);
     }
@@ -237,6 +240,8 @@ export default function OrderSection() {
             {trip.estimated && ` · ${t('მანძილი მიახლოებითია')}`}
           </p>
         )}
+        {trip?.surge > 1 && !current?.fixed && <p className="meta"><b>{t('პიკის საათი')} ×{Number(trip.surge.toFixed(2))}</b></p>}
+        {debt > 0 && <p className="error">{t('წინა გაუქმების საფასური')}: +{gel(debt)}</p>}
         {near && <p className="meta">{near.eta ? <><span className="live" />{t('უახლოესი მანქანა')} ~{near.eta} {t('წთ')}</> : t('თავისუფალი მანქანა ახლოს ჯერ არ ჩანს')}</p>}
 
         {kind === 'delivery' && <>
@@ -266,7 +271,7 @@ export default function OrderSection() {
         </div>
         {error && <p className="error" role="alert">{t(error)}</p>}
         <button className="btn cta" disabled={busy}>
-          {busy ? t('იგზავნება…') : `${t('შეკვეთა')}${ready && current?.price != null ? ` · ${gel(current.price)}` : ''}`}
+          {busy ? t('იგზავნება…') : `${t('შეკვეთა')}${ready && current?.price != null ? ` · ${gel(current.price + debt)}` : ''}`}
         </button>
         {config?.dispatcher && <a className="btn grey" href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}
         <p className="meta">{t('გადახდა ნაღდი ანგარიშსწორებით, მძღოლთან.')} <a href="/history">{t('ჩემი შეკვეთები')}</a></p>

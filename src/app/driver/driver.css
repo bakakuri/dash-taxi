@@ -15,6 +15,9 @@
 .center-text{text-align:center}.wide{display:block;width:100%;text-align:center}
 .banner{background:#ffd9cc;border-radius:12px;padding:8px 12px;font-size:14px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.next-offer{border:2px solid #ffd60a;border-radius:16px;padding:10px;margin:8px 0}
+.earnings table{font-size:13px}
+.earnings td,.earnings th{padding:4px 3px;text-align:left}
 .price{flex:none;white-space:nowrap;font-size:38px;font-weight:900;line-height:1.2}.price.small{flex:none;font-size:24px;white-space:nowrap}
 .chip{background:var(--soft);border-radius:10px;padding:4px 10px;font-size:13px;font-weight:700}
 .address{font-size:18px;font-weight:700}

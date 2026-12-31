@@ -5,7 +5,7 @@ export async function api(url, body) {
   const res = await fetch(url, body === undefined ? { cache: 'no-store' }
     : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || 'ვერ მოხერხდა, სცადე თავიდან'), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(data.error || 'ვერ მოხერხდა, სცადე თავიდან'), { status: res.status, data });
   return data;
 }
 export const gel = (tetri) => `${(tetri / 100).toFixed(2)} ₾`;

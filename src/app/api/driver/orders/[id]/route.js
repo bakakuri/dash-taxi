@@ -1,57 +1,91 @@
-import { awayKm, maxRadius } from '@/lib/dispatch';
 import { rowId } from '@/lib/validate';
 import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
 import { requireDriver } from '@/lib/auth';
-import { CAN_SERVE } from '@/lib/pricing';
 import { getSettings } from '@/lib/settings';
+import { overdueSql, payHour, UNPAID } from '@/lib/money';
+import { dispatch } from '@/lib/dispatch';
 
-const STEPS = { arrived: ['assigned', 'arrived'], start: ['arrived', 'ongoing'] };
+// ლოდინი ითვლება მისვლიდან, წინასწარ შეკვეთაზე კი არა უადრეს დანიშნული დროისა.
+const SINCE = 'GREATEST(COALESCE(arrived_at, now()), scheduled_at)';
 
 export const POST = route(async ({ req, params, body }) => {
   const d = await requireDriver(req);
   if (d.status !== 'approved') fail(403, 'ანგარიში ჯერ არ არის დადასტურებული');
   const id = rowId(params.id);
+  const s = await getSettings();
+  const mine = 'id=$1 AND driver_id=$2 AND NOT queued';
   let rows = [];
   if (body.action === 'accept') {
     if (!d.online) fail(409, 'ჯერ ჩაირთე ხაზზე');
-    const settings = await getSettings();
-    const limit = Number(settings.debt_limit) || 0;
-    if (limit) {
-      const [{ balance }] = await q('SELECT COALESCE(sum(amount),0)::int AS balance FROM ledger WHERE driver_id=$1', [d.id]);
-      if (balance < -limit) fail(409, 'დავალიანება ლიმიტს აჭარბებს. შეავსე ბალანსი.');
-    }
+    const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', payHour(s))} AS overdue,
+      COALESCE((SELECT sum(amount) FROM ledger WHERE driver_id=$1),0)::int AS balance`, [d.id]);
+    if (overdue) fail(409, UNPAID);
+    const limit = Number(s.debt_limit) || 0;
+    if (limit && balance < -limit) fail(409, 'დავალიანება ლიმიტს აჭარბებს. შეავსე ბალანსი.');
     try {
-      // ერთი UPDATE: ორი მძღოლი ერთ შეკვეთას ვერ აიღებს.
-      rows = await q(`UPDATE orders SET status='assigned', driver_id=$1, accepted_at=now()
-        WHERE id=$2 AND status='searching' AND tariff = ANY($3) AND ${awayKm('$4', '$5')} <= $6::float8 RETURNING id`,
-      [d.id, id, CAN_SERVE[d.class], d.lat, d.lon, maxRadius(settings)]);
+      // აღება შეუძლია მხოლოდ იმას, ვისაც შესთავაზეს. მგზავრობისას აღებული ხდება „შემდეგი“.
+      rows = await q(`UPDATE orders SET status='assigned', driver_id=$1, accepted_at=now(), offered_to=NULL,
+          queued = EXISTS (SELECT 1 FROM orders c WHERE c.driver_id=$1 AND c.status IN ('assigned','arrived','ongoing') AND NOT c.queued)
+        WHERE id=$2 AND status='searching' AND offered_to=$1 RETURNING id`, [d.id, id]);
     } catch (e) {
       if (e.code === '23505') fail(409, 'ჯერ დაასრულე მიმდინარე შეკვეთა');
       throw e;
     }
     if (!rows.length) fail(409, 'შეკვეთა უკვე აიღეს ან გაუქმდა');
+  } else if (body.action === 'decline') {
+    rows = await q(`UPDATE orders SET declined=array_append(declined,$2::int), declined_at=now(), offered_to=NULL, offered_at=NULL
+      WHERE id=$1 AND offered_to=$2 AND status='searching' RETURNING id`, [id, d.id]);
+    if (!rows.length) return; // შეთავაზებას უკვე ვადა გაუვიდა
   } else if (body.action === 'release') {
-    rows = await q(`UPDATE orders SET status='searching', driver_id=NULL, accepted_at=NULL, created_at=now()
+    rows = await q(`UPDATE orders SET status='searching', driver_id=NULL, queued=false, accepted_at=NULL, created_at=now(),
+        declined=array_append(declined,$2::int), declined_at=now(), offered_to=NULL, offered_at=NULL
       WHERE id=$1 AND driver_id=$2 AND status IN ('assigned','arrived') RETURNING id`, [id, d.id]);
+    if (rows.length) await q('DELETE FROM messages WHERE order_id=$1', [id]);
   } else if (body.action === 'rate') {
     const stars = Number(body.stars);
     if (![1, 2, 3, 4, 5].includes(stars)) fail(400, 'შეფასება 1-დან 5-მდე');
     rows = await q(`UPDATE orders SET passenger_rating=$3 WHERE id=$1 AND driver_id=$2 AND status='completed'
       AND passenger_rating IS NULL RETURNING id`, [id, d.id, stars]);
+  } else if (body.action === 'arrived') {
+    rows = await q(`UPDATE orders SET status='arrived', arrived_at=now() WHERE ${mine} AND status='assigned' RETURNING id`, [id, d.id]);
+  } else if (body.action === 'start') {
+    // ფასიანი ლოდინი: უფასო წუთების შემდეგ ყოველი დაწყებული წუთი. საათობრივზე არ ითვლება.
+    const fee = `(CASE WHEN kind='hourly' THEN 0 ELSE $3::int * GREATEST(0,
+      CEIL(EXTRACT(EPOCH FROM now() - ${SINCE}) / 60.0)::int - $4::int) END)`;
+    rows = await q(`UPDATE orders SET status='ongoing', wait_fee=${fee}, price=price+${fee}
+      WHERE ${mine} AND status='arrived' RETURNING id`, [id, d.id, Number(s.wait_per_min) || 0, Number(s.wait_free_min) || 0]);
+  } else if (body.action === 'noshow') {
+    const wait = Math.max(5, Number(s.wait_free_min) || 0);
+    rows = await q(`WITH done AS (
+        UPDATE orders SET status='cancelled', cancelled_by='noshow', finished_at=now()
+        WHERE ${mine} AND status='arrived' AND ${SINCE} < now() - make_interval(mins => $3::int)
+        RETURNING id, customer_phone, driver_id, company_id
+      ), fee AS (
+        INSERT INTO fees (phone,amount,from_order,driver_id)
+        SELECT customer_phone, $4::int, id, driver_id FROM done WHERE $4::int > 0 AND company_id IS NULL
+        ON CONFLICT (from_order) DO NOTHING
+      ) SELECT id FROM done`, [id, d.id, wait, Number(s.cancel_fee) || 0]);
   } else if (body.action === 'complete') {
-    // დასრულება და საკომისიო ერთი ბრძანებაა: ან ორივე ჩაიწერება, ან არცერთი. ითვლება გადასახდელი ფასიდან.
+    // დასრულება და ყველა ანგარიშსწორება ერთი ბრძანებაა: ან ყველაფერი ჩაიწერება, ან არაფერი.
+    //  ნაღდი: მძღოლს ერიცხება საკომისიო და სხვისი გაუქმების საფასური, რომელიც ფასში შედიოდა.
+    //  ინვოისი: ფულს კომპანია იხდის, ამიტომ მძღოლს ფასი ბალანსზე ერიცხება.
     rows = await q(`WITH done AS (
         UPDATE orders SET status='completed', finished_at=now()
-        WHERE id=$1 AND driver_id=$2 AND status='ongoing' RETURNING id, price
-      ), fee AS (
-        INSERT INTO ledger (driver_id,order_id,amount,note)
-        SELECT $2, id, -round(price * $3::numeric / 100)::int, 'საკომისიო №' || id FROM done WHERE $3::numeric > 0
-      ) SELECT id FROM done`, [id, d.id, Number((await getSettings()).commission_percent) || 0]);
-  } else if (Object.hasOwn(STEPS, body.action)) {
-    const [from, to] = STEPS[body.action];
-    rows = await q(`UPDATE orders SET status=$4 WHERE id=$1 AND driver_id=$2 AND status=$3 RETURNING id`, [id, d.id, from, to]);
+        WHERE ${mine} AND status='ongoing' RETURNING id, price, debt, company_id
+      ), money AS (
+        INSERT INTO ledger (driver_id,order_id,amount,kind,note)
+        SELECT $2::int, id, -round((price - debt) * $3::numeric / 100)::int, 'commission', 'საკომისიო №' || id FROM done WHERE $3::numeric > 0
+        UNION ALL SELECT $2::int, id, -debt, 'fee_out', 'წინა გაუქმების საფასური №' || id FROM done WHERE debt > 0
+        UNION ALL SELECT $2::int, id, price, 'invoice', 'ინვოისის შეკვეთა №' || id FROM done WHERE company_id IS NOT NULL
+      ), paid AS (
+        UPDATE fees SET paid_at=now() WHERE paid_order IN (SELECT id FROM done) AND paid_at IS NULL
+        RETURNING driver_id, amount, from_order
+      ), back AS (
+        INSERT INTO ledger (driver_id,order_id,amount,kind,note)
+        SELECT driver_id, from_order, amount, 'fee_in', 'გაუქმების საფასური №' || from_order FROM paid
+      ) SELECT id FROM done`, [id, d.id, Number(s.commission_percent) || 0]);
   } else fail(400, 'უცნობი მოქმედება');
   if (!rows.length) fail(409, 'ეს მოქმედება ახლა შეუძლებელია');
-  if (body.action === 'release') await q('DELETE FROM messages WHERE order_id=$1', [id]);
+  if (['release', 'decline', 'complete', 'noshow'].includes(body.action)) await dispatch(true);
 });

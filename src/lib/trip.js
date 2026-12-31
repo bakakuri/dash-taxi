@@ -4,6 +4,7 @@ import { price } from './pricing.js';
 import { getSettings } from './settings.js';
 import { point, text } from './validate.js';
 import { fail } from './http.js';
+import { surgeAt } from './surge.js';
 
 export const KINDS = ['taxi', 'airport', 'intercity', 'delivery', 'hourly'];
 const PLACE_RADIUS = { village: 1.5, airport: 1.5, city: 4 };
@@ -55,11 +56,13 @@ export async function quote(body) {
   }
 
   const promo = await findPromo(body.promo);
+  const surge = surgeAt(await getSettings(), body.scheduledAt);
   const tariffs = tariffRows.map((t) => {
-    const full = kind === 'hourly' ? t.hourly * hours : fixed[t.id] || price(t, route.distanceM, route.durationS);
+    // ადმინში ჩაწერილ ფიქსირებულ ფასს პიკის კოეფიციენტი არ ცვლის.
+    const full = fixed[t.id] || Math.round(((kind === 'hourly' ? t.hourly * hours : price(t, route.distanceM, route.durationS)) * surge) / 10) * 10;
     const discount = discountFor(promo, full);
     return { id: t.id, name: t.name, price: full - discount, full, discount, fixed: !!fixed[t.id] };
   });
-  return { ...route, kind, hours, from, to, stops, tariffs,
+  return { ...route, kind, hours, from, to, stops, tariffs, surge,
     promo: promo?.code ?? null, promoInvalid: !!body.promo && !promo };
 }

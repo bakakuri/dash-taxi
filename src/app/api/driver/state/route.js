@@ -1,45 +1,57 @@
-import { q, expireOrders } from '@/lib/db';
+import { q } from '@/lib/db';
 import { route } from '@/lib/http';
 import { requireDriver } from '@/lib/auth';
-import { CAN_SERVE } from '@/lib/pricing';
-import { awayKm, maxRadius, stageRadius } from '@/lib/dispatch';
+import { straightKm } from '@/lib/geo';
 import { getSettings } from '@/lib/settings';
+import { tick, offerSeconds } from '@/lib/dispatch';
+import { overdueSql, balanceSql, payHour } from '@/lib/money';
 
-const FIELDS = `id,status,kind,tariff,price,distance_m,stops,comment,details,scheduled_at,
+const FIELDS = `id,status,kind,tariff,price,distance_m,stops,comment,details,scheduled_at,arrived_at,wait_fee,debt,surge,
   (company_id IS NOT NULL) AS invoice,from_label,from_lat,from_lon,to_label,to_lat,to_lon`;
 // მგზავრის საშუალო შეფასება მძღოლებისგან
 const PASSENGER = `(SELECT round(avg(p.passenger_rating),1)::float FROM orders p WHERE p.customer_phone=o.customer_phone)`;
 
 export const GET = route(async ({ req }) => {
+  await tick();
   const d = await requireDriver(req);
-  await expireOrders();
+  const s = await getSettings();
   const me = { name: d.name, car: d.car, plate: d.plate, class: d.class, status: d.status, online: d.online, located: d.lat != null };
   const docs = (await q('SELECT kind FROM driver_docs WHERE driver_id=$1', [d.id])).map((r) => r.kind);
-  if (d.status !== 'approved') return { me, docs, order: null, available: [], trips: [], rating: null };
-  const [order] = await q(
-    `SELECT ${FIELDS},customer_name,customer_phone, ${PASSENGER} AS passenger,
+  if (d.status !== 'approved') return { me, docs, order: null, next: null, available: [], trips: [], rating: null };
+
+  const mine = await q(
+    `SELECT ${FIELDS},queued,customer_name,customer_phone, ${PASSENGER} AS passenger,
+       EXTRACT(EPOCH FROM now() - GREATEST(arrived_at, scheduled_at))::int AS waited,
        (SELECT count(*)::int FROM messages m WHERE m.order_id=o.id AND m.sender='passenger') AS messages
      FROM orders o WHERE driver_id=$1 AND status IN ('assigned','arrived','ongoing')`, [d.id]);
+  const order = mine.find((o) => !o.queued) ?? null;
+  const next = mine.find((o) => o.queued) ?? null;
+
+  // შეთავაზება მხოლოდ ერთია; მგზავრის სახელი და ნომერი აღებამდე არ ჩანს.
   let available = [];
-  if (!order && d.online && d.lat != null) {
-    // მგზავრის სახელი და ნომერი მხოლოდ შეკვეთის აღების შემდეგ ჩანს.
-    available = await q(`SELECT ${FIELDS}, away_km, ${PASSENGER} AS passenger
-       FROM (SELECT *, ${awayKm('$2', '$3')} AS away_km FROM orders WHERE status='searching' AND tariff = ANY($1)) o
-       WHERE away_km <= ${stageRadius('$4')} ORDER BY away_km, created_at LIMIT 20`,
-      [CAN_SERVE[d.class], d.lat, d.lon, maxRadius(await getSettings())]);
-    available = available.map(({ details, comment, ...o }) => ({ ...o, hours: details.hours }));
+  if (d.online) {
+    const seconds = offerSeconds(s);
+    const from = order ? { lat: order.to_lat, lon: order.to_lon } : d.lat == null ? null : d;
+    const rows = await q(`SELECT ${FIELDS}, ${PASSENGER} AS passenger,
+        GREATEST(0, $2 - EXTRACT(EPOCH FROM now() - offered_at))::int AS seconds_left
+      FROM orders o WHERE status='searching' AND offered_to=$1`, [d.id, seconds]);
+    available = rows.map(({ details, comment, ...o }) => ({ ...o, hours: details.hours, next: !!order,
+      away_km: from ? straightKm(from, { lat: o.from_lat, lon: o.from_lon }) : null }));
   }
-  const day = `(finished_at AT TIME ZONE 'Asia/Tbilisi')::date`, now = `(now() AT TIME ZONE 'Asia/Tbilisi')::date`;
+
+  const day = `(finished_at AT TIME ZONE 'Asia/Tbilisi')::date`, today = `(now() AT TIME ZONE 'Asia/Tbilisi')::date`;
   const [sums] = await q(
-    `SELECT count(*) FILTER (WHERE ${day} = ${now})::int AS count,
-            COALESCE(sum(price) FILTER (WHERE ${day} = ${now}),0)::int AS sum,
-            COALESCE(sum(price) FILTER (WHERE ${day} > ${now} - 7),0)::int AS week,
-            COALESCE(sum(price) FILTER (WHERE ${day} > ${now} - 30),0)::int AS month
+    `SELECT count(*) FILTER (WHERE ${day} = ${today})::int AS count,
+            COALESCE(sum(price - debt) FILTER (WHERE ${day} = ${today}),0)::int AS sum,
+            COALESCE(sum(price - debt) FILTER (WHERE ${day} > ${today} - 7),0)::int AS week,
+            COALESCE(sum(price - debt) FILTER (WHERE ${day} > ${today} - 30),0)::int AS month
      FROM orders WHERE driver_id=$1 AND status='completed' AND finished_at > now() - interval '32 days'`, [d.id]);
   const trips = await q(
     `SELECT id,price,from_label,to_label,to_char(finished_at AT TIME ZONE 'Asia/Tbilisi','DD.MM HH24:MI') AS at
      FROM orders WHERE driver_id=$1 AND status='completed' ORDER BY finished_at DESC LIMIT 20`, [d.id]);
   const [{ rating }] = await q('SELECT round(avg(rating),2)::float AS rating FROM orders WHERE driver_id=$1 AND rating IS NOT NULL', [d.id]);
-  const [{ balance }] = await q('SELECT COALESCE(sum(amount),0)::int AS balance FROM ledger WHERE driver_id=$1', [d.id]);
-  return { me, docs, order: order ?? null, available, today: sums, trips, rating, balance };
+  const hour = payHour(s);
+  const [{ balance, overdue }] = await q(`SELECT ${balanceSql('$1')} AS balance, ${overdueSql('$1', hour)} AS overdue`, [d.id]);
+  return { me, docs, order, next, available, today: sums, trips, rating, balance, overdue, payHour: hour,
+    wait: { free: Number(s.wait_free_min) || 0, perMin: Number(s.wait_per_min) || 0 }, dispatcher: s.dispatcher_phone };
 });

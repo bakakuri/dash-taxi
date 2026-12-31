@@ -1,38 +1,81 @@
-import { q, expireOrders } from '@/lib/db';
+import { q } from '@/lib/db';
 import { route } from '@/lib/http';
 import { requireAdmin } from '@/lib/auth';
+import { getSettings } from '@/lib/settings';
+import { tick } from '@/lib/dispatch';
+import { overdueSql, payHour } from '@/lib/money';
+
+// ძებნა ყველაფრით: ყველა სიტყვა უნდა ემთხვეოდეს რომელიმე ველს. ნომერი შეიძლება ჰარებით ან ტირეებით.
+function words(text) {
+  const t = text.trim().slice(0, 60);
+  if (!t) return [];
+  const parts = /^[\d\s+()-]+$/.test(t) ? [t.replace(/\D/g, '')] : t.split(/\s+/);
+  return parts.filter(Boolean).map((w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`);
+}
+const matches = (hay) => `NOT EXISTS (SELECT 1 FROM unnest($1::text[]) w WHERE ${hay} NOT ILIKE w)`;
+
+const ORDER_TEXT = `concat_ws(' ', o.id, '№' || o.id, o.customer_name, o.customer_phone, o.from_label, o.to_label,
+  (SELECT concat_ws(' ', x.name, x.phone, x.plate, x.car) FROM drivers x WHERE x.id = o.driver_id))`;
+const DRIVER_TEXT = `concat_ws(' ', d.name, d.phone, d.plate, replace(replace(d.plate,'-',''),' ',''), d.car, '#' || d.id,
+  CASE d.class WHEN 'eco' THEN 'ეკონომი' WHEN 'comfort' THEN 'კომფორტი' WHEN 'business' THEN 'ბიზნესი' ELSE 'მინივენი' END,
+  CASE d.status WHEN 'pending' THEN 'ახალი დაუდასტურებელი' WHEN 'approved' THEN 'აქტიური' ELSE 'დაბლოკილი' END)`;
+const ONLINE = `d.online AND d.seen_at > now() - interval '2 minutes'`;
+
+// რეიტინგები წუთში ერთხელ ითვლება: პანელი ყოველ 5 წამში ახლდება.
+async function ratings() {
+  const hit = globalThis.__dtRatings;
+  if (hit && hit.until > Date.now()) return hit.map;
+  const rows = await q('SELECT driver_id, round(avg(rating),2)::float AS rating FROM orders WHERE rating IS NOT NULL GROUP BY driver_id');
+  const map = new Map(rows.map((r) => [r.driver_id, r.rating]));
+  globalThis.__dtRatings = { map, until: Date.now() + 60_000 };
+  return map;
+}
 
 export const GET = route(async ({ req, query }) => {
-  const find = (query.get('q') || '').trim().slice(0, 40);
-  const like = `%${find.replace(/[\\%_]/g, '\\$&')}%`;
   await requireAdmin(req);
-  await expireOrders();
+  await tick();
+  const find = words(query.get('q') || '');
+  const filter = query.get('f');
+  const hour = payHour(await getSettings());
   const today = `finished_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Tbilisi') AT TIME ZONE 'Asia/Tbilisi'`;
   const [stats] = await q(`SELECT
     (SELECT count(*)::int FROM orders WHERE status IN ('searching','assigned','arrived','ongoing')) AS active,
     (SELECT count(*)::int FROM drivers WHERE online AND status='approved' AND seen_at > now() - interval '2 minutes') AS online,
     (SELECT count(*)::int FROM orders WHERE status='completed' AND ${today}) AS done,
     (SELECT COALESCE(sum(price),0)::int FROM orders WHERE status='completed' AND ${today}) AS turnover,
-    (SELECT count(*)::int FROM drivers WHERE status='pending') AS pending`);
-  return {
-    stats,
-    orders: await q(`SELECT o.id,o.status,o.kind,o.tariff,o.price,o.from_label,o.to_label,o.stops,o.comment,o.details,
-      o.scheduled_at,o.customer_name,o.customer_phone,o.rating,o.created_at,d.name AS driver_name,c.name AS company
-      FROM orders o LEFT JOIN drivers d ON d.id=o.driver_id LEFT JOIN companies c ON c.id=o.company_id
-      WHERE ${find ? `o.customer_phone LIKE $1 OR o.customer_name ILIKE $1 OR o.id::text = $2`
-        : `o.id IN (SELECT id FROM orders WHERE status IN ('scheduled','searching','assigned','arrived','ongoing')
-             UNION (SELECT id FROM orders ORDER BY id DESC LIMIT 100))`}
-      ORDER BY (o.status IN ('searching','scheduled')) DESC, o.id DESC LIMIT ${find ? 100 : 1000}`, find ? [like, find] : []),
-    drivers: await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.lat,d.lon,
-      (d.online AND d.seen_at > now() - interval '2 minutes') AS online,
+    (SELECT count(*)::int FROM drivers WHERE status='pending') AS pending,
+    (SELECT count(*)::int FROM drivers d WHERE balance < 0 AND ${overdueSql('d.id', hour)} > 0) AS unpaid`);
+
+  // სია: ყველა მიმდინარე და ბოლო 100; ძველები ძებნით.
+  const orders = await q(`SELECT o.id,o.status,o.kind,o.tariff,o.price,o.wait_fee,o.debt,o.surge,o.queued,o.cancelled_by,
+      o.from_label,o.to_label,o.stops,o.comment,o.details,o.scheduled_at,o.customer_name,o.customer_phone,o.rating,o.created_at,
+      d.name AS driver_name,c.name AS company, ofd.name AS offered_name
+    FROM orders o LEFT JOIN drivers d ON d.id=o.driver_id LEFT JOIN companies c ON c.id=o.company_id
+    LEFT JOIN drivers ofd ON ofd.id=o.offered_to AND o.status='searching'
+    WHERE ${find.length ? matches(ORDER_TEXT) : `o.id IN (SELECT id FROM orders WHERE status IN ('scheduled','searching','assigned','arrived','ongoing')
+      UNION (SELECT id FROM orders ORDER BY id DESC LIMIT 100))`}
+    ORDER BY (o.status IN ('searching','scheduled')) DESC, o.id DESC LIMIT ${find.length ? 100 : 1000}`, find.length ? [find] : []);
+
+  const where = [];
+  if (find.length) where.push(matches(DRIVER_TEXT));
+  if (filter === 'online') where.push(ONLINE);
+  else if (filter === 'pending') where.push(`d.status='pending'`);
+  else if (filter === 'blocked') where.push(`d.status='blocked'`);
+  else if (filter === 'unpaid') where.push('d.balance < 0');
+  if (!where.length) {
+    where.push(`d.id IN (SELECT id FROM drivers WHERE status='pending' OR (online AND seen_at > now() - interval '2 minutes')
+      UNION (SELECT id FROM drivers ORDER BY id DESC LIMIT 200))`);
+  }
+  const drivers = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.lat,d.lon,
+      (${ONLINE}) AS online,
       ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs,
-      (SELECT COALESCE(sum(amount),0)::int FROM ledger l WHERE l.driver_id=d.id) AS balance,
-      (SELECT round(avg(rating),2)::float FROM orders r WHERE r.driver_id=d.id AND r.rating IS NOT NULL) AS rating,
+      d.balance, ${overdueSql('d.id', hour)} AS overdue,
       EXISTS (SELECT 1 FROM orders a WHERE a.driver_id=d.id AND a.status IN ('assigned','arrived','ongoing')) AS busy
-      FROM drivers d WHERE ${find ? `d.name ILIKE $1 OR d.phone LIKE $1 OR d.plate ILIKE $1`
-        : `d.id IN (SELECT id FROM drivers WHERE status='pending' OR (online AND seen_at > now() - interval '2 minutes')
-             UNION (SELECT id FROM drivers ORDER BY id DESC LIMIT 200))`}
-      ORDER BY (d.status='pending') DESC, (d.online AND d.seen_at > now() - interval '2 minutes') DESC NULLS LAST, d.id DESC LIMIT 1500`, find ? [like] : []),
-    tariffs: await q('SELECT * FROM tariffs ORDER BY sort'),
-  };
+    FROM drivers d WHERE ${where.join(' AND ')}
+    ORDER BY (d.status='pending') DESC, (${ONLINE}) DESC NULLS LAST, d.id DESC LIMIT 1500`, find.length ? [find] : []);
+
+  const stars = await ratings();
+  for (const d of drivers) d.rating = stars.get(d.id) ?? null;
+
+  return { stats, orders, drivers, tariffs: await q('SELECT * FROM tariffs ORDER BY sort') };
 });

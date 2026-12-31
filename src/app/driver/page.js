@@ -5,6 +5,7 @@ import Logo from '@/components/Logo';
 import Swipe from '@/components/Swipe';
 import Chat from '@/components/Chat';
 import DriverDocs from '@/components/DriverDocs';
+import Earnings from '@/components/Earnings';
 import { api, gel, usePoll } from '@/lib/client';
 import './driver.css';
 
@@ -15,7 +16,7 @@ const STEPS = {
   arrived: ['start', 'მგზავრობის დაწყება', 'ელოდები მგზავრს'],
   ongoing: ['complete', 'დასრულება', 'მგზავრობა'],
 };
-const OFFER_SECONDS = 30;
+const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const KINDS = { airport: 'აეროპორტი', intercity: 'ქალაქთაშორისი', delivery: 'მიწოდება', hourly: 'საათობრივი' };
 const clock = (iso) => new Date(iso).toLocaleString('ka-GE', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const nav = (p, via = []) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=driving${via.length ? `&waypoints=${via.map((v) => `${v.lat},${v.lon}`).join('%7C')}` : ''}`;
@@ -96,14 +97,34 @@ function Info({ job }) {
   );
 }
 
+function Offer({ offer, onAccept, onSkip }) {
+  const [seconds] = useState(offer.seconds_left);
+  return (
+    <div className={`rise ${offer.next ? 'next-offer' : ''}`}>
+      {offer.next && <h3>შემდეგი შეკვეთა</h3>}
+      <div className="countdown"><i style={{ animationDuration: `${seconds}s` }} /></div>
+      <div className="row">
+        <p className="price">{gel(offer.price)}</p>
+        <span className="chip">{KINDS[offer.kind] ? `${KINDS[offer.kind]} · ` : ''}{CLASSES.find(([v]) => v === offer.tariff)?.[1]} · {offer.invoice ? 'ინვოისი' : 'ნაღდი'}{offer.passenger ? ` · ★${offer.passenger}` : ''}{offer.surge > 1 ? ` · ×${Number(offer.surge.toFixed(2))}` : ''}</span>
+      </div>
+      <ul className="way">
+        <li><b>{offer.from_label}</b><small>{offer.away_km == null ? 'ასაყვანი' : `${offer.next ? 'დანიშნულებიდან' : 'შენგან'} ${offer.away_km.toFixed(1)} კმ`}</small></li>
+        <li><b>{offer.to_label}</b><small>{offer.kind === 'hourly' ? `${offer.hours} საათი` : `მგზავრობა ${km(offer.distance_m)}`}</small></li>
+      </ul>
+      <Info job={offer} />
+      <button className="btn accept" onClick={onAccept}>მიღება</button>
+      <button className="link wide" onClick={onSkip}>გამოტოვება</button>
+    </div>
+  );
+}
+
 function DriverApp({ data, offline, reload }) {
-  const { me, docs, order, available, today, trips, rating, balance } = data;
+  const { me, docs, order, next, available, today, trips, rating, balance, overdue, payHour, wait, dispatcher } = data;
   const { data: config } = usePoll('/api/config', 600_000);
   const [problem, setProblem] = useState('');
   const [gps, setGps] = useState('');
   const [pos, setPos] = useState(null);
   const [leg, setLeg] = useState(null);
-  const [skipped, setSkipped] = useState([]);
   const [done, setDone] = useState(null);
   const [chat, setChat] = useState(false);
   const [seen, setSeen] = useState(0);
@@ -115,7 +136,8 @@ function DriverApp({ data, offline, reload }) {
   const sheet = useRef(null), sent = useRef(0), audio = useRef(null);
   const online = me.online;
 
-  const offer = online && !order && !done ? available.find((o) => !skipped.includes(o.id)) : null;
+  // შეთავაზებას სერვერი ირჩევს; მგზავრობისას ის „შემდეგი შეკვეთაა“ და მიმდინარეს ქვემოთ ჩანს.
+  const offer = online && !done ? available[0] ?? null : null;
   const job = order ?? offer;
   const toPickup = order?.status === 'assigned';
   const pickup = job && order?.status !== 'ongoing' ? { lat: job.from_lat, lon: job.from_lon } : null;
@@ -181,8 +203,7 @@ function DriverApp({ data, offline, reload }) {
     };
     ring();
     const again = setInterval(ring, 2500);
-    const timeout = setTimeout(() => setSkipped((s) => [...s, offer.id]), OFFER_SECONDS * 1000);
-    return () => { clearInterval(again); clearTimeout(timeout); };
+    return () => clearInterval(again);
   }, [offer?.id]);
 
   // მიმდინარე შეკვეთაზე მარშრუტს პერიოდულად ვაახლებთ.
@@ -221,10 +242,10 @@ function DriverApp({ data, offline, reload }) {
     const summary = { id: order.id, price: order.price, name: order.customer_name, invoice: order.invoice };
     if (await act(STEPS[order.status][0]) && order.status === 'ongoing') setDone(summary);
   };
-  const toggle = () => { unlock(); setSkipped([]); run('/api/driver/location', { online: !online }); };
+  const toggle = () => { unlock(); run('/api/driver/location', { online: !online }); };
+  const answer = (id, action) => run(`/api/driver/orders/${id}`, { action });
   const release = async () => {
     if (!confirm('უარი ამ შეკვეთაზე?')) return;
-    setSkipped((s) => [...s, order.id]);
     await act('release');
   };
   const changePassword = async (e) => {
@@ -289,6 +310,14 @@ function DriverApp({ data, offline, reload }) {
               </div>
               <p className="address">{order.status === 'ongoing' ? order.to_label : order.from_label}</p>
               <Info job={order} />
+              {order.status === 'arrived' && order.kind !== 'hourly' && wait.perMin > 0 && (
+                <p className="note">⏱ ლოდინი {mmss(Math.max(0, order.waited))} · უფასო {wait.free} წთ
+                  {order.waited > wait.free * 60 && <> · <b>+{gel(Math.ceil(order.waited / 60 - wait.free) * wait.perMin)}</b></>}</p>
+              )}
+              {order.wait_fee > 0 && <p className="note">ფასში შედის ლოდინი: {gel(order.wait_fee)}</p>}
+              {order.debt > 0 && <p className="note">ფასში შედის წინა გაუქმების საფასური: {gel(order.debt)}</p>}
+              {next && <p className="note">⏭ შემდეგი: {next.from_label} · {gel(next.price)} <button className="link" onClick={() => answer(next.id, 'release')}>უარი</button></p>}
+              {offer && <Offer key={offer.id} offer={offer} onAccept={() => answer(offer.id, 'accept')} onSkip={() => answer(offer.id, 'decline')} />}
               {order.details.recipient && <p className="note">📦 {order.details.item} · მიმღები: {order.details.recipient}, <a href={`tel:${order.details.recipientPhone}`}>{order.details.recipientPhone}</a></p>}
               {order.comment && <p className="note">💬 {order.comment}</p>}
               <div className="actions">
@@ -299,29 +328,25 @@ function DriverApp({ data, offline, reload }) {
               </div>
               {chat && <Chat url={`/api/driver/orders/${order.id}/messages`} me="driver" placeholder="შეტყობინება" send="გაგზავნა" />}
               <Swipe key={order.status} label={STEPS[order.status][1]} onConfirm={step} />
+              {order.status === 'arrived' && order.waited >= Math.max(5, wait.free) * 60 && (
+                <button className="link wide" onClick={() => confirm('მგზავრი არ გამოცხადდა? შეკვეთა გაუქმდება.') && act('noshow')}>მგზავრი არ გამოცხადდა</button>
+              )}
             </div>
           ) : offer ? (
-            <div key={offer.id} className="rise">
-              <div className="countdown"><i style={{ animationDuration: `${OFFER_SECONDS}s` }} /></div>
-              <div className="row">
-                <p className="price">{gel(offer.price)}</p>
-                <span className="chip">{KINDS[offer.kind] ? `${KINDS[offer.kind]} · ` : ''}{CLASSES.find(([v]) => v === offer.tariff)?.[1]} · {offer.invoice ? 'ინვოისი' : 'ნაღდი'}{offer.passenger ? ` · ★${offer.passenger}` : ''}</span>
-              </div>
-              <ul className="way">
-                <li><b>{offer.from_label}</b><small>{offer.away_km == null ? 'ასაყვანი' : `შენგან ${offer.away_km.toFixed(1)} კმ`}</small></li>
-                <li><b>{offer.to_label}</b><small>{offer.kind === 'hourly' ? `${offer.hours} საათი` : `მგზავრობა ${km(offer.distance_m)}`}</small></li>
-              </ul>
-              <Info job={offer} />
-              <button className="btn accept" onClick={() => run(`/api/driver/orders/${offer.id}`, { action: 'accept' })}>მიღება</button>
-              <button className="link wide" onClick={() => setSkipped((s) => [...s, offer.id])}>გამოტოვება</button>
-            </div>
+            <Offer key={offer.id} offer={offer} onAccept={() => answer(offer.id, 'accept')} onSkip={() => answer(offer.id, 'decline')} />
           ) : online ? (
             <div className="center-text">
               <div className="seek" aria-hidden="true"><i /></div>
               <h2>ვეძებთ შეკვეთებს</h2>
               <p className="meta">{me.located ? 'არ დახურო ეს გვერდი' : 'ველოდებით GPS-ს: შეკვეთები მდებარეობის გარეშე არ მოვა'}</p>
-              {available.length > 0 && <button className="link wide" onClick={() => setSkipped([])}>გამოტოვებული შეკვეთები ({available.length})</button>}
               <button className="btn grey" onClick={toggle}>ხაზიდან გასვლა</button>
+            </div>
+          ) : overdue > 0 ? (
+            <div className="center-text">
+              <h2>საკომისიო გადასახდელია</h2>
+              <p className="price">{gel(overdue)}</p>
+              <p className="meta">გადაუხადე ადმინისტრატორს. დადასტურების შემდეგ ხაზზე ჩაირთვები.</p>
+              {dispatcher && <a className="btn accept" href={`tel:${dispatcher}`}>✆ დარეკვა</a>}
             </div>
           ) : (
             <div className="center-text">
@@ -349,6 +374,9 @@ function DriverApp({ data, offline, reload }) {
               <div><small>30 დღე</small><b>{gel(today.month)}</b></div>
               <div><small>ბალანსი</small><b className={balance < 0 ? 'minus' : ''}>{gel(balance)}</b></div>
             </div>
+            {balance < 0 && <p className="note">გადასახდელი საკომისიო: <b>{gel(-balance)}</b>
+              {overdue > 0 ? ' · ვადა გასულია' : ` · ვადა: ყოველდღე ${String(payHour).padStart(2, '0')}:00`}</p>}
+            <details><summary>ნამუშევარი</summary><Earnings url="/api/driver/earnings" /></details>
             <details><summary>დოკუმენტები ({docs.length}/4)</summary><DriverDocs docs={docs} reload={reload} /></details>
             <details><summary>პაროლის შეცვლა</summary>
               <form className="box" onSubmit={changePassword}>

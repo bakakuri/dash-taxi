@@ -12,6 +12,8 @@ export const GET = route(async ({ req }) => {
     companies: await q(`SELECT c.*, COALESCE((SELECT sum(price) FROM orders o WHERE o.company_id=c.id AND o.status='completed'
       AND date_trunc('month', o.finished_at AT TIME ZONE 'Asia/Tbilisi') = date_trunc('month', now() AT TIME ZONE 'Asia/Tbilisi')),0)::int AS spent
       FROM companies c ORDER BY c.name`),
+    fees: await q(`SELECT id,phone,amount,(paid_order IS NOT NULL) AS added, to_char(created_at AT TIME ZONE 'Asia/Tbilisi','DD.MM HH24:MI') AS at
+      FROM fees WHERE paid_at IS NULL ORDER BY id DESC LIMIT 200`),
     blocked: await q('SELECT phone,reason FROM blocked_phones ORDER BY created_at DESC'),
   };
 });
