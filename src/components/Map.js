@@ -10,7 +10,7 @@ export default function Map({ tiles, from, to, car, path, onPick }) {
   pick.current = onPick;
 
   useEffect(() => {
-    const m = L.map(box.current, { zoomControl: false }).setView([41.7151, 44.8271], 12);
+    const m = L.map(box.current, { zoomControl: false }).setView([41.5953, 44.0914], 14) // წალკა;
     L.control.zoom({ position: 'topright' }).addTo(m);
     m.on('click', (e) => pick.current?.({ lat: e.latlng.lat, lon: e.latlng.lng }));
     map.current = m;

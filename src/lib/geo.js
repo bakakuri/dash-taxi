@@ -19,7 +19,7 @@ const label = (p) => [...new Set([p.name, [p.street, p.housenumber].filter(Boole
 const toPlace = (f) => ({ label: label(f.properties), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });
 
 export async function search(text) {
-  const url = `${PHOTON()}/api/?q=${encodeURIComponent(text)}&limit=6&lat=41.7151&lon=44.8271&bbox=39.9,41,46.8,43.7`;
+  const url = `${PHOTON()}/api/?q=${encodeURIComponent(text)}&limit=6&lat=41.5953&lon=44.0914&bbox=39.9,41,46.8,43.7`;
   return (await getJson(url)).features.map(toPlace).filter((p) => p.label);
 }
 export async function reverse({ lat, lon }) {
