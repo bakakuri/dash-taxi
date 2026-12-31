@@ -4,7 +4,7 @@ import { route, fail } from '@/lib/http';
 import { requireStaff, hashPassword } from '@/lib/auth';
 import { cancelRide } from '@/lib/rides';
 import { createOrder } from '@/lib/orders';
-import { DEFAULTS, getSettings } from '@/lib/settings';
+import { DEFAULTS, WHOLE, getSettings, resetSettings } from '@/lib/settings';
 import { parseWindows } from '@/lib/surge';
 import { overdueSql, balanceSql, payHour } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
@@ -36,6 +36,7 @@ const ACTIONS = {
       if (b[key] === undefined) continue;
       const v = String(b[key]).trim().slice(0, 200);
       if (!['dispatcher_phone', 'company_name', 'company_id', 'company_address', 'company_email', 'surge_windows'].includes(key) && !(Number(v) >= 0 && Number(v) <= 10_000_000)) fail(400, 'არასწორი რიცხვი');
+      if (WHOLE.includes(key) && !Number.isInteger(Number(v))) fail(400, 'წუთები, წამები და რაოდენობა მთელი რიცხვით ჩაწერე');
       if (key === 'surge_windows' && !parseWindows(v)) fail(400, 'პიკის საათები ჩაწერე ასე: 08:00-10:00=1.3, 17:00-19:00=1.5');
       if (key === 'surge_now' && (Number(v) < 1 || Number(v) > 3)) fail(400, 'კოეფიციენტი 1-დან 3-მდე');
       if (key === 'pay_hour' && !(Number.isInteger(Number(v)) && Number(v) <= 23)) fail(400, 'საათი 0-დან 23-მდე');
@@ -46,6 +47,7 @@ const ACTIONS = {
       save.push([key, v]);
     }
     for (const row of save) await q('INSERT INTO settings VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', row);
+    resetSettings();
   },
   async 'place.save'(b) {
     if (!['village', 'landmark', 'city', 'airport'].includes(b.kind)) fail(400, 'აირჩიე ტიპი');

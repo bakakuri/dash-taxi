@@ -169,7 +169,7 @@ function DriverApp({ data, offline, reload }) {
   const online = me.online;
 
   // შეთავაზებას სერვერი ირჩევს; მგზავრობისას ის „შემდეგი შეკვეთაა“ და მიმდინარეს ქვემოთ ჩანს.
-  const offer = online && !done ? available[0] ?? null : null;
+  const offer = online ? available[0] ?? null : null;
   const job = order ?? offer;
   const toPickup = order?.status === 'assigned';
   const pickup = job && order?.status !== 'ongoing' ? { lat: job.from_lat, lon: job.from_lon } : null;
@@ -317,7 +317,7 @@ function DriverApp({ data, offline, reload }) {
   useEffect(() => { if (guide === 'order' && (done || !goal)) setGuide(null); }, [guide, done, !goal]);
   useEffect(() => { if (order && typeof guide === 'object' && guide) setGuide('order'); }, [order?.id]);
   const push = <PushButton id="driver" onChange={setPushed} />;
-  const offerCard = offer && <Offer key={offer.id} offer={offer} onAccept={() => answer(offer.id, 'accept')} onSkip={() => answer(offer.id, 'decline')} />;
+  const offerCard = offer && <Offer key={offer.id} offer={offer} onAccept={() => { setDone(null); answer(offer.id, 'accept'); }} onSkip={() => answer(offer.id, 'decline')} />;
 
   return (
     <main className="drive" onPointerDown={unlock}>
@@ -355,6 +355,8 @@ function DriverApp({ data, offline, reload }) {
                 <button key={n} aria-label={`${n}★`} onClick={async () => { await run(`/api/driver/orders/${done.id}`, { action: 'rate', stars: n }); setDone(null); }}>★</button>
               ))}</div>
               <button className="btn grey" onClick={() => setDone(null)}>გამოტოვება</button>
+              {/* შეფასების ეკრანი ახალ შეთავაზებას არ უნდა მალავდეს, თორემ უპასუხოდ ითვლება. */}
+              {offerCard}
             </div>
           ) : order ? (
             <div key={order.status} className="rise">
@@ -373,7 +375,7 @@ function DriverApp({ data, offline, reload }) {
               )}
               {order.wait_fee > 0 && <p className="note">ფასში შედის ლოდინი: {gel(order.wait_fee)}</p>}
               {order.debt > 0 && <p className="note">ფასში შედის წინა გაუქმების საფასური: {gel(order.debt)}</p>}
-              {next && <p className="note">⏭ შემდეგი: {next.from_label} · {gel(next.price)} <button className="link" onClick={() => answer(next.id, 'release')}>უარი</button></p>}
+              {next && <p className="note">⏭ შემდეგი: {next.from_label} · {gel(next.price)} <button className="link" onClick={() => confirm('უარი შემდეგ შეკვეთაზე?') && answer(next.id, 'release')}>უარი</button></p>}
               {guide !== 'order' && offerCard}
               {order.details.recipient && <p className="note">📦 {order.details.item} · მიმღები: {order.details.recipient}, <a href={`tel:${order.details.recipientPhone}`}>{order.details.recipientPhone}</a></p>}
               {order.comment && <p className="note">💬 {order.comment}</p>}

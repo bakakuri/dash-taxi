@@ -3,7 +3,7 @@ import { route, fail } from '@/lib/http';
 import { requireDriver, canWork } from '@/lib/auth';
 import { point } from '@/lib/validate';
 import { getSettings } from '@/lib/settings';
-import { overdueSql, payHour, UNPAID } from '@/lib/money';
+import { overdueSql, balanceSql, payHour, UNPAID } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { record } from '@/lib/traffic';
 
@@ -13,8 +13,12 @@ export const POST = route(async ({ req, body }) => {
   // მდებარეობის განახლება ხაზზე ყოფნას არ ცვლის: გამორთული მძღოლი ძველმა მოთხოვნამ არ ჩართოს.
   const set = typeof body.online === 'boolean' ? body.online : null;
   if (body.online === true) {
-    const [{ overdue }] = await q(`SELECT ${overdueSql('$1', payHour(await getSettings()))} AS overdue`, [d.id]);
+    const s = await getSettings();
+    const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', payHour(s))} AS overdue, ${balanceSql('$1')} AS balance`, [d.id]);
     if (overdue) fail(403, UNPAID);
+    // ლიმიტს გადაცილებულს შეკვეთა მაინც არ მიუვა: ჯობს თავიდანვე იცოდეს.
+    const limit = Number(s.debt_limit) || 0;
+    if (limit && balance < -limit) fail(403, 'დავალიანება ლიმიტს აჭარბებს. შეავსე ბალანსი.');
   }
   const p = body.lat == null ? null : point(body, 'მდებარეობა');
   await q(`UPDATE drivers SET online=COALESCE($2::boolean, online),

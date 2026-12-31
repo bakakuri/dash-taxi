@@ -3,27 +3,29 @@ const PHOTON = () => process.env.PHOTON_URL;
 const ENGINE = () => process.env.OSRM_URL || 'http://osrm:5000';
 
 const cache = (globalThis.__dtGeo ??= new Map());
-// სავსე მეხსიერებიდან მხოლოდ ყველაზე ძველი ამოვარდება.
+// აქ მხოლოდ პატარა პასუხები ინახება; სავსე მეხსიერებიდან ყველაზე ძველი ამოვარდება.
 function remember(key, data, ms) {
-  if (cache.size >= 5000) cache.delete(cache.keys().next().value);
+  if (cache.size >= 2000) cache.delete(cache.keys().next().value);
   cache.set(key, { data, until: Date.now() + ms });
 }
-async function getJson(url, ms = 5000) {
+// keep: false — დიდი მარშრუტები (მძღოლის ყოველი ადგილიდან ახალია) მეხსიერებაში არ რჩება,
+// თორემ რამდენიმე ასეული მოთხოვნა 1 GB სერვერს ავსებს.
+async function getJson(url, { ms = 5000, keep = true } = {}) {
   const hit = cache.get(url);
   if (hit && hit.until > Date.now()) return hit.data;
-  const res = await fetch(url, { headers: { 'User-Agent': 'DashTaxi/0.1' }, signal: AbortSignal.timeout(ms) });
+  const res = await fetch(url, { cache: 'no-store', headers: { 'User-Agent': 'DashTaxi/0.1' }, signal: AbortSignal.timeout(ms) });
   if (!res.ok) throw new Error(`geo ${res.status}`);
   const data = await res.json();
-  remember(url, data, 3600_000);
+  if (keep) remember(url, data, 3600_000);
   return data;
 }
 
-const osrm = (path, ms) => getJson(ENGINE() + path, ms);
+const osrm = (path, options) => getJson(ENGINE() + path, options);
 
 // რამდენიმე წერტილიდან ერთამდე გზით მანძილი, კმ. null = გზა ვერ მოიძებნა.
 export async function roadKm(origins, to) {
   const coords = [...origins, to].map((p) => `${p.lon.toFixed(4)},${p.lat.toFixed(4)}`).join(';');
-  const data = await osrm(`/table/v1/driving/${coords}?sources=${origins.map((_, i) => i).join(';')}&destinations=${origins.length}&annotations=distance`, 1500);
+  const data = await osrm(`/table/v1/driving/${coords}?sources=${origins.map((_, i) => i).join(';')}&destinations=${origins.length}&annotations=distance`, { ms: 1500 });
   return data.distances.map(([m]) => (m == null ? null : m / 1000));
 }
 
@@ -63,7 +65,8 @@ export async function directions(...points) {
   if (hit && hit.until > Date.now()) return hit.data;
   let route;
   try {
-    const data = await osrm(`/route/v1/driving/${coords}?overview=simplified&geometries=geojson`);
+    // ქვემოთ მხოლოდ შემოკლებული შედეგი ინახება, ამიტომ ნედლი პასუხი ორჯერ არ გროვდება.
+    const data = await osrm(`/route/v1/driving/${coords}?overview=simplified&geometries=geojson`, { keep: false });
     const r = data.routes[0];
     route = { distanceM: Math.round(r.distance), durationS: Math.round(r.duration),
       path: r.geometry.coordinates.map(([lon, lat]) => [lat, lon]), estimated: false };
@@ -81,7 +84,7 @@ export async function navigate(points) {
   const coords = points.map((p) => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
   try {
     const alternatives = points.length === 2 ? '&alternatives=true' : '';
-    const data = await osrm(`/route/v1/driving/${coords}?steps=true&overview=full&geometries=geojson${alternatives}`);
+    const data = await osrm(`/route/v1/driving/${coords}?steps=true&overview=full&geometries=geojson${alternatives}`, { keep: false });
     return data.routes.map((r) => ({
       path: r.geometry.coordinates, distanceM: Math.round(r.distance), durationS: Math.round(r.duration), estimated: false,
       steps: r.legs.flatMap((leg, i) => leg.steps

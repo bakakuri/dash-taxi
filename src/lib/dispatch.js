@@ -30,7 +30,10 @@ export async function tick() {
 export async function dispatch(force = false) {
   if (!force && Date.now() - (globalThis.__dtDispatched ?? 0) < 1000) return;
   globalThis.__dtDispatched = Date.now();
-  await inTurn('dispatch', run);
+  // რიგში ერთი მომლოდინე გაშვება საკმარისია: ის ყველა აქამდე მომხდარ ცვლილებას დაინახავს.
+  // ამის გარეშე დატვირთვისას გაშვებები გროვდება და ახალი შეკვეთა წამობით ელოდება.
+  globalThis.__dtNext ??= inTurn('dispatch', () => { globalThis.__dtNext = undefined; return run(); });
+  await globalThis.__dtNext;
 }
 
 async function run() {

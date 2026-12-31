@@ -205,7 +205,7 @@ export default function Navigator({ config, me, target, stops, title, action, ph
             {phone ? <a href={`tel:${phone}`} aria-label="დარეკვა"><Icon name="phone" /></a> : <span />}
           </div>
           {action && <Swipe key={action.label} label={action.label} onConfirm={action.onConfirm} />}
-          <p className="nav-credit">© OpenStreetMap · OpenMapTiles · OpenFreeMap</p>
+          <p className="nav-credit">© OpenStreetMap · OpenMapTiles{config?.vectorTiles?.includes('openfreemap') && ' · OpenFreeMap'}</p>
         </section>
       </div>
     </div>

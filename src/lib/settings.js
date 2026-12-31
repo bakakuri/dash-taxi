@@ -13,7 +13,25 @@ export const DEFAULTS = {
   push_minutes: '10', ride_commission_percent: '0',
 };
 
-export async function getSettings() {
+// ესენი მთელი რიცხვებია (წუთები, წამები, ცალობა, თეთრები): SQL-ში int-ად გადაეცემა.
+export const WHOLE = ['offer_seconds', 'max_active_orders', 'wait_free_min', 'cancel_free_min', 'pay_hour', 'missed_limit', 'push_minutes',
+  'wait_per_min', 'cancel_fee', 'debt_limit', 'vip_min_price'];
+
+async function load() {
   const rows = await q('SELECT key,value FROM settings');
-  return { ...DEFAULTS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) };
+  const all = { ...DEFAULTS, ...Object.fromEntries(rows.map((r) => [r.key, r.value])) };
+  // ადრე შენახულმა წილადმა შეკვეთები არ უნდა გააჩეროს.
+  for (const key of WHOLE) all[key] = String(Math.trunc(Number(all[key])) || 0);
+  return all;
 }
+
+// პარამეტრები წამში ასობითჯერ იკითხება; ერთი წამით ვიმახსოვრებთ, შენახვისას კი მაშინვე ვივიწყებთ.
+export function getSettings() {
+  const hit = globalThis.__dtSettings;
+  if (hit && hit.until > Date.now()) return hit.data;
+  const data = load();
+  globalThis.__dtSettings = { data, until: Date.now() + 1000 };
+  data.catch(() => { globalThis.__dtSettings = undefined; });
+  return data;
+}
+export const resetSettings = () => { globalThis.__dtSettings = undefined; };

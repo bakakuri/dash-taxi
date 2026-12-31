@@ -147,8 +147,10 @@ test('გაუქმება, არასწორი მონაცემ�
   assert.equal((await call('/api/driver/state')).status, 401);
   assert.equal((await call('/api/admin/tariffs/eco', { body: { base: 0 } })).status, 401);
   let last;
-  for (let i = 0; i < 10; i++) last = await call('/api/driver/login', { body: { phone: '555999999', password: 'x' } });
+  for (let i = 0; i < 10; i++) last = await call('/api/driver/login', { body: { phone: '555999999', password: 'x' }, headers: { 'x-forwarded-for': '203.0.113.8' } });
   assert.equal(last.status, 429, 'პაროლის გამოცნობა იზღუდება');
+  const other = await call('/api/driver/login', { body: { phone: '555999999', password: 'x' }, headers: { 'x-forwarded-for': '203.0.113.9' } });
+  assert.equal(other.status, 401, 'სხვა მისამართიდან შესვლა არ იკეტება');
 });
 
 test('განახლებები: ფასები, შეკვეთის ტიპები, ჩატი, დოკუმენტები, ადმინი', { skip }, async () => {
@@ -934,6 +936,41 @@ test('შეტყობინებები, რეისები, საჩ�
     }
     assert.match(await (await fetch(`${BASE}/`)).text(), /og:image[^>]+https:\/\/dashtaxi\.online\/og\.png/);
     assert.match(await (await fetch(`${BASE}/driver`)).text(), /driver\.webmanifest/);
+  } finally {
+    await db.end();
+  }
+});
+
+test('აუდიტი: წილადი პარამეტრი და დავალიანების ლიმიტი', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const settings = (values) => call('/api/admin/manage', { body: { action: 'settings', ...values }, cookie: admin });
+  const home = { lat: 41.5953, lon: 44.0914, label: 'წალკა' }, there = { lat: 41.62, lon: 44.09, label: 'ბოლო' };
+
+  for (const key of ['wait_free_min', 'cancel_free_min', 'offer_seconds', 'max_active_orders']) {
+    assert.equal((await settings({ [key]: '2.5' })).status, 400, key);
+  }
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    // ადრე შენახული წილადი შეკვეთის გვერდს არ უნდა აგდებდეს.
+    await db.query("INSERT INTO settings VALUES ('cancel_free_min','2.5'),('wait_free_min','2.5') ON CONFLICT (key) DO UPDATE SET value=excluded.value");
+    await settings({ surge_now: '1' });
+    const { token } = (await call('/api/orders', { body: { from: home, to: there, tariff: 'eco', name: 'ნინო', phone: '555870001' } })).data;
+    assert.equal((await call(`/api/orders/${token}`)).status, 200);
+    assert.equal((await call(`/api/orders/${token}/cancel`, { body: {} })).status, 200);
+
+    const reg = { name: 'ვალი', phone: '555870002', password: 'long-password', car: 'Ford', plate: 'dd-1', class: 'eco' };
+    assert.equal((await call('/api/driver/register', { body: reg })).status, 200);
+    const cookie = (await call('/api/driver/login', { body: reg })).cookie;
+    const { rows: [{ id }] } = await db.query("SELECT id FROM drivers WHERE phone='+995555870002'");
+    await call(`/api/admin/drivers/${id}`, { body: { status: 'approved' }, cookie: admin });
+    await db.query("INSERT INTO ledger (driver_id,amount,kind,note) VALUES ($1,-5000,'commission','ტესტი')", [id]);
+    assert.equal((await settings({ debt_limit: '1000' })).status, 200);
+    const on = await call('/api/driver/location', { body: { online: true, lat: home.lat, lon: home.lon }, cookie });
+    assert.equal(on.status, 403);
+    assert.match(on.data.error, /ლიმიტ/);
+    assert.equal((await settings({ debt_limit: '0' })).status, 200);
+    assert.equal((await call('/api/driver/location', { body: { online: true }, cookie })).status, 200);
   } finally {
     await db.end();
   }
