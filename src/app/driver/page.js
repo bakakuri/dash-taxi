@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import { api, gel, usePoll } from '@/lib/client';
 
+const Map = dynamic(() => import('@/components/Map'), { ssr: false, loading: () => <div className="map" /> });
 const CLASSES = [['eco', 'ეკონომი'], ['comfort', 'კომფორტი'], ['business', 'ბიზნესი'], ['van', 'მინივენი']];
 const NEXT = { assigned: ['arrived', 'ადგილზე ვარ'], arrived: ['start', 'მგზავრობის დაწყება'], ongoing: ['complete', 'დასრულება'] };
 const nav = (lat, lon) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}&travelmode=driving`;
@@ -49,6 +51,9 @@ export default function DriverPage() {
   const { data, error, reload } = usePoll('/api/driver/state');
   const [problem, setProblem] = useState('');
   const sent = useRef(0);
+  const [pos, setPos] = useState(null);
+  const [path, setPath] = useState(null);
+  const { data: config } = usePoll('/api/config', 600_000);
   const online = data?.me.online && data.me.status === 'approved';
 
   // ხაზზე ყოფნისას მდებარეობა იგზავნება არაუმეტეს 5 წამში ერთხელ.
@@ -58,11 +63,30 @@ export default function DriverPage() {
     const send = () => { if (last) api('/api/driver/location', last).catch(() => {}); };
     const watch = navigator.geolocation.watchPosition((g) => {
       last = { lat: g.coords.latitude, lon: g.coords.longitude };
+      setPos(last);
       if (Date.now() - sent.current > 5000) { sent.current = Date.now(); send(); }
     }, () => setProblem('ჩართე მდებარეობაზე წვდომა, რომ მგზავრმა გნახოს'), { enableHighAccuracy: true });
     const beat = setInterval(send, 30000);
     return () => { navigator.geolocation.clearWatch(watch); clearInterval(beat); };
   }, [online]);
+
+  // აღებულ შეკვეთაზე: ჯერ გზა ასაყვანამდე, ადგილზე მისვლის შემდეგ დანიშნულებამდე.
+  // სანამ შეკვეთა არ არის აღებული, რუკაზე ჩანს უახლოესი შეკვეთის ასაყვანი წერტილი.
+  const job = data?.order, next = data?.available[0];
+  const spot = job ?? next;
+  const pickup = spot ? { lat: spot.from_lat, lon: spot.from_lon } : null;
+  const toPickup = job?.status === 'assigned';
+  const dest = job && !toPickup ? { lat: job.to_lat, lon: job.to_lon } : null;
+  const hasPos = !!pos;
+
+  useEffect(() => {
+    setPath(null);
+    const a = toPickup ? pos : pickup, b = toPickup ? pickup : dest;
+    if (!job || !a) return;
+    let live = true;
+    api('/api/quote', { from: a, to: b }).then((r) => { if (live) setPath(r.path); }).catch(() => {});
+    return () => { live = false; };
+  }, [job?.id, toPickup, hasPos]);
 
   const run = async (url, body) => {
     setProblem('');
@@ -88,6 +112,9 @@ export default function DriverPage() {
         </button>
         <p className="meta">დღეს: {today.count} მგზავრობა · {gel(today.sum)}</p>
         {problem && <p className="error" role="alert">{problem}</p>}
+        {(me.online || order) && (
+          <div className="jobmap"><Map tiles={config?.tiles} from={pickup} to={dest} car={pos} path={path} /></div>
+        )}
         {order && (
           <article className="job rise">
             <h2>{gel(order.price)} · {order.customer_name}</h2>

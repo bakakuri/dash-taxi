@@ -35,12 +35,12 @@ export default function Map({ tiles, from, to, car, path, onPick }) {
     if (to) L.marker([to.lat, to.lon], { icon: icon('to'), keyboard: false }).addTo(layer.current);
     if (car) L.marker([car.lat, car.lon], { icon: icon('car'), keyboard: false }).addTo(layer.current);
     // ხედს ვცვლით მხოლოდ მაშინ, როცა მარშრუტი იცვლება (მანქანის მოძრაობაზე არა).
-    const key = JSON.stringify([from?.lat, from?.lon, to?.lat, to?.lon, path?.length]);
+    const key = JSON.stringify([from?.lat, from?.lon, to?.lat, to?.lon, path?.length, !from && !to && !!car]);
     if (key === view.current) return;
     view.current = key;
-    const pts = path?.length ? path : [from, to].filter(Boolean).map((p) => [p.lat, p.lon]);
+    const pts = path?.length ? path : (from || to ? [from, to] : [car]).filter(Boolean).map((p) => [p.lat, p.lon]);
     const wide = box.current.clientWidth > 900;
-    if (pts.length > 1) m.fitBounds(pts, { paddingTopLeft: [wide ? 540 : 40, 40], paddingBottomRight: [40, 40] });
+    if (pts.length > 1) m.fitBounds(pts, { paddingTopLeft: [wide ? 540 : 40, 40], paddingBottomRight: [60, 40] });
     else if (pts.length === 1) m.setView(pts[0], 15);
   }, [from, to, car, path]);
 
