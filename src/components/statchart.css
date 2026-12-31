@@ -1,0 +1,22 @@
+.viz{margin:24px 0;--s1:#257de0;--s2:#f47230}
+.viz figcaption{font-weight:700;margin-bottom:6px}
+.vlegend{display:flex;gap:16px;list-style:none;margin:0 0 18px;padding:0;font-size:13px;color:var(--muted)}
+.vlegend i,.vtip i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.viz .s1{background:var(--s1)}.viz .s2{background:var(--s2)}
+.vplot{display:flex;gap:6px}
+.vaxis{position:relative;width:28px;height:180px;font-size:11px;color:var(--muted);text-align:right}
+.vaxis span{position:absolute;right:0;transform:translateY(50%);line-height:1}
+.varea{position:relative;flex:1;height:180px}
+.varea hr{position:absolute;left:0;right:0;margin:0;border:0;border-top:1px solid #ecebe7}
+.vcols{position:absolute;inset:0;display:flex;gap:2px}
+.vcol{position:relative;flex:1;display:flex;align-items:flex-end;justify-content:center;border-radius:4px}
+.vcol:hover,.vcol:focus-visible{background:rgba(23,23,26,.05)}
+.vcol b{position:absolute;margin-bottom:2px;font-size:11px;line-height:1}
+.vstack{display:flex;flex-direction:column;gap:2px;width:100%;max-width:24px}
+.vstack i{flex-basis:0;min-height:1px}.vstack i:first-child{border-radius:4px 4px 0 0}
+.vx{display:flex;gap:2px;margin-left:34px;font-size:11px;color:var(--muted)}
+.vx span{flex:1;text-align:center;white-space:nowrap;overflow:visible;display:flex;justify-content:center}
+.vtip{position:absolute;top:-8px;transform:translate(-50%,-100%);background:#fff;border:1px solid #e8e7e3;border-radius:10px;box-shadow:0 8px 20px rgba(23,23,26,.16);padding:8px 12px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:5}
+.vtip b,.vtip span{display:block}.vtip span{color:var(--muted)}
+.viz details{margin-top:8px;font-size:13px}.viz summary{cursor:pointer;color:var(--muted)}
+.viz table{min-width:0}

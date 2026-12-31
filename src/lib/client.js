@@ -18,6 +18,7 @@ export function usePoll(url, ms = 3000) {
   const alive = useRef(true);
   const asked = useRef(0), shown = useRef(0);
   const reload = useCallback(async () => {
+    if (!url) return; // null = ახლა არაფერს ვითხოვთ
     const n = ++asked.current;
     // გვიან მოსული ძველი პასუხი ახალს არ უნდა გადაეწეროს.
     const fresh = () => alive.current && n > shown.current && (shown.current = n);

@@ -96,9 +96,24 @@ export default function OrderSection() {
     if (me.companyCode) setMore(true);
     setSaved(stored('dt_places', []));
     try { setLast(localStorage.getItem('dt_order')); } catch { /* გამორთულია */ }
-    const s = new URLSearchParams(window.location.search).get('s');
+    const params = new URLSearchParams(window.location.search);
+    const s = params.get('s');
     if (s === 'corporate') setMore(true);
     else if (SERVICES.some(([v]) => v === s)) setKind(s);
+    // „გაიმეორე“: წინა შეკვეთის მისამართები და ტარიფი; ფასი თავიდან ითვლება.
+    const again = params.get('repeat');
+    if (again) api(`/api/orders/${encodeURIComponent(again)}`).then((o) => {
+      setKind(o.kind);
+      setFrom({ lat: o.from_lat, lon: o.from_lon, label: o.from_label });
+      if (o.kind === 'hourly') setHours(Number(o.hours) || 2);
+      else {
+        setTo({ lat: o.to_lat, lon: o.to_lon, label: o.to_label });
+        setStops(o.stops.map((point, i) => ({ id: `stop${i}`, point })));
+      }
+      setTariff(o.tariff);
+      setActive('to');
+      if (o.comment) { setForm((f) => ({ ...f, comment: o.comment })); setMore(true); }
+    }).catch(() => {});
   }, []);
 
   const filled = useMemo(() => stops.filter((s) => s.point).map((s) => s.point), [stops]);

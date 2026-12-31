@@ -17,5 +17,6 @@ export const GET = route(async ({ req }) => {
     addresses: await q(`SELECT a.id,a.name,a.city,a.lat,a.lon,d.name AS driver FROM addresses a LEFT JOIN drivers d ON d.id=a.driver_id
       WHERE a.source <> 'osm' ORDER BY a.id DESC LIMIT 200`),
     blocked: await q('SELECT phone,reason FROM blocked_phones ORDER BY created_at DESC'),
+    staff: await q('SELECT id,name FROM staff ORDER BY name'),
   };
 });

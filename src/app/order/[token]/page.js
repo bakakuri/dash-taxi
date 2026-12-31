@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
 import Chat from '@/components/Chat';
+import PushButton from '@/components/PushButton';
 import { api, gel, usePoll, stamp } from '@/lib/client';
 import { useT } from '@/lib/i18n';
 
@@ -17,13 +18,14 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export default function OrderPage({ params }) {
   const { token } = use(params);
-  const { t } = useT();
+  const { t, lang } = useT();
   const { data: o, error, reload } = usePoll(`/api/orders/${token}`);
   const { data: config } = usePoll('/api/config', 600_000);
   const [problem, setProblem] = useState('');
   const [copied, setCopied] = useState(false);
   const [chat, setChat] = useState(false);
   const [seen, setSeen] = useState(0);
+  const [report, setReport] = useState('');
   const unread = Math.max(0, (o?.messages ?? 0) - seen);
   useEffect(() => { if (chat) setSeen(o?.messages ?? 0); }, [chat, o?.messages]);
   useEffect(() => { if (o?.messages > seen && !chat) navigator.vibrate?.(200); }, [o?.messages]);
@@ -38,6 +40,17 @@ export default function OrderPage({ params }) {
   const from = { lat: o.from_lat, lon: o.from_lon }, to = hourly ? null : { lat: o.to_lat, lon: o.to_lon };
   const car = o.driver_lat != null ? { lat: o.driver_lat, lon: o.driver_lon } : null;
   const live = ['assigned', 'arrived', 'ongoing'].includes(o.status);
+  const sendReport = async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    setReport('');
+    try {
+      await api(`/api/orders/${token}/report`, Object.fromEntries(new FormData(form)));
+      form.reset();
+      setReport('შეტყობინება გაიგზავნა. დაგიკავშირდებით.');
+    } catch (err) { setReport(err.message); }
+    reload();
+  };
   const share = async () => {
     const url = `${window.location.origin}/share/${o.share_token}`;
     try {
@@ -76,6 +89,7 @@ export default function OrderPage({ params }) {
             {o.debt > 0 && <><br />{t('მათ შორის წინა გაუქმების საფასური')} {gel(o.debt)}</>}</dd>
         </dl>
         {o.driver_phone && <a className="btn dark" href={`tel:${o.driver_phone}`}>{t('დარეკვა')}</a>}
+        {['scheduled', 'searching', 'assigned', 'arrived'].includes(o.status) && <PushButton target={{ order: token }} id={`order_${token}`} lang={lang} t={t} />}
         {live && <div className="chatbox">
           <button type="button" className="btn grey" aria-expanded={chat} onClick={() => setChat(!chat)}>
             ✉ {t('ჩატი მძღოლთან')}{unread > 0 && !chat && <em className="badge">{unread}</em>}
@@ -94,8 +108,22 @@ export default function OrderPage({ params }) {
           : <div className="stars" role="group" aria-label={t('შეაფასე მძღოლი')}>
               {[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => act('rate', { stars: n })} aria-label={`${n}★`}>★</button>)}
             </div>)}
+        {['completed', 'cancelled', 'expired'].includes(o.status) && <a className="btn" href={`/?repeat=${token}#order`}>↻ {t('გაიმეორე შეკვეთა')}</a>}
+        {(o.driver_name || ['cancelled', 'expired'].includes(o.status)) && <details className="report">
+          <summary>{t('საჩივარი ან დარჩენილი ნივთი')}</summary>
+          {o.reports < 3 ? <form onSubmit={sendReport}>
+            <select name="kind" aria-label={t('ტიპი')}>
+              <option value="lost">{t('მანქანაში ნივთი დამრჩა')}</option>
+              <option value="complaint">{t('საჩივარი')}</option>
+              <option value="other">{t('სხვა')}</option>
+            </select>
+            <textarea name="body" rows={3} required minLength={5} maxLength={1000} placeholder={t('რა მოხდა?')} aria-label={t('რა მოხდა?')} />
+            <button className="btn grey">{t('გაგზავნა')}</button>
+          </form> : <p className="meta">{t('შეტყობინება გაიგზავნა. დაგიკავშირდებით.')}</p>}
+          {report && <p role="status" className="meta">{t(report)}</p>}
+        </details>}
         {!['searching', 'assigned', 'arrived', 'ongoing'].includes(o.status)
-          ? <a className="btn" href="/">{t('ახალი შეკვეთა')}</a>
+          ? <a className={['completed', 'cancelled', 'expired'].includes(o.status) ? 'btn grey' : 'btn'} href="/">{t('ახალი შეკვეთა')}</a>
           : <a className="link" href="/">+ {t('კიდევ ერთი მანქანის გამოძახება')}</a>}
         {config?.dispatcher && <a className="btn grey" href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}
         {(problem || error) && <p className="error" role="alert">{t(problem || error.message)}</p>}

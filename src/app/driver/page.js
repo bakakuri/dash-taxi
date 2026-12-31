@@ -7,6 +7,9 @@ import Chat from '@/components/Chat';
 import DriverDocs from '@/components/DriverDocs';
 import Earnings from '@/components/Earnings';
 import NavSearch from '@/components/NavSearch';
+import DriverRides from '@/components/DriverRides';
+import PushButton from '@/components/PushButton';
+import InstallPrompt from '@/components/InstallPrompt';
 import { api, gel, usePoll, stamp } from '@/lib/client';
 import { meters } from '@/lib/nav';
 import './driver.css';
@@ -71,7 +74,7 @@ function Auth({ onDone }) {
 export default function DriverPage() {
   const { data, error, reload } = usePoll('/api/driver/state');
   if (!data) {
-    if (error?.status === 401) return <main className="center"><Logo /><Auth onDone={reload} /></main>;
+    if (error?.status === 401) return <main className="center"><Logo /><Auth onDone={reload} /><InstallPrompt /></main>;
     return <main className="center"><Logo /><p>{error ? error.message : 'იტვირთება…'}</p></main>;
   }
   if (data.me.status !== 'approved' && !data.order) {
@@ -159,6 +162,8 @@ function DriverApp({ data, offline, reload }) {
   const [height, setHeight] = useState(200);
   const [tick, setTick] = useState(0);
   const [adding, setAdding] = useState(false);
+  const [rides, setRides] = useState(false);
+  const [pushed, setPushed] = useState(false);
   const [guide, setGuide] = useState(null); // 'order' | 'search' | {lat,lon,label}
   const sheet = useRef(null), sent = useRef(0), audio = useRef(null);
   const online = me.online;
@@ -311,6 +316,7 @@ function DriverApp({ data, offline, reload }) {
     : typeof guide === 'object' ? guide : null;
   useEffect(() => { if (guide === 'order' && (done || !goal)) setGuide(null); }, [guide, done, !goal]);
   useEffect(() => { if (order && typeof guide === 'object' && guide) setGuide('order'); }, [order?.id]);
+  const push = <PushButton id="driver" onChange={setPushed} />;
   const offerCard = offer && <Offer key={offer.id} offer={offer} onAccept={() => answer(offer.id, 'accept')} onSkip={() => answer(offer.id, 'decline')} />;
 
   return (
@@ -389,7 +395,9 @@ function DriverApp({ data, offline, reload }) {
             <div className="center-text">
               <div className="seek" aria-hidden="true"><i /></div>
               <h2>ვეძებთ შეკვეთებს</h2>
-              <p className="meta">{me.located ? 'არ დახურო ეს გვერდი' : 'ველოდებით GPS-ს: შეკვეთები მდებარეობის გარეშე არ მოვა'}</p>
+              <p className="meta">{!me.located ? 'ველოდებით GPS-ს: შეკვეთები მდებარეობის გარეშე არ მოვა'
+                : pushed ? 'ეკრანი რომც ჩააქრო, ახალ შეკვეთაზე შეტყობინება მოგივა' : 'არ დახურო ეს გვერდი'}</p>
+              {push}
               <button className="btn grey" onClick={toggle}>ხაზიდან გასვლა</button>
             </div>
           ) : overdue > 0 ? (
@@ -405,6 +413,7 @@ function DriverApp({ data, offline, reload }) {
               {me.paused
                 ? <p className="note" role="alert">{me.paused} შეთავაზება ზედიზედ უპასუხოდ დარჩა, ამიტომ ხაზიდან გამოხვედი. ჩაირთე, როცა მზად იქნები.</p>
                 : <p className="meta">ჩაირთე, რომ შეკვეთები მიიღო</p>}
+              {push}
               <button className="btn go cta" onClick={toggle}>ხაზზე ჩართვა</button>
             </div>
           )}
@@ -442,6 +451,7 @@ function DriverApp({ data, offline, reload }) {
             {balance < 0 && <p className="note">გადასახდელი საკომისიო: <b>{gel(-balance)}</b>
               {overdue > 0 ? ' · ვადა გასულია' : ` · ვადა: ყოველდღე ${String(payHour).padStart(2, '0')}:00`}</p>}
             <details><summary>ნამუშევარი</summary><Earnings url="/api/driver/earnings" /></details>
+            <details onToggle={(e) => setRides(e.target.open)}><summary>ქალაქთაშორისი რეისები</summary>{rides && <DriverRides />}</details>
             <details><summary>დოკუმენტები ({docs.length}/4)</summary><DriverDocs docs={docs} reload={reload} /></details>
             <details><summary>პაროლის შეცვლა</summary>
               <form className="box" onSubmit={changePassword}>

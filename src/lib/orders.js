@@ -27,6 +27,9 @@ async function place(body, code, admin) {
   }
   const trip = await quote(body);
   if (trip.promoInvalid) fail(400, 'პრომო კოდი არ მოქმედებს');
+  // ერთ ნომერს კოდი ერთხელ აქვს; გაუქმებული და ვადაგასული შეკვეთა არ ითვლება.
+  if (trip.promo && (await q(`SELECT 1 FROM orders WHERE customer_phone=$1 AND promo=$2 AND status NOT IN ('cancelled','expired') LIMIT 1`,
+    [tel, trip.promo])).length) fail(400, 'ეს პრომო კოდი ამ ნომერზე უკვე გამოყენებულია');
   const tariff = trip.tariffs.find((t) => t.id === body.tariff) || fail(400, 'აირჩიე ტარიფი');
   // მგზავრმა იმდენი უნდა გადაიხადოს, რამდენიც შეკვეთისას ნახა.
   if (body.expectedPrice != null && Number(body.expectedPrice) !== tariff.price) {

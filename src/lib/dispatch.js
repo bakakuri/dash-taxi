@@ -4,6 +4,7 @@ import { getSettings } from './settings.js';
 import { inTurn } from './queue.js';
 import { overdueSql, balanceSql, payHour } from './money.js';
 import { prune } from './traffic.js';
+import { closeRides } from './rides.js';
 
 // რამდენი გამოტოვებული შეთავაზების შემდეგ ითიშება მძღოლი (0 = არასდროს).
 export const missedLimit = (s) => Math.min(20, Math.max(0, Math.trunc(Number(s.missed_limit)) || 0));
@@ -15,6 +16,7 @@ const kmSql = (lat1, lon1, lat2, lon2) =>
 // ყველა გახსნილი ეკრანის მოთხოვნაზე: ვადები, გადაუხდელების გათიშვა და შეკვეთების განაწილება.
 export async function tick() {
   await expireOrders();
+  await closeRides();
   if (Date.now() - (globalThis.__dtSwept ?? 0) > 30_000) {
     globalThis.__dtSwept = Date.now();
     const s = await getSettings();
@@ -47,16 +49,21 @@ async function run() {
   if (!waiting.length) return;
 
   // თავისუფალი მძღოლები და ისინი, ვინც მგზავრობას ამთავრებს (შემდეგი შეკვეთა დანიშნულების ადგილთან).
+  // შეტყობინებებჩართული მძღოლი საიტის დახურვის შემდეგაც push_minutes წუთს ითვლება, ბოლო ადგილით.
+  const away = Math.min(60, Math.max(0, Math.trunc(Number(s.push_minutes)) || 0));
   const pool = await q(`SELECT d.id, d.class, d.vip, d.lat, d.lon, c.to_lat, c.to_lon, (c.id IS NOT NULL) AS busy,
+      (d.seen_at < now() - interval '45 seconds') AS asleep,
       GREATEST(COALESCE(d.online_since, d.created_at), COALESCE((SELECT f.finished_at FROM orders f
         WHERE f.driver_id=d.id AND f.status='completed' ORDER BY f.finished_at DESC LIMIT 1), d.created_at)) AS idle_since
     FROM drivers d
     LEFT JOIN orders c ON c.driver_id=d.id AND c.status IN ('assigned','arrived','ongoing') AND NOT c.queued
-    WHERE d.online AND d.status='approved' AND d.lat IS NOT NULL AND d.seen_at > now() - interval '2 minutes'
+    WHERE d.online AND d.status='approved' AND d.lat IS NOT NULL
+      AND (d.seen_at > now() - interval '2 minutes' OR (d.seen_at > now() - make_interval(mins => $2::int)
+           AND EXISTS (SELECT 1 FROM push_subs p WHERE p.driver_id=d.id)))
       AND (c.id IS NULL OR (c.status='ongoing' AND c.kind <> 'hourly' AND ${kmSql('c.to_lat', 'c.to_lon', 'd.lat', 'd.lon')} <= $1
            AND NOT EXISTS (SELECT 1 FROM orders n WHERE n.driver_id=d.id AND n.status='assigned' AND n.queued)))
       AND NOT EXISTS (SELECT 1 FROM orders x WHERE x.offered_to=d.id AND x.status='searching')`,
-    [Number(s.next_order_km) || 0]);
+    [Number(s.next_order_km) || 0, away]);
 
   const radius = maxRadius(s), limit = Number(s.debt_limit) || 0, hour = payHour(s), auto = s.auto_assign === '1';
   const free = new Map(pool.map((d) => [d.id, d]));
@@ -70,7 +77,9 @@ async function run() {
   const give = async (o, d) => {
     free.delete(d.id);
     if (!auto) {
-      await q(`UPDATE orders SET offered_to=$2, offered_at=now() WHERE id=$1 AND status='searching'`, [o.id, d.id]);
+      // ჩაძინებულ ტელეფონს გასაღვიძებლად 20 წამით მეტი ეძლევა.
+      await q(`UPDATE orders SET offered_to=$2, offered_at=now() + make_interval(secs => $3) WHERE id=$1 AND status='searching'`,
+        [o.id, d.id, d.asleep ? 20 : 0]);
     } else {
       await q(`UPDATE orders SET status='assigned', driver_id=$2, queued=$3, accepted_at=now() WHERE id=$1 AND status='searching'`,
         [o.id, d.id, d.busy]).catch((e) => { if (e.code !== '23505') throw e; });

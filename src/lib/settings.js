@@ -9,6 +9,8 @@ export const DEFAULTS = {
   wait_free_min: '3', wait_per_min: '0', cancel_fee: '0', cancel_free_min: '5',
   surge_now: '1', surge_windows: '', pay_hour: '4',
   vip_radius_km: '5', vip_min_price: '0', missed_limit: '3',
+  // დახურული საიტის მქონე მძღოლს (შეტყობინებებით) რამდენ წუთს ვთვლით ხაზზე; 0 = მხოლოდ გახსნილი.
+  push_minutes: '10', ride_commission_percent: '0',
 };
 
 export async function getSettings() {

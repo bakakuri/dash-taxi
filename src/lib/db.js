@@ -195,6 +195,127 @@ ALTER TABLE drivers
   ADD COLUMN IF NOT EXISTS vip boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS missed int NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS online_since timestamptz;
+
+-- დისპეტჩერები: ადმინს პარამეტრებსა და ფულზე წვდომა აქვს, დისპეტჩერს — არა.
+CREATE TABLE IF NOT EXISTS staff (
+  id serial PRIMARY KEY, name text NOT NULL, password text NOT NULL, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS staff_name ON staff (lower(name));
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS staff_id int REFERENCES staff(id) ON DELETE CASCADE;
+
+-- საჩივარი ან მანქანაში დარჩენილი ნივთი.
+CREATE TABLE IF NOT EXISTS reports (
+  id serial PRIMARY KEY, order_id int NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('lost','complaint','other')), body text NOT NULL,
+  resolved_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS reports_order ON reports(order_id);
+CREATE INDEX IF NOT EXISTS reports_open ON reports(id) WHERE resolved_at IS NULL;
+
+-- ქალაქთაშორისი რეისი ადგილებით: მძღოლი აცხადებს, მგზავრი ადგილს ჯავშნის.
+CREATE TABLE IF NOT EXISTS rides (
+  id serial PRIMARY KEY, driver_id int NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  from_label text NOT NULL, to_label text NOT NULL, departs_at timestamptz NOT NULL,
+  seats int NOT NULL CHECK (seats BETWEEN 1 AND 8), price int NOT NULL CHECK (price > 0), comment text,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','done','cancelled')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rides_open ON rides(departs_at) WHERE status='open';
+CREATE INDEX IF NOT EXISTS rides_driver ON rides(driver_id, departs_at DESC);
+CREATE TABLE IF NOT EXISTS ride_bookings (
+  id serial PRIMARY KEY, ride_id int NOT NULL REFERENCES rides(id) ON DELETE CASCADE,
+  token text NOT NULL UNIQUE, name text NOT NULL, phone text NOT NULL,
+  seats int NOT NULL CHECK (seats BETWEEN 1 AND 8), pickup text,
+  cancelled_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bookings_ride ON ride_bookings(ride_id);
+CREATE INDEX IF NOT EXISTS bookings_phone ON ride_bookings(phone) WHERE cancelled_at IS NULL;
+ALTER TABLE ledger ADD COLUMN IF NOT EXISTS ride_id int;
+CREATE INDEX IF NOT EXISTS orders_recent ON orders(created_at);
+
+-- ბრაუზერის შეტყობინებები (Web Push). გასაღები ერთხელ იქმნება და ბაზაში ინახება.
+CREATE TABLE IF NOT EXISTS secrets (key text PRIMARY KEY, value text NOT NULL);
+CREATE TABLE IF NOT EXISTS push_subs (
+  id serial PRIMARY KEY, endpoint text NOT NULL, p256dh text NOT NULL, auth text NOT NULL,
+  driver_id int REFERENCES drivers(id) ON DELETE CASCADE,
+  order_id int REFERENCES orders(id) ON DELETE CASCADE,
+  booking_id int REFERENCES ride_bookings(id) ON DELETE CASCADE,
+  lang text NOT NULL DEFAULT 'ka', created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS push_subs_one ON push_subs
+  (endpoint, COALESCE(driver_id,0), COALESCE(order_id,0), COALESCE(booking_id,0));
+CREATE INDEX IF NOT EXISTS push_subs_driver ON push_subs(driver_id) WHERE driver_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS push_subs_order ON push_subs(order_id) WHERE order_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS push_subs_booking ON push_subs(booking_id) WHERE booking_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS push_queue (
+  id bigserial PRIMARY KEY, event text NOT NULL, order_id int, driver_id int, booking_id int,
+  at timestamptz NOT NULL DEFAULT now()
+);
+
+-- რიგში ვწერთ მხოლოდ იმას, რასაც მიმღები ჰყავს; გაგზავნა lib/worker.js-ის საქმეა.
+CREATE OR REPLACE FUNCTION queue_driver(ev text, drv int, ord int, booking int) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO push_queue (event, driver_id, order_id, booking_id)
+  SELECT ev, drv, ord, booking WHERE EXISTS (SELECT 1 FROM push_subs WHERE driver_id = drv)
+$$;
+CREATE OR REPLACE FUNCTION queue_order(ev text, ord int) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO push_queue (event, order_id)
+  SELECT ev, ord WHERE EXISTS (SELECT 1 FROM push_subs WHERE order_id = ord)
+$$;
+CREATE OR REPLACE FUNCTION push_order() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  was_status text := CASE WHEN TG_OP = 'UPDATE' THEN OLD.status END;
+  was_offer int := CASE WHEN TG_OP = 'UPDATE' THEN OLD.offered_to END;
+BEGIN
+  IF NEW.status = 'searching' AND NEW.offered_to IS NOT NULL AND NEW.offered_to IS DISTINCT FROM was_offer THEN
+    PERFORM queue_driver('offer', NEW.offered_to, NEW.id, NULL);
+  END IF;
+  IF NEW.status IS NOT DISTINCT FROM was_status THEN RETURN NEW; END IF;
+  IF NEW.status = 'assigned' THEN
+    PERFORM queue_order('assigned', NEW.id);
+    -- თავად აღებულს აღარ ვატყობინებთ; ადმინის ან ავტომატურად მიბმულს კი.
+    IF was_offer IS DISTINCT FROM NEW.driver_id THEN PERFORM queue_driver('job', NEW.driver_id, NEW.id, NULL); END IF;
+  ELSIF NEW.status = 'arrived' THEN PERFORM queue_order('arrived', NEW.id);
+  ELSIF NEW.status = 'searching' AND was_status IN ('assigned','arrived') THEN PERFORM queue_order('released', NEW.id);
+  ELSIF NEW.status = 'expired' THEN PERFORM queue_order('expired', NEW.id);
+  ELSIF NEW.status = 'cancelled' THEN
+    IF NEW.cancelled_by IS DISTINCT FROM 'passenger' THEN PERFORM queue_order('cancelled', NEW.id); END IF;
+    IF NEW.cancelled_by IS DISTINCT FROM 'noshow' AND was_status IN ('assigned','arrived','ongoing') THEN
+      PERFORM queue_driver('dropped', NEW.driver_id, NEW.id, NULL);
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER orders_push AFTER INSERT OR UPDATE OF status, offered_to ON orders
+  FOR EACH ROW EXECUTE FUNCTION push_order();
+CREATE OR REPLACE FUNCTION push_message() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.sender = 'passenger' THEN
+    PERFORM queue_driver('chat_driver', (SELECT driver_id FROM orders WHERE id = NEW.order_id), NEW.order_id, NULL);
+  ELSE
+    PERFORM queue_order('chat_passenger', NEW.order_id);
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER messages_push AFTER INSERT ON messages FOR EACH ROW EXECUTE FUNCTION push_message();
+CREATE OR REPLACE FUNCTION push_booking() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'INSERT' OR (NEW.cancelled_at IS NOT NULL AND OLD.cancelled_at IS NULL) THEN
+    PERFORM queue_driver(CASE WHEN TG_OP = 'INSERT' THEN 'booked' ELSE 'unbooked' END,
+      (SELECT driver_id FROM rides WHERE id = NEW.ride_id), NULL, NEW.id);
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER bookings_push AFTER INSERT OR UPDATE OF cancelled_at ON ride_bookings
+  FOR EACH ROW EXECUTE FUNCTION push_booking();
+CREATE OR REPLACE FUNCTION push_ride() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO push_queue (event, booking_id)
+  SELECT 'ride_cancelled', b.id FROM ride_bookings b WHERE b.ride_id = NEW.id AND b.cancelled_at IS NULL
+    AND EXISTS (SELECT 1 FROM push_subs s WHERE s.booking_id = b.id);
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER rides_push AFTER UPDATE OF status ON rides FOR EACH ROW
+  WHEN (NEW.status = 'cancelled' AND OLD.status = 'open') EXECUTE FUNCTION push_ride();
 `;
 
 async function init() {

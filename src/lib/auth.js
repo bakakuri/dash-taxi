@@ -26,15 +26,18 @@ const cookie = (role, value, maxAge) =>
 const readCookie = (req, role) =>
   req.headers.get('cookie')?.match(new RegExp(`(?:^|; )dt_${role}=([^;]+)`))?.[1];
 
-export async function startSession(role, driverId = null) {
+// დისპეტჩერი ადმინის გვერდზე შედის, ამიტომ იგივე ქუქი აქვს.
+const jar = (role) => (role === 'dispatcher' ? 'admin' : role);
+export async function startSession(role, driverId = null, staffId = null) {
   const token = randomToken();
   await q('DELETE FROM sessions WHERE expires_at < now()');
-  await q(`INSERT INTO sessions VALUES ($1,$2,$3, now() + interval '30 days')`, [sessionHash(role, token), role, driverId]);
-  return Response.json({ ok: true }, { headers: { 'Set-Cookie': cookie(role, token, 30 * 86400) } });
+  await q(`INSERT INTO sessions (token_hash,role,driver_id,staff_id,expires_at) VALUES ($1,$2,$3,$4, now() + interval '30 days')`,
+    [sessionHash(role, token), role, driverId, staffId]);
+  return Response.json({ ok: true }, { headers: { 'Set-Cookie': cookie(jar(role), token, 30 * 86400) } });
 }
 export async function endSession(req, role) {
   const token = readCookie(req, role);
-  if (token) await q('DELETE FROM sessions WHERE token_hash=$1', [sessionHash(role, token)]);
+  if (token) await q('DELETE FROM sessions WHERE token_hash IN ($1,$2)', [sessionHash(role, token), sha(token)]);
   return Response.json({ ok: true }, { headers: { 'Set-Cookie': cookie(role, '', 0) } });
 }
 
@@ -54,9 +57,16 @@ export async function canWork(d) {
   if (d.status === 'approved') return true;
   return d.status === 'blocked' && (await q(`SELECT 1 FROM orders WHERE driver_id=$1 AND status='ongoing'`, [d.id])).length > 0;
 }
-export async function requireAdmin(req) {
+// ადმინი ან დისპეტჩერი.
+export async function requireStaff(req) {
   const token = readCookie(req, 'admin');
   const [s] = token ? await q(
-    `SELECT 1 FROM sessions WHERE token_hash=$1 AND role='admin' AND expires_at > now()`, [sessionHash('admin', token)]) : [];
+    `SELECT s.role, t.name FROM sessions s LEFT JOIN staff t ON t.id=s.staff_id WHERE s.expires_at > now()
+      AND ((s.role='admin' AND s.token_hash=$1) OR (s.role='dispatcher' AND s.token_hash=$2 AND t.id IS NOT NULL))`,
+    [sessionHash('admin', token), sha(token)]) : [];
   if (!s) fail(401, 'შედი სისტემაში');
+  return s;
+}
+export async function requireAdmin(req) {
+  if ((await requireStaff(req)).role !== 'admin') fail(403, 'ეს მოქმედება მხოლოდ ადმინისტრატორს შეუძლია');
 }

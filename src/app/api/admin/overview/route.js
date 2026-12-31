@@ -1,6 +1,6 @@
 import { q } from '@/lib/db';
 import { route } from '@/lib/http';
-import { requireAdmin } from '@/lib/auth';
+import { requireStaff } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { tick } from '@/lib/dispatch';
 import { overdueSql, payHour } from '@/lib/money';
@@ -20,7 +20,9 @@ const DRIVER_TEXT = `concat_ws(' ', d.name, d.phone, d.plate, replace(replace(d.
   CASE d.class WHEN 'eco' THEN 'ეკონომი' WHEN 'comfort' THEN 'კომფორტი' WHEN 'business' THEN 'ბიზნესი' ELSE 'მინივენი' END,
   CASE d.status WHEN 'pending' THEN 'ახალი დაუდასტურებელი' WHEN 'approved' THEN 'აქტიური' ELSE 'დაბლოკილი' END,
   CASE WHEN d.vip THEN 'VIP ვიპ ვიაიპი' END)`;
-const ONLINE = `d.online AND d.seen_at > now() - interval '2 minutes'`;
+// ხაზზეა: ბოლო 2 წუთში გამოჩნდა, ან შეტყობინებები აქვს ჩართული და push_minutes არ გასულა (შეკვეთას იღებს).
+const onlineSql = (away) => `(d.online AND (d.seen_at > now() - interval '2 minutes' OR (d.seen_at > now() - interval '${away} minutes'
+  AND EXISTS (SELECT 1 FROM push_subs p WHERE p.driver_id=d.id))))`;
 
 // რეიტინგები წუთში ერთხელ ითვლება: პანელი ყოველ 5 წამში ახლდება.
 async function ratings() {
@@ -33,21 +35,24 @@ async function ratings() {
 }
 
 export const GET = route(async ({ req, query }) => {
-  await requireAdmin(req);
+  const staff = await requireStaff(req);
   await tick();
   const find = words(query.get('q') || '');
   // შეკვეთების ძებნისას მძღოლების სია (რუკა, „მიაბი“) სრული რჩება.
   const tab = query.get('t');
   const orderFind = tab === 'drivers' ? [] : find, driverFind = tab && tab !== 'drivers' ? [] : find;
-  const filter = query.get('f');
-  const hour = payHour(await getSettings());
+  const filter = staff.role === 'admin' || query.get('f') !== 'unpaid' ? query.get('f') : null;
+  const settings = await getSettings();
+  const hour = payHour(settings);
+  const ONLINE = onlineSql(Math.min(60, Math.max(0, Math.trunc(Number(settings.push_minutes)) || 0)));
   const today = `finished_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Tbilisi') AT TIME ZONE 'Asia/Tbilisi'`;
   const [stats] = await q(`SELECT
     (SELECT count(*)::int FROM orders WHERE status IN ('searching','assigned','arrived','ongoing')) AS active,
-    (SELECT count(*)::int FROM drivers WHERE online AND status='approved' AND seen_at > now() - interval '2 minutes') AS online,
+    (SELECT count(*)::int FROM drivers d WHERE d.status='approved' AND ${ONLINE}) AS online,
     (SELECT count(*)::int FROM orders WHERE status='completed' AND ${today}) AS done,
     (SELECT COALESCE(sum(price),0)::int FROM orders WHERE status='completed' AND ${today}) AS turnover,
     (SELECT count(*)::int FROM drivers WHERE status='pending') AS pending,
+    (SELECT count(*)::int FROM reports WHERE resolved_at IS NULL) AS reports,
     (SELECT count(*)::int FROM drivers d WHERE balance < 0 AND ${overdueSql('d.id', hour)} > 0) AS unpaid`);
 
   // სია: ყველა მიმდინარე და ბოლო 100; ძველები ძებნით.
@@ -67,7 +72,7 @@ export const GET = route(async ({ req, query }) => {
   else if (filter === 'blocked') where.push(`d.status='blocked'`);
   else if (filter === 'unpaid') where.push('d.balance < 0');
   if (!where.length) {
-    where.push(`d.id IN (SELECT id FROM drivers WHERE status='pending' OR (online AND seen_at > now() - interval '2 minutes')
+    where.push(`d.id IN (SELECT d.id FROM drivers d WHERE d.status='pending' OR ${ONLINE}
       UNION (SELECT id FROM drivers ORDER BY id DESC LIMIT 200))`);
   }
   const drivers = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.vip,d.lat,d.lon,
@@ -81,5 +86,10 @@ export const GET = route(async ({ req, query }) => {
   const stars = await ratings();
   for (const d of drivers) d.rating = stars.get(d.id) ?? null;
 
-  return { stats, orders, drivers, tariffs: await q('SELECT * FROM tariffs ORDER BY sort') };
+  // დისპეტჩერს ფული და დოკუმენტები არ ეჩვენება.
+  if (staff.role !== 'admin') {
+    delete stats.turnover; delete stats.unpaid; stats.pending = 0;
+    for (const d of drivers) { delete d.balance; delete d.overdue; d.docs = []; }
+  }
+  return { role: staff.role, staffName: staff.name ?? null, stats, orders, drivers, tariffs: await q('SELECT * FROM tariffs ORDER BY sort') };
 });

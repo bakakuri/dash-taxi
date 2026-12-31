@@ -1,9 +1,21 @@
 import './globals.css';
 
+const TITLE = 'Dash Taxi — ტაქსის გამოძახება';
+const DESCRIPTION = 'გამოიძახე ტაქსი ონლაინ: ფასი ჩანს შეკვეთამდე, მძღოლი რუკაზე. აეროპორტი, ქალაქთაშორისი, მიწოდება.';
+
 export const metadata = {
-  title: 'Dash Taxi — ტაქსის გამოძახება',
-  description: 'გამოიძახე ტაქსი ონლაინ: ფასი ჩანს შეკვეთამდე, მძღოლი რუკაზე.',
+  metadataBase: new URL('https://dashtaxi.online'),
+  title: TITLE,
+  description: DESCRIPTION,
+  applicationName: 'Dash Taxi',
+  manifest: '/app.webmanifest',
+  appleWebApp: { capable: true, title: 'Dash Taxi' },
   icons: { apple: '/icons/icon-180.png' },
+  openGraph: {
+    type: 'website', siteName: 'Dash Taxi', title: TITLE, description: DESCRIPTION, locale: 'ka_GE',
+    images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Dash Taxi' }],
+  },
+  twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: ['/og.png'] },
 };
 export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#ffd60a' };
 

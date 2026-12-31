@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
-import { requireAdmin, hashPassword } from '@/lib/auth';
+import { requireStaff, hashPassword } from '@/lib/auth';
+import { cancelRide } from '@/lib/rides';
 import { createOrder } from '@/lib/orders';
 import { DEFAULTS, getSettings } from '@/lib/settings';
 import { parseWindows } from '@/lib/surge';
@@ -40,7 +41,8 @@ const ACTIONS = {
       if (key === 'pay_hour' && !(Number.isInteger(Number(v)) && Number(v) <= 23)) fail(400, 'საათი 0-დან 23-მდე');
       if (key === 'vip_radius_km' && Number(v) > 5) fail(400, 'VIP რადიუსი მაქსიმუმ 5 კმ');
       if (key === 'missed_limit' && !(Number.isInteger(Number(v)) && Number(v) <= 20)) fail(400, 'გამოტოვებული შეთავაზებები: 0-დან 20-მდე');
-      if (key === 'commission_percent' && Number(v) > 50) fail(400, 'საკომისიო მაქსიმუმ 50%');
+      if (['commission_percent', 'ride_commission_percent'].includes(key) && Number(v) > 50) fail(400, 'საკომისიო მაქსიმუმ 50%');
+      if (key === 'push_minutes' && !(Number.isInteger(Number(v)) && Number(v) <= 60)) fail(400, 'წუთები: 0-დან 60-მდე');
       save.push([key, v]);
     }
     for (const row of save) await q('INSERT INTO settings VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', row);
@@ -112,6 +114,7 @@ const ACTIONS = {
     const rows = await q('UPDATE drivers SET password=$2 WHERE id=$1 RETURNING id', [int(b.id, 'id'), await hashPassword(password)]);
     if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
     await q('DELETE FROM sessions WHERE driver_id=$1', [rows[0].id]);
+    await q('DELETE FROM push_subs WHERE driver_id=$1', [rows[0].id]);
     return { password };
   },
   async 'driver.payment'(b) {
@@ -121,10 +124,26 @@ const ACTIONS = {
       [int(b.id, 'id'), amount, 'ადმინი']);
     if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
   },
+  async 'report.resolve'(b) {
+    await q('UPDATE reports SET resolved_at=now() WHERE id=$1 AND resolved_at IS NULL', [int(b.id, 'id')]);
+  },
+  async 'ride.cancel'(b) { await cancelRide(b.id); },
+  async 'staff.save'(b) {
+    const name = text(b.name, 'სახელი', 40);
+    const password = await hashPassword(text(b.password, 'პაროლი (მინ. 8)', 100, 8));
+    const [{ id }] = await q(`INSERT INTO staff (name,password) VALUES ($1,$2)
+      ON CONFLICT ((lower(name))) DO UPDATE SET password=$2 RETURNING id`, [name, password]);
+    // პაროლის შეცვლა ძველ შესვლებს აუქმებს.
+    await q('DELETE FROM sessions WHERE staff_id=$1', [id]);
+  },
+  async 'staff.delete'(b) { await q('DELETE FROM staff WHERE id=$1', [int(b.id, 'id')]); },
 };
+// დისპეტჩერს შეუძლია მხოლოდ შეკვეთებთან მუშაობა.
+const DISPATCHER = new Set(['order.create', 'order.assign', 'block.add', 'report.resolve', 'ride.cancel']);
 
 export const POST = route(async ({ req, body }) => {
-  await requireAdmin(req);
+  const staff = await requireStaff(req);
   if (!Object.hasOwn(ACTIONS, body.action)) fail(400, 'უცნობი მოქმედება');
+  if (staff.role !== 'admin' && !DISPATCHER.has(body.action)) fail(403, 'ეს მოქმედება მხოლოდ ადმინისტრატორს შეუძლია');
   return ACTIONS[body.action](body);
 }, { limit: 32_000 });

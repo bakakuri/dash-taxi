@@ -16,10 +16,13 @@ export default function HistoryPage() {
       <p className="meta">{t('სია ინახება მხოლოდ ამ ტელეფონში.')}</p>
       {list.length === 0 && <p>{t('ჯერ შეკვეთა არ გაქვს.')}</p>}
       {list.map((o) => (
-        <a className="job link-card" key={o.token} href={`/order/${o.token}`}>
-          <b>{o.from}{o.to && ` → ${o.to}`}</b>
-          <p className="meta">{stamp(o.at)}</p>
-        </a>
+        <div className="job" key={o.token}>
+          <a className="link-card" href={`/order/${o.token}`}>
+            <b>{o.from}{o.to && ` → ${o.to}`}</b>
+            <p className="meta">{stamp(o.at)}</p>
+          </a>
+          <a className="btn grey" href={`/?repeat=${o.token}#order`}>↻ {t('გაიმეორე შეკვეთა')}</a>
+        </div>
       ))}
       <a className="btn" href="/">{t('ახალი შეკვეთა')}</a>
     </main>

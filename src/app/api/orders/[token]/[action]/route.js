@@ -1,9 +1,10 @@
 import { getSettings } from '@/lib/settings';
 import { dispatch } from '@/lib/dispatch';
 import { q } from '@/lib/db';
-import { route, fail } from '@/lib/http';
+import { route, fail, rateLimit, clientIp } from '@/lib/http';
+import { text } from '@/lib/validate';
 
-export const POST = route(async ({ params, body }) => {
+export const POST = route(async ({ req, params, body }) => {
   let rows;
   if (params.action === 'cancel') {
     // თუ მძღოლი უკვე მოვიდა ან დიდი ხანია გზაშია, გაუქმების საფასური ჩაიწერება (ნაღდ შეკვეთაზე).
@@ -20,6 +21,13 @@ export const POST = route(async ({ params, body }) => {
         ON CONFLICT (from_order) DO NOTHING
       ) SELECT id FROM done`, [params.token, Number(settings.cancel_fee) || 0, Number(settings.cancel_free_min) || 0]);
     if (rows.length) await dispatch(true);
+  } else if (params.action === 'report') {
+    // საჩივარი ან დარჩენილი ნივთი: ერთ შეკვეთაზე მაქსიმუმ 3.
+    rateLimit(`report:${clientIp(req)}`, 10, 60 * 60_000);
+    if (!['lost', 'complaint', 'other'].includes(body.kind)) fail(400, 'აირჩიე ტიპი');
+    rows = await q(`INSERT INTO reports (order_id,kind,body)
+      SELECT o.id, $2, $3 FROM orders o WHERE o.token=$1 AND (SELECT count(*) FROM reports r WHERE r.order_id=o.id) < 3 RETURNING id`,
+      [params.token, body.kind, text(body.body, 'შეტყობინება', 1000, 5)]);
   } else if (params.action === 'rate') {
     const stars = Number(body.stars);
     if (![1, 2, 3, 4, 5].includes(stars)) fail(400, 'შეფასება 1-დან 5-მდე');
