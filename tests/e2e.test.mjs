@@ -342,7 +342,7 @@ test('ლოდინი, გაუქმების საფასური, 
     };
     const get = async (token) => (await call(`/api/orders/${token}`)).data;
     const balance = async (d) => (await d.state()).balance;
-    const A = await driver('555600001'), B = await driver('555600002', home.lat + 0.01);
+    const A = await driver('555600001'), B = await driver('555600002', home.lat + 0.004);
     await A.go(true); await B.go(true);
 
     // შეთავაზება ერთ, ახლო მძღოლს; უარზე ან ვადის გასვლისას გადადის შემდეგზე
@@ -941,7 +941,7 @@ test('შეტყობინებები, რეისები, საჩ�
   }
 });
 
-test('აუდიტი: წილადი პარამეტრი და დავალიანების ლიმიტი', { skip }, async () => {
+test('აუდიტი: წილადი პარამეტრი, დავალიანების ლიმიტი, შორიდან მისვლა', { skip }, async () => {
   const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
   const settings = (values) => call('/api/admin/manage', { body: { action: 'settings', ...values }, cookie: admin });
   const home = { lat: 41.5953, lon: 44.0914, label: 'წალკა' }, there = { lat: 41.62, lon: 44.09, label: 'ბოლო' };
@@ -970,7 +970,37 @@ test('აუდიტი: წილადი პარამეტრი და 
     assert.equal(on.status, 403);
     assert.match(on.data.error, /ლიმიტ/);
     assert.equal((await settings({ debt_limit: '0' })).status, 200);
-    assert.equal((await call('/api/driver/location', { body: { online: true }, cookie })).status, 200);
+    assert.equal((await call('/api/driver/location', { body: { online: true, lat: home.lat, lon: home.lon }, cookie })).status, 200);
+
+    // 500 მ-ზე შორიდან „ადგილზე ვარ“: ლოდინი და საფასური არ ირიცხება.
+    await db.query("UPDATE orders SET status='cancelled' WHERE status IN ('scheduled','searching')");
+    await db.query('UPDATE drivers SET online=false WHERE id <> $1', [id]);
+    assert.equal((await settings({ wait_per_min: '30', wait_free_min: '0', cancel_fee: '200', cancel_free_min: '5' })).status, 200);
+    const act = (order, action, extra) => call(`/api/driver/orders/${order}`, { body: { action, ...extra }, cookie });
+    const far = { lat: home.lat + 0.02, lon: home.lon };
+    const take = async (phone) => {
+      const made = await call('/api/orders', { body: { from: home, to: there, tariff: 'eco', name: 'ნინო', phone } });
+      // განაწილება წამში ერთხელ ეშვება
+      await new Promise((r) => setTimeout(r, 1100));
+      const [offer] = (await call('/api/driver/state', { cookie })).data.available;
+      assert.equal((await act(offer.id, 'accept')).status, 200);
+      assert.equal((await act(offer.id, 'arrived', far)).status, 200);
+      await db.query("UPDATE orders SET arrived_at = now() - interval '20 minutes' WHERE id=$1", [offer.id]);
+      return { id: offer.id, token: made.data.token };
+    };
+    const first = await take('555870003');
+    assert.equal((await call('/api/driver/state', { cookie })).data.order.arrived_far, true);
+    const seen = (await call(`/api/orders/${first.token}`)).data;
+    assert.deepEqual([seen.status, seen.wait, seen.cancel_fee], ['arrived', null, 0]);
+    assert.equal((await act(first.id, 'noshow')).status, 409, 'შორიდან „არ გამოცხადდა“ ვერ იქნება');
+    assert.equal((await act(first.id, 'start')).status, 200);
+    assert.equal((await call(`/api/orders/${first.token}`)).data.wait_fee, 0);
+    assert.equal((await act(first.id, 'complete')).status, 200);
+    const second = await take('555870004');
+    assert.equal((await call(`/api/orders/${second.token}/cancel`, { body: {} })).status, 200);
+    const { rows: [{ count }] } = await db.query('SELECT count(*)::int AS count FROM fees WHERE from_order=$1', [second.id]);
+    assert.equal(count, 0, 'გაუქმების საფასური არ ჩაიწერა');
+    await settings({ wait_per_min: '0', wait_free_min: '3', cancel_fee: '0' });
   } finally {
     await db.end();
   }

@@ -11,7 +11,7 @@ import DriverRides from '@/components/DriverRides';
 import PushButton from '@/components/PushButton';
 import InstallPrompt from '@/components/InstallPrompt';
 import { api, gel, usePoll, stamp } from '@/lib/client';
-import { meters } from '@/lib/nav';
+import { meters, ARRIVE_M } from '@/lib/nav';
 import './driver.css';
 
 const Navigator = dynamic(() => import('@/components/Navigator'), { ssr: false });
@@ -283,10 +283,16 @@ function DriverApp({ data, offline, reload }) {
     setProblem('');
     try { await api(url, body); return true; } catch (e) { setProblem(e.message); return false; } finally { reload(); }
   };
-  const act = (action) => run(`/api/driver/orders/${order.id}`, { action });
+  const act = (action, extra) => run(`/api/driver/orders/${order.id}`, { action, ...extra });
   const step = async () => {
     const summary = { id: order.id, price: order.price, name: order.customer_name, invoice: order.invoice, discount: order.discount };
-    if (await act(STEPS[order.status][0]) && order.status === 'ongoing') setDone(summary);
+    let here;
+    if (order.status === 'assigned' && pos) {
+      const away = meters([pos.lon, pos.lat], [order.from_lon, order.from_lat]);
+      if (away > ARRIVE_M && !confirm(`ასაყვანი ადგილიდან ${km(away)} მანძილზე ხარ. მაინც „ადგილზე ვარ“? ამ შეკვეთაზე ლოდინი და საფასური არ დაგერიცხება.`)) return;
+      here = { lat: pos.lat, lon: pos.lon };
+    }
+    if (await act(STEPS[order.status][0], here) && order.status === 'ongoing') setDone(summary);
   };
   const toggle = () => { unlock(); run('/api/driver/location', { online: !online }); };
   const answer = (id, action) => run(`/api/driver/orders/${id}`, { action });
@@ -369,7 +375,8 @@ function DriverApp({ data, offline, reload }) {
               </div>
               <p className="address">{order.status === 'ongoing' ? order.to_label : order.from_label}</p>
               <Info job={order} />
-              {order.status === 'arrived' && order.kind !== 'hourly' && wait.perMin > 0 && (
+              {order.status === 'arrived' && order.arrived_far && <p className="note">📍 შორიდან მონიშნე: ლოდინი და საფასური ამ შეკვეთაზე არ ირიცხება.</p>}
+              {order.status === 'arrived' && !order.arrived_far && order.kind !== 'hourly' && wait.perMin > 0 && (
                 <p className="note">⏱ ლოდინი {mmss(Math.max(0, order.waited))} · უფასო {wait.free} წთ
                   {order.waited > wait.free * 60 && <> · <b>+{gel(Math.ceil(order.waited / 60 - wait.free) * wait.perMin)}</b></>}</p>
               )}
@@ -387,7 +394,7 @@ function DriverApp({ data, offline, reload }) {
               </div>
               {chat && <Chat url={`/api/driver/orders/${order.id}/messages`} me="driver" placeholder="შეტყობინება" send="გაგზავნა" />}
               <Swipe key={order.status} label={STEPS[order.status][1]} onConfirm={step} />
-              {order.status === 'arrived' && order.waited >= Math.max(5, wait.free) * 60 && (
+              {order.status === 'arrived' && !order.arrived_far && order.waited >= Math.max(5, wait.free) * 60 && (
                 <button className="link wide" onClick={() => confirm('მგზავრი არ გამოცხადდა? შეკვეთა გაუქმდება.') && act('noshow')}>მგზავრი არ გამოცხადდა</button>
               )}
             </div>

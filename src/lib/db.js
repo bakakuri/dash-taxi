@@ -125,7 +125,8 @@ ALTER TABLE orders
   ADD COLUMN IF NOT EXISTS offered_to int,
   ADD COLUMN IF NOT EXISTS offered_at timestamptz,
   ADD COLUMN IF NOT EXISTS declined int[] NOT NULL DEFAULT '{}',
-  ADD COLUMN IF NOT EXISTS declined_at timestamptz;
+  ADD COLUMN IF NOT EXISTS declined_at timestamptz,
+  ADD COLUMN IF NOT EXISTS arrived_far boolean NOT NULL DEFAULT false;
 ALTER TABLE ledger ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'payment';
 UPDATE ledger SET kind='commission' WHERE order_id IS NOT NULL AND kind='payment';
 -- გაუქმების საფასური: ემატება მგზავრის შემდეგ შეკვეთას და ერიცხება მძღოლს, ვისაც გაუუქმეს.

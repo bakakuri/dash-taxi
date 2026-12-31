@@ -9,7 +9,8 @@ export const GET = route(async ({ params }) => {
   const [o] = await q(
     `SELECT o.status, o.kind, o.scheduled_at, o.stops, o.comment, o.share_token, o.discount, o.queued, o.wait_fee, o.debt, o.surge, o.cancelled_by,
             EXTRACT(EPOCH FROM now() - GREATEST(o.arrived_at, o.scheduled_at))::int AS waited,
-            (o.company_id IS NULL AND (o.status='arrived' OR (o.status='assigned' AND NOT o.queued
+            o.arrived_far,
+            (o.company_id IS NULL AND ((o.status='arrived' AND NOT o.arrived_far) OR (o.status='assigned' AND NOT o.queued
                AND o.accepted_at < now() - make_interval(mins => $2::int)))) AS charged,
             (o.company_id IS NOT NULL) AS invoice,
             (SELECT count(*)::int FROM messages m WHERE m.order_id=o.id AND m.sender='driver') AS messages,
@@ -25,8 +26,8 @@ export const GET = route(async ({ params }) => {
   if (!['assigned', 'arrived', 'ongoing'].includes(o.status)) delete o.driver_phone;
   // რა დაჯდება ახლა გაუქმება და როგორ ითვლება ლოდინი.
   o.cancel_fee = o.charged ? Number(s.cancel_fee) || 0 : 0;
-  o.wait = o.status === 'arrived' && o.kind !== 'hourly' && Number(s.wait_per_min)
+  o.wait = o.status === 'arrived' && !o.arrived_far && o.kind !== 'hourly' && Number(s.wait_per_min)
     ? { waited: Math.max(0, o.waited ?? 0), free: Number(s.wait_free_min) || 0, perMin: Number(s.wait_per_min) } : null;
-  delete o.charged; delete o.waited;
+  delete o.charged; delete o.waited; delete o.arrived_far;
   return o;
 });

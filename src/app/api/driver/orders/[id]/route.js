@@ -5,6 +5,7 @@ import { requireDriver, canWork } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { overdueSql, payHour, UNPAID } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
+import { meters, ARRIVE_M } from '@/lib/nav';
 
 // ლოდინი ითვლება მისვლიდან, წინასწარ შეკვეთაზე კი არა უადრეს დანიშნული დროისა.
 const SINCE = 'GREATEST(COALESCE(arrived_at, now()), scheduled_at)';
@@ -48,10 +49,17 @@ export const POST = route(async ({ req, params, body }) => {
     rows = await q(`UPDATE orders SET passenger_rating=$3 WHERE id=$1 AND driver_id=$2 AND status='completed'
       AND passenger_rating IS NULL RETURNING id`, [id, d.id, stars]);
   } else if (body.action === 'arrived') {
-    rows = await q(`UPDATE orders SET status='arrived', arrived_at=now() WHERE ${mine} AND status='assigned' RETURNING id`, [id, d.id]);
+    // შორიდან (ან GPS-ის გარეშე) მონიშვნა არ იკრძალება, რადგან რუკაზე წერტილი შეიძლება არაზუსტი იყოს
+    // და მგზავრობა გაიჭედებოდა. მაგრამ ასეთ შეკვეთაზე ლოდინი და საფასური აღარ ირიცხება.
+    const fresh = d.lat != null && Date.now() - new Date(d.seen_at).getTime() < 120_000;
+    const here = Number.isFinite(body.lat) && Number.isFinite(body.lon) ? body : fresh ? d : null;
+    const [o] = await q(`SELECT from_lat, from_lon FROM orders WHERE ${mine} AND status='assigned'`, [id, d.id]);
+    const far = !here || !o || meters([here.lon, here.lat], [o.from_lon, o.from_lat]) > ARRIVE_M;
+    rows = await q(`UPDATE orders SET status='arrived', arrived_at=now(), arrived_far=$3 WHERE ${mine} AND status='assigned' RETURNING id`,
+      [id, d.id, far]);
   } else if (body.action === 'start') {
     // ფასიანი ლოდინი: უფასო წუთების შემდეგ ყოველი დაწყებული წუთი. საათობრივზე არ ითვლება.
-    const fee = `(CASE WHEN kind='hourly' THEN 0 ELSE $3::int * GREATEST(0,
+    const fee = `(CASE WHEN kind='hourly' OR arrived_far THEN 0 ELSE $3::int * GREATEST(0,
       CEIL(EXTRACT(EPOCH FROM now() - ${SINCE}) / 60.0)::int - $4::int) END)`;
     rows = await q(`UPDATE orders SET status='ongoing', wait_fee=${fee}, price=price+${fee}
       WHERE ${mine} AND status='arrived' RETURNING id`, [id, d.id, Number(s.wait_per_min) || 0, Number(s.wait_free_min) || 0]);
@@ -59,7 +67,7 @@ export const POST = route(async ({ req, params, body }) => {
     const wait = Math.max(5, Number(s.wait_free_min) || 0);
     rows = await q(`WITH done AS (
         UPDATE orders SET status='cancelled', cancelled_by='noshow', finished_at=now()
-        WHERE ${mine} AND status='arrived' AND ${SINCE} < now() - make_interval(mins => $3::int)
+        WHERE ${mine} AND status='arrived' AND NOT arrived_far AND ${SINCE} < now() - make_interval(mins => $3::int)
         RETURNING id, customer_phone, driver_id, company_id
       ), fee AS (
         INSERT INTO fees (phone,amount,from_order,driver_id)

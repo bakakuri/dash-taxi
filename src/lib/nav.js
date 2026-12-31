@@ -1,6 +1,9 @@
 // ნავიგაციის გამოთვლები და ქართული მითითებები. წერტილები: [lon, lat].
 const R = 6371000, rad = (d) => (d * Math.PI) / 180;
 
+// „ადგილზე ვარ“ ამ მანძილზე შორიდან ფასიან ლოდინს და საფასურს აღარ რთავს, მ.
+export const ARRIVE_M = 500;
+
 export function meters(a, b) {
   const x = rad(b[0] - a[0]) * Math.cos(rad((a[1] + b[1]) / 2)), y = rad(b[1] - a[1]);
   return Math.hypot(x, y) * R;
