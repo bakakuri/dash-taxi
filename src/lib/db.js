@@ -98,6 +98,26 @@ INSERT INTO places (kind,name,lat,lon) SELECT * FROM (VALUES
   ('city','ქუთაისი',42.2679,42.6946),('city','ბათუმი',41.6461,41.6405)) AS v
   WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key='seeded_places') ON CONFLICT DO NOTHING;
 INSERT INTO settings VALUES ('seeded_places','1') ON CONFLICT DO NOTHING;
+
+-- ბევრი შეკვეთისა და მძღოლისთვის: ძებნა ინდექსებით და არა მთელი ცხრილის გადათვლით.
+CREATE INDEX IF NOT EXISTS orders_open ON orders(status) WHERE status IN ('scheduled','searching','assigned','arrived','ongoing');
+CREATE INDEX IF NOT EXISTS orders_driver_done ON orders(driver_id, finished_at DESC) WHERE status='completed';
+CREATE INDEX IF NOT EXISTS orders_driver_rated ON orders(driver_id) INCLUDE (rating) WHERE rating IS NOT NULL;
+CREATE INDEX IF NOT EXISTS orders_done ON orders(finished_at) WHERE status='completed';
+CREATE INDEX IF NOT EXISTS orders_phone ON orders(customer_phone) INCLUDE (passenger_rating);
+CREATE INDEX IF NOT EXISTS orders_company ON orders(company_id, created_at) WHERE company_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ledger_driver ON ledger(driver_id) INCLUDE (amount);
+CREATE INDEX IF NOT EXISTS ledger_order ON ledger(order_id);
+
+-- გაუქმებული ან ვადაგასული შეკვეთა პრომო კოდს აბრუნებს.
+CREATE OR REPLACE FUNCTION release_promo() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE promos SET used = greatest(used - 1, 0) WHERE code = NEW.promo;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER orders_release_promo AFTER UPDATE OF status ON orders FOR EACH ROW
+  WHEN (NEW.status IN ('cancelled','expired') AND OLD.status NOT IN ('cancelled','expired') AND NEW.promo IS NOT NULL)
+  EXECUTE FUNCTION release_promo();
 `;
 
 async function init() {
@@ -123,6 +143,9 @@ export async function q(text, params) {
 
 // წინასწარი შეკვეთა დანიშნულ დრომდე 30 წუთით ადრე გადადის ძებნაში; ძველი ძებნები იხურება.
 export async function expireOrders() {
+  // ათასობით გახსნილი ეკრანი ერთდროულად ითხოვს; საკმარისია 2 წამში ერთხელ.
+  if (Date.now() - (globalThis.__dtExpired ?? 0) < 2000) return;
+  globalThis.__dtExpired = Date.now();
   await q(`UPDATE orders SET status='searching', created_at=now() WHERE id IN (
              SELECT DISTINCT ON (customer_phone) id FROM orders o
              WHERE status='scheduled' AND scheduled_at <= now() + interval '30 minutes'

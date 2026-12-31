@@ -5,7 +5,7 @@ import { phone, text } from '@/lib/validate';
 import { CAN_SERVE } from '@/lib/pricing';
 
 export const POST = route(async ({ req, body }) => {
-  rateLimit(`reg:${clientIp(req)}`, 5, 3600_000);
+  rateLimit(`reg:${clientIp(req)}`, 30, 3600_000);
   if (!Object.hasOwn(CAN_SERVE, body.class)) fail(400, 'აირჩიე მანქანის კლასი');
   const password = text(body.password, 'პაროლი (მინ. 8 სიმბოლო)', 100, 8);
   try {

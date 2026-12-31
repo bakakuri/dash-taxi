@@ -4,10 +4,23 @@ import { randomToken } from './auth.js';
 import { phone, text } from './validate.js';
 import { fail } from './http.js';
 
+// ერთი პროცესია, ამიტომ რიგი მეხსიერებაში საკმარისია.
+const queues = (globalThis.__dtQueues ??= new Map());
+function inTurn(key, fn) {
+  const next = (queues.get(key) ?? Promise.resolve()).then(fn);
+  queues.set(key, next.catch(() => {}));
+  return next;
+}
+
 const optional = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
 // შეკვეთის შექმნა საიტიდან ან ადმინიდან. ფასი ყოველთვის სერვერზე ითვლება.
 export async function createOrder(body) {
+  const code = optional(body.companyCode, 40)?.toUpperCase();
+  return code ? inTurn(code, () => place(body, code)) : place(body, null);
+}
+
+async function place(body, code) {
   const name = text(body.name, 'სახელი', 40);
   const tel = phone(body.phone);
   if ((await q('SELECT 1 FROM blocked_phones WHERE phone=$1', [tel])).length) {
@@ -16,6 +29,10 @@ export async function createOrder(body) {
   const trip = await quote(body);
   if (trip.promoInvalid) fail(400, 'პრომო კოდი არ მოქმედებს');
   const tariff = trip.tariffs.find((t) => t.id === body.tariff) || fail(400, 'აირჩიე ტარიფი');
+  // მგზავრმა იმდენი უნდა გადაიხადოს, რამდენიც შეკვეთისას ნახა.
+  if (body.expectedPrice != null && Number(body.expectedPrice) !== tariff.price) {
+    fail(409, 'ფასი შეიცვალა. ნახე ახალი ფასი და დაადასტურე თავიდან.');
+  }
 
   let scheduled = null;
   if (body.scheduledAt) {
@@ -35,9 +52,8 @@ export async function createOrder(body) {
   if (trip.kind === 'hourly') details.hours = trip.hours;
 
   let company = null;
-  const code = optional(body.companyCode, 40);
   if (code) {
-    [company] = await q('SELECT * FROM companies WHERE code=$1 AND active', [code.toUpperCase()]);
+    [company] = await q('SELECT * FROM companies WHERE code=$1 AND active', [code]);
     if (!company) fail(400, 'კომპანიის კოდი არ მოქმედებს');
     if (company.monthly_limit) {
       const [{ spent }] = await q(`SELECT COALESCE(sum(price),0)::int AS spent FROM orders

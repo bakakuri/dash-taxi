@@ -208,6 +208,49 @@ test('განახლებები: ფასები, შეკვეთ�
   assert.equal((await call(`/api/admin/orders/${'9'.repeat(30)}`, { body: {}, cookie: admin })).status, 409);
   await manage({ action: 'driver.payment', id: 999999, amount: 100 }, 404);
   await manage({ action: 'promo.save', code: 'BADDATE', percent: 5, expires_on: '2026-13-45' }, 400);
+  // შორს მყოფი მძღოლი შეკვეთას ვერ ხედავს და ვერ იღებს; ახლომყოფი ხედავს
+  await manage({ action: 'settings', dispatch_radius_km: '20' });
+  const login = async (phone) => {
+    const r = { name: 'ნიკა', phone, password: 'long-password', car: 'Ford', plate: 'bb-1', class: 'eco' };
+    await call('/api/driver/register', { body: r });
+    const cookie = (await call('/api/driver/login', { body: r })).cookie;
+    const d = (await overview()).drivers.find((x) => x.phone === `+995${phone}`);
+    await call(`/api/admin/drivers/${d.id}`, { body: { status: 'approved' }, cookie: admin });
+    return { cookie, id: d.id };
+  };
+  const far = await login('555300002'), near = await login('555300003');
+  await call('/api/driver/location', { body: { online: true, lat: 42.27, lon: 42.69 }, cookie: far.cookie });
+  await call('/api/driver/location', { body: { online: true, lat: home.lat, lon: home.lon }, cookie: near.cookie });
+  await manage({ action: 'promo.save', code: 'BACK1', amount: 100, max_uses: 1 });
+  const priced = (await quote({ promo: 'BACK1' })).tariffs[0].price;
+  assert.equal((await create('555400020', { promo: 'BACK1', expectedPrice: priced + 10 })).status, 409);
+  const reach = await create('555400020', { promo: 'BACK1', expectedPrice: priced });
+  assert.equal(reach.status, 200);
+  const sees = async (cookie) => (await call('/api/driver/state', { cookie })).data.available;
+  assert.equal((await sees(far.cookie)).length, 0);
+  const [offer] = await sees(near.cookie);
+  assert.ok(offer.away_km < 1);
+  assert.equal((await call(`/api/driver/orders/${offer.id}`, { body: { action: 'accept' }, cookie: far.cookie })).status, 409);
+  // გაუქმებული შეკვეთა ერთჯერად კოდს აბრუნებს
+  await call(`/api/orders/${reach.data.token}/cancel`, { body: {} });
+  const reused = await create('555400021', { promo: 'BACK1' });
+  assert.equal(reused.status, 200);
+  await call(`/api/orders/${reused.data.token}/cancel`, { body: {} });
+  // ადმინის ძებნა
+  const found = (await call('/api/admin/overview?q=555400021', { cookie: admin })).data.orders;
+  assert.equal(found.length, 1);
+  assert.equal((await call(`/api/admin/overview?q=${encodeURIComponent('%_')}`, { cookie: admin })).data.orders.length, 0);
+  // კომპანიის ლიმიტი ერთდროულ შეკვეთებზეც მოქმედებს
+  await manage({ action: 'company.save', name: 'შპს ლიმიტი', code: 'LIM1', monthly_limit: 1500 });
+  const crowd = await Promise.all(['555400031', '555400032', '555400033'].map((n) => create(n, { companyCode: 'LIM1' })));
+  assert.equal(crowd.filter((r) => r.status === 200).length, 1);
+  for (const r of crowd) if (r.status === 200) await call(`/api/orders/${r.data.token}/cancel`, { body: {} });
+  // ერთდროულად 12 შეკვეთა და 2 მძღოლი: თითო მძღოლს მაქსიმუმ ერთი ხვდება
+  const many = await Promise.all(Array.from({ length: 12 }, (_, i) => create(`5554001${String(i).padStart(2, '0')}`)));
+  assert.equal(many.filter((r) => r.status === 200).length, 12);
+  const offers = await sees(near.cookie);
+  const takes = await Promise.all(offers.map((o) => call(`/api/driver/orders/${o.id}`, { body: { action: 'accept' }, cookie: near.cookie })));
+  assert.equal(takes.filter((r) => r.status === 200).length, 1);
   // ერთჯერადი კოდი პარალელურ შეკვეთებზე ერთხელ მუშაობს
   await manage({ action: 'promo.save', code: 'ONCE1', amount: 100, max_uses: 1 });
   const both = await Promise.all(['555400011', '555400012', '555400013'].map((n) => create(n, { promo: 'ONCE1' })));

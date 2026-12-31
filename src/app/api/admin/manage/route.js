@@ -28,7 +28,7 @@ const ACTIONS = {
     for (const key of Object.keys(DEFAULTS)) {
       if (b[key] === undefined) continue;
       const v = String(b[key]).trim().slice(0, 200);
-      if (['commission_percent', 'debt_limit', 'center_lat', 'center_lon', 'center_radius_km'].includes(key) && !(Number(v) >= 0)) fail(400, 'არასწორი რიცხვი');
+      if (['commission_percent', 'debt_limit', 'center_lat', 'center_lon', 'center_radius_km', 'dispatch_radius_km'].includes(key) && !(Number(v) >= 0)) fail(400, 'არასწორი რიცხვი');
       if (key === 'commission_percent' && Number(v) > 50) fail(400, 'საკომისიო მაქსიმუმ 50%');
       await q('INSERT INTO settings VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, v]);
     }

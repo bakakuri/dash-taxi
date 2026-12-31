@@ -5,7 +5,7 @@ import { point } from '@/lib/validate';
 
 // თავისუფალი მანქანები რუკისთვის: ვინაობის გარეშე და დაახლ. 100 მ სიზუსტით.
 export const GET = route(async ({ req, query }) => {
-  rateLimit(`near:${clientIp(req)}`, 60, 60_000);
+  rateLimit(`near:${clientIp(req)}`, 1200, 60_000);
   const at = point({ lat: query.get('lat'), lon: query.get('lon') });
   const drivers = await q(`SELECT lat,lon FROM drivers d WHERE online AND status='approved' AND lat IS NOT NULL
     AND seen_at > now() - interval '2 minutes' AND NOT EXISTS

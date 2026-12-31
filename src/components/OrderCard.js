@@ -70,6 +70,7 @@ export default function OrderSection() {
   const [active, setActive] = useState('from');
   const [trip, setTrip] = useState(null);
   const [tariff, setTariff] = useState('eco');
+  const [requote, setRequote] = useState(0);
   const [form, setForm] = useState({ name: '', phone: '', recipient: '', recipientPhone: '', item: '', comment: '', when: '', promo: '', companyCode: '' });
   const [hours, setHours] = useState(2);
   const [more, setMore] = useState(false);
@@ -107,7 +108,7 @@ export default function OrderSection() {
         .then((r) => !stale && setTrip(r)).catch((e) => !stale && setError(e.message));
     }, 300);
     return () => { stale = true; clearTimeout(timer); };
-  }, [kind, from, to, filled, hours, form.promo]);
+  }, [kind, from, to, filled, hours, form.promo, requote]);
 
   // ახლომახლო თავისუფალი მანქანები
   useEffect(() => {
@@ -154,14 +155,17 @@ export default function OrderSection() {
     setBusy(true); setError('');
     try {
       const { token } = await api('/api/orders', {
-        ...form, kind, from, to, stops: filled, hours, tariff: current?.id,
+        ...form, kind, from, to, stops: filled, hours, tariff: current?.id, expectedPrice: current?.price,
         scheduledAt: form.when ? new Date(form.when).toISOString() : null,
       });
       store('dt_me', { name: form.name, phone: form.phone, companyCode: form.companyCode });
       store('dt_orders', [{ token, at: Date.now(), from: from.label, to: hourly ? '' : to.label }, ...stored('dt_orders', [])].slice(0, 30));
       try { localStorage.setItem('dt_order', token); } catch { /* გამორთულია */ }
       router.push(`/order/${token}`);
-    } catch (err) { setError(err.message); setBusy(false); }
+    } catch (err) {
+      if (err.status === 409) { setRequote((n) => n + 1); setTimeout(() => setError(err.message), 800); }
+      setError(err.message); setBusy(false);
+    }
   };
 
   return (

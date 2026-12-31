@@ -3,14 +3,18 @@ const PHOTON = () => process.env.PHOTON_URL || 'https://photon.komoot.io';
 const OSRM = () => process.env.OSRM_URL || 'https://router.project-osrm.org';
 
 const cache = (globalThis.__dtGeo ??= new Map());
+// სავსე მეხსიერებიდან მხოლოდ ყველაზე ძველი ამოვარდება.
+function remember(key, data, ms) {
+  if (cache.size >= 5000) cache.delete(cache.keys().next().value);
+  cache.set(key, { data, until: Date.now() + ms });
+}
 async function getJson(url) {
   const hit = cache.get(url);
   if (hit && hit.until > Date.now()) return hit.data;
   const res = await fetch(url, { headers: { 'User-Agent': 'DashTaxi/0.1' }, signal: AbortSignal.timeout(5000) });
   if (!res.ok) throw new Error(`geo ${res.status}`);
   const data = await res.json();
-  if (cache.size > 2000) cache.clear();
-  cache.set(url, { data, until: Date.now() + 3600_000 });
+  remember(url, data, 3600_000);
   return data;
 }
 
@@ -36,15 +40,21 @@ export function straightKm(a, b) {
 
 // მარშრუტი OSRM-დან რამდენიმე წერტილზე; თუ სერვისი არ პასუხობს, მიახლოებითი მანძილი.
 export async function directions(...points) {
+  const coords = points.map((p) => `${p.lon},${p.lat}`).join(';');
+  // ერთი და იგივე მარშრუტი ნაჩვენებ და შეკვეთილ ფასში ერთნაირად უნდა დაითვალოს.
+  const hit = cache.get(`route:${coords}`);
+  if (hit && hit.until > Date.now()) return hit.data;
+  let route;
   try {
-    const coords = points.map((p) => `${p.lon},${p.lat}`).join(';');
     const data = await getJson(`${OSRM()}/route/v1/driving/${coords}?overview=simplified&geometries=geojson`);
     const r = data.routes[0];
-    return { distanceM: Math.round(r.distance), durationS: Math.round(r.duration),
+    route = { distanceM: Math.round(r.distance), durationS: Math.round(r.duration),
       path: r.geometry.coordinates.map(([lon, lat]) => [lat, lon]), estimated: false };
   } catch {
     const km = points.slice(1).reduce((sum, p, i) => sum + straightKm(points[i], p), 0) * 1.35;
-    return { distanceM: Math.round(km * 1000), durationS: Math.round((km / 25) * 3600),
+    route = { distanceM: Math.round(km * 1000), durationS: Math.round((km / 25) * 3600),
       path: points.map((p) => [p.lat, p.lon]), estimated: true };
   }
+  remember(`route:${coords}`, route, route.estimated ? 300_000 : 3600_000);
+  return route;
 }

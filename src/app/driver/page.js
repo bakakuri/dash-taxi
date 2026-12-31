@@ -135,6 +135,7 @@ function DriverApp({ data, offline, reload }) {
   useEffect(() => {
     if (!navigator.geolocation) return;
     let last = null;
+    sent.current = 0; // ხაზზე ჩართვისთანავე იგზავნება პირველი მდებარეობა
     const send = () => { if (online && last) api('/api/driver/location', { lat: last.lat, lon: last.lon }).catch(() => {}); };
     const watch = navigator.geolocation.watchPosition((g) => {
       const next = { lat: g.coords.latitude, lon: g.coords.longitude };
@@ -142,7 +143,7 @@ function DriverApp({ data, offline, reload }) {
       last = next;
       setPos(next);
       setGps('');
-      if (Date.now() - sent.current > 5000) { sent.current = Date.now(); send(); }
+      if (online && Date.now() - sent.current > 5000) { sent.current = Date.now(); send(); }
     }, () => setGps('ჩართე მდებარეობაზე წვდომა, რომ მგზავრმა გნახოს'), { enableHighAccuracy: true });
     const beat = setInterval(send, 30000);
     return () => { navigator.geolocation.clearWatch(watch); clearInterval(beat); };
@@ -318,7 +319,7 @@ function DriverApp({ data, offline, reload }) {
             <div className="center-text">
               <div className="seek" aria-hidden="true"><i /></div>
               <h2>ვეძებთ შეკვეთებს</h2>
-              <p className="meta">არ დახურო ეს გვერდი</p>
+              <p className="meta">{me.located ? 'არ დახურო ეს გვერდი' : 'ველოდებით GPS-ს: შეკვეთები მდებარეობის გარეშე არ მოვა'}</p>
               {available.length > 0 && <button className="link wide" onClick={() => setSkipped([])}>გამოტოვებული შეკვეთები ({available.length})</button>}
               <button className="btn grey" onClick={toggle}>ხაზიდან გასვლა</button>
             </div>

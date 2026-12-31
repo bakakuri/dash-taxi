@@ -108,6 +108,7 @@ export const DICT = {
   'მანძილი ძალიან დიდია': ['Расстояние слишком большое', 'Հեռավորությունը չափազանց մեծ է', 'Məsafə çox böyükdür', 'The distance is too long'],
   'ჩატი მხოლოდ აქტიურ შეკვეთაზეა': ['Чат доступен только по активному заказу', 'Զրույցը միայն ակտիվ պատվերի համար է', 'Çat yalnız aktiv sifarişdə işləyir', 'Chat works only on an active order'],
   'შეტყობინებების ლიმიტი ამოიწურა': ['Лимит сообщений исчерпан', 'Հաղորդագրությունների սահմանաչափը սպառվել է', 'Mesaj limiti bitib', 'Message limit reached'],
+  'ფასი შეიცვალა. ნახე ახალი ფასი და დაადასტურე თავიდან.': ['Цена изменилась. Проверьте новую цену и подтвердите ещё раз.', 'Գինը փոխվել է։ Ստուգեք նոր գինը և կրկին հաստատեք։', 'Qiymət dəyişdi. Yeni qiyməti yoxlayıb yenidən təsdiqləyin.', 'The price changed. Check the new price and confirm again.'],
   'ამ ნომერზე უკვე არის აქტიური შეკვეთა': ['На этот номер уже есть активный заказ', 'Այս համարով արդեն կա ակտիվ պատվեր', 'Bu nömrədə aktiv sifariş var', 'There is already an active order for this number'],
   'მიუთითე სწორი მობილურის ნომერი (5XX XX XX XX)': ['Укажите верный номер (5XX XX XX XX)', 'Նշեք ճիշտ համար (5XX XX XX XX)', 'Düzgün nömrə göstərin (5XX XX XX XX)', 'Enter a valid mobile (5XX XX XX XX)'],
   'მისამართები ერთმანეთს ემთხვევა': ['Адреса совпадают', 'Հասցեները համընկնում են', 'Ünvanlar eynidir', 'Pickup and destination are the same'],

@@ -300,6 +300,7 @@ function Settings({ settings, blocked, tariffs, run }) {
         {field('commission_percent', 'საკომისიო მძღოლისგან, %')}
         {field('debt_limit', 'მძღოლის დავალიანების ლიმიტი, ₾ (0 = ულიმიტო)', String(Number(settings.debt_limit) / 100))}
         {field('center_lat', 'ცენტრის განედი')}{field('center_lon', 'ცენტრის გრძედი')}{field('center_radius_km', 'ცენტრის რადიუსი, კმ (ფიქსირებული ფასებისთვის)')}
+        {field('dispatch_radius_km', 'შეკვეთას ხედავს მძღოლი ამ მანძილამდე, კმ (0 = ყველა). ჯერ ახლომყოფები')}
         <button className="btn">შენახვა</button>
       </form>
       <h2>დაბლოკილი ნომრები</h2>
@@ -315,12 +316,12 @@ function Settings({ settings, blocked, tariffs, run }) {
   );
 }
 
-function Panel({ data, run, problem }) {
+function Panel({ data, run, problem, find, setFind }) {
   const [tab, setTab] = useState('orders');
   const extra = usePoll('/api/admin/data', 10_000);
   const { data: config } = usePoll('/api/config', 600_000);
   const { stats, drivers, tariffs } = data;
-  const pending = drivers.filter((d) => d.status === 'pending').length;
+  const pending = stats.pending;
   // ცვლილების შემდეგ ორივე სია ახლდება.
   const save = async (url, body) => { const r = await run(url, body); extra.reload(); return r; };
   const x = extra.data;
@@ -333,8 +334,12 @@ function Panel({ data, run, problem }) {
           .map(([k, v]) => <div key={k}><span>{k}</span><b>{v}</b></div>)}
       </div>
       <nav className="tabs">{TABS.map(([v, l]) => (
-        <button key={v} aria-pressed={v === tab} onClick={() => setTab(v)}>{l}{v === 'drivers' && pending > 0 && <em>{pending}</em>}</button>
+        <button key={v} aria-pressed={v === tab} onClick={() => { setTab(v); setFind(''); }}>{l}{v === 'drivers' && pending > 0 && <em>{pending}</em>}</button>
       ))}</nav>
+      {(tab === 'orders' || tab === 'drivers') && (
+        <input className="search" type="search" value={find} onChange={(e) => setFind(e.target.value)}
+          placeholder={tab === 'orders' ? 'ძებნა: ნომერი, სახელი ან შეკვეთის №' : 'ძებნა: სახელი, ნომერი ან მანქანის ნომერი'} aria-label="ძებნა" />
+      )}
       {tab === 'orders' && <Orders tiles={config?.tiles} data={data} run={save} />}
       {tab === 'new' && <NewOrder tiles={config?.tiles} tariffs={tariffs} run={save} />}
       {tab === 'drivers' && <Drivers drivers={drivers} run={save} />}
@@ -347,7 +352,8 @@ function Panel({ data, run, problem }) {
 }
 
 export default function AdminPage() {
-  const { data, error, reload } = usePoll('/api/admin/overview', 5000);
+  const [find, setFind] = useState('');
+  const { data, error, reload } = usePoll(find ? `/api/admin/overview?q=${encodeURIComponent(find)}` : '/api/admin/overview', 5000);
   const [problem, setProblem] = useState('');
   const run = async (url, body) => {
     setProblem('');
@@ -366,5 +372,5 @@ export default function AdminPage() {
       </main>
     );
   }
-  return <Panel data={data} run={run} problem={problem} />;
+  return <Panel data={data} run={run} problem={problem} find={find} setFind={setFind} />;
 }
