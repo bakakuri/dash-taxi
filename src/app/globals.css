@@ -80,7 +80,6 @@ dl{margin:14px 0}dt{color:var(--muted);font-size:14px}dd{margin:0 0 8px}
 .panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
 .panel h2{margin:28px 0 12px}
 .notice{background:#fff6c2;border-radius:14px;padding:14px}
-.jobmap{height:320px;border-radius:18px;overflow:hidden;margin:12px 0}
 .job{border:2px solid var(--soft);border-radius:18px;padding:16px;margin:12px 0}.job h2{margin:0 0 6px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
 .stats div{background:var(--soft);border-radius:18px;padding:16px}.stats span{display:block;color:var(--muted);font-size:14px}.stats b{font-size:30px}
