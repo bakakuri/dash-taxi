@@ -17,7 +17,7 @@ export const TERMS = {
     privacy: [
       ['რას ვაგროვებთ', 'სახელი, ტელეფონის ნომერი, მგზავრობის მისამართები, ჩატისა და საჩივრის ტექსტები, რეისის ჯავშნები. შეტყობინებების ჩართვისას — ბრაუზერის მიერ გაცემული მისამართი. მძღოლისგან დამატებით: მანქანის მონაცემები, ფოტო, მართვის მოწმობა, ტექპასპორტი და მდებარეობა ხაზზე ყოფნისას.'],
       ['რისთვის', 'შეკვეთის შესასრულებლად, უსაფრთხოებისთვის, მძღოლის შესამოწმებლად და ანგარიშსწორებისთვის.'],
-      ['ვინ ხედავს', 'მძღოლი ხედავს შენს სახელსა და ნომერს შეკვეთის აღების ან რეისზე ჯავშნის შემდეგ. დოკუმენტებს ხედავს მხოლოდ ადმინისტრატორი. ხაზზე მყოფი თავისუფალი მანქანების მიახლოებითი მდებარეობა საიტის რუკაზე ვინაობის გარეშე ჩანს. მისამართის ძებნისა და მარშრუტისთვის კოორდინატები ეგზავნება რუკის გარე სერვისებს (OpenStreetMap, OpenFreeMap, Photon, OSRM). შეტყობინებები იგზავნება ბრაუზერის სერვისით (Google, Apple, Mozilla ან Microsoft) დაშიფრული სახით. გვერდის შრიფტი იტვირთება Google Fonts-იდან.'],
+      ['ვინ ხედავს', 'მძღოლი ხედავს შენს სახელსა და ნომერს შეკვეთის აღების ან რეისზე ჯავშნის შემდეგ. დოკუმენტებს ხედავს მხოლოდ ადმინისტრატორი. ხაზზე მყოფი თავისუფალი მანქანების მიახლოებითი მდებარეობა საიტის რუკაზე ვინაობის გარეშე ჩანს. რუკა, მისამართის ძებნა და მარშრუტი ჩვენს სერვერზე მუშაობს (OpenStreetMap-ის მონაცემებით). შეტყობინებები იგზავნება ბრაუზერის სერვისით (Google, Apple, Mozilla ან Microsoft) დაშიფრული სახით.'],
       ['შენი უფლებები', '„პერსონალურ მონაცემთა დაცვის შესახებ“ საქართველოს კანონის შესაბამისად შეგიძლია მოითხოვო შენი მონაცემების ნახვა, გასწორება ან წაშლა.'],
     ],
     contact: 'კონტაქტი', note: '',
@@ -39,7 +39,7 @@ export const TERMS = {
     privacy: [
       ['Что мы собираем', 'Имя, номер телефона, адреса поездок, тексты чата и жалоб, брони рейсов. При включении уведомлений — адрес, выданный браузером. От водителя дополнительно: данные машины, фото, водительское удостоверение, техпаспорт и местоположение, пока он на линии.'],
       ['Зачем', 'Чтобы выполнить заказ, для безопасности, проверки водителя и расчётов.'],
-      ['Кто видит', 'Водитель видит ваше имя и номер после принятия заказа или брони рейса. Документы видит только администратор. Приблизительное положение свободных машин показывается на карте без имён. Для поиска адреса и маршрута координаты передаются внешним картографическим сервисам (OpenStreetMap, OpenFreeMap, Photon, OSRM). Уведомления отправляются в зашифрованном виде через сервис браузера (Google, Apple, Mozilla или Microsoft). Шрифт загружается из Google Fonts.'],
+      ['Кто видит', 'Водитель видит ваше имя и номер после принятия заказа или брони рейса. Документы видит только администратор. Приблизительное положение свободных машин показывается на карте без имён. Карта, поиск адресов и маршруты работают на нашем сервере (на данных OpenStreetMap). Уведомления отправляются в зашифрованном виде через сервис браузера (Google, Apple, Mozilla или Microsoft).'],
       ['Ваши права', 'По закону Грузии «О защите персональных данных» вы можете запросить просмотр, исправление или удаление своих данных.'],
     ],
     contact: 'Контакты', note: 'Основной является грузинская версия.',
@@ -61,7 +61,7 @@ export const TERMS = {
     privacy: [
       ['Ինչ ենք հավաքում', 'Անուն, հեռախոսահամար, ուղևորության հասցեներ, զրուցարանի և բողոքների տեքստեր, երթի ամրագրումներ։ Ծանուցումները միացնելիս՝ դիտարկիչի տված հասցեն։ Վարորդից նաև՝ մեքենայի տվյալներ, լուսանկար, վարորդական իրավունք, տեխնիկական անձնագիր և տեղադրությունը, քանի դեռ կապի մեջ է։'],
       ['Ինչի համար', 'Պատվերը կատարելու, անվտանգության, վարորդին ստուգելու և հաշվարկների համար։'],
-      ['Ով է տեսնում', 'Վարորդը տեսնում է ձեր անունն ու համարը պատվերն ընդունելուց կամ երթի ամրագրումից հետո։ Փաստաթղթերը տեսնում է միայն ադմինիստրատորը։ Ազատ մեքենաների մոտավոր դիրքը քարտեզին երևում է առանց անունների։ Հասցեի որոնման և երթուղու համար կոորդինատներն ուղարկվում են արտաքին քարտեզային ծառայություններին (OpenStreetMap, OpenFreeMap, Photon, OSRM)։ Ծանուցումներն ուղարկվում են կոդավորված՝ դիտարկիչի ծառայությամբ (Google, Apple, Mozilla կամ Microsoft)։ Տառատեսակը բեռնվում է Google Fonts-ից։'],
+      ['Ով է տեսնում', 'Վարորդը տեսնում է ձեր անունն ու համարը պատվերն ընդունելուց կամ երթի ամրագրումից հետո։ Փաստաթղթերը տեսնում է միայն ադմինիստրատորը։ Ազատ մեքենաների մոտավոր դիրքը քարտեզին երևում է առանց անունների։ Քարտեզը, հասցեների որոնումը և երթուղիներն աշխատում են մեր սերվերում (OpenStreetMap-ի տվյալներով)։ Ծանուցումներն ուղարկվում են կոդավորված՝ դիտարկիչի ծառայությամբ (Google, Apple, Mozilla կամ Microsoft)։'],
       ['Ձեր իրավունքները', '«Անձնական տվյալների պաշտպանության մասին» Վրաստանի օրենքի համաձայն կարող եք պահանջել դիտել, ուղղել կամ ջնջել ձեր տվյալները։'],
     ],
     contact: 'Կապ', note: 'Հիմնականը վրացերեն տարբերակն է։',
@@ -83,7 +83,7 @@ export const TERMS = {
     privacy: [
       ['Nə toplayırıq', 'Ad, telefon nömrəsi, səyahət ünvanları, çat və şikayət mətnləri, reys bronları. Bildirişləri qoşduqda — brauzerin verdiyi ünvan. Sürücüdən əlavə: avtomobil məlumatları, foto, sürücülük vəsiqəsi, texpasport və xətdə olarkən yerləşmə.'],
       ['Nə üçün', 'Sifarişi yerinə yetirmək, təhlükəsizlik, sürücünü yoxlamaq və hesablaşmalar üçün.'],
-      ['Kim görür', 'Sürücü adınızı və nömrənizi sifarişi qəbul etdikdən və ya reys bronundan sonra görür. Sənədləri yalnız administrator görür. Boş avtomobillərin təxmini yeri xəritədə adsız göstərilir. Ünvan axtarışı və marşrut üçün koordinatlar xarici xəritə xidmətlərinə (OpenStreetMap, OpenFreeMap, Photon, OSRM) göndərilir. Bildirişlər brauzer xidməti (Google, Apple, Mozilla və ya Microsoft) vasitəsilə şifrələnmiş göndərilir. Şrift Google Fonts-dan yüklənir.'],
+      ['Kim görür', 'Sürücü adınızı və nömrənizi sifarişi qəbul etdikdən və ya reys bronundan sonra görür. Sənədləri yalnız administrator görür. Boş avtomobillərin təxmini yeri xəritədə adsız göstərilir. Xəritə, ünvan axtarışı və marşrutlar bizim serverdə işləyir (OpenStreetMap məlumatları ilə). Bildirişlər brauzer xidməti (Google, Apple, Mozilla və ya Microsoft) vasitəsilə şifrələnmiş göndərilir.'],
       ['Hüquqlarınız', '«Fərdi məlumatların qorunması haqqında» Gürcüstan qanununa əsasən məlumatlarınıza baxmağı, düzəltməyi və ya silməyi tələb edə bilərsiniz.'],
     ],
     contact: 'Əlaqə', note: 'Əsas versiya gürcü dilindədir.',
@@ -105,7 +105,7 @@ export const TERMS = {
     privacy: [
       ['What we collect', 'Name, phone number, trip addresses, chat and complaint texts, ride bookings. If you turn on notifications, the address issued by your browser. From drivers also: car details, photo, driving licence, vehicle registration and location while online.'],
       ['Why', 'To fulfil orders, for safety, to verify drivers and to settle payments.'],
-      ['Who sees it', 'The driver sees your name and number after accepting your order or when you book their ride. Only the administrator sees documents. Approximate positions of free cars are shown on the map without names. To search addresses and routes, coordinates are sent to external map services (OpenStreetMap, OpenFreeMap, Photon, OSRM). Notifications are sent encrypted through your browser’s service (Google, Apple, Mozilla or Microsoft). The font is loaded from Google Fonts.'],
+      ['Who sees it', 'The driver sees your name and number after accepting your order or when you book their ride. Only the administrator sees documents. Approximate positions of free cars are shown on the map without names. The map, address search and routes run on our own server (using OpenStreetMap data). Notifications are sent encrypted through your browser’s service (Google, Apple, Mozilla or Microsoft).'],
       ['Your rights', 'Under the Law of Georgia on Personal Data Protection you may ask to see, correct or delete your data.'],
     ],
     contact: 'Contact', note: 'The Georgian version is authoritative.',

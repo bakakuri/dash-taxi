@@ -1,7 +1,6 @@
-// გარე რუკის სერვისები. მისამართები გარემოს ცვლადებით იცვლება (იხ. .env.example).
-const PHOTON = () => process.env.PHOTON_URL || 'https://photon.komoot.io';
-// მარშრუტი: ჯერ საკუთარი სერვერი (docker-ის „osrm“), თუ არ არის — საჯარო.
-const ENGINES = () => (process.env.OSRM_URL ? [process.env.OSRM_URL] : ['http://osrm:5000', 'https://router.project-osrm.org']);
+// რუკის ყველა სერვისი საკუთარია. გარე მისამართი მხოლოდ გარემოს ცვლადით ჩაირთვება (იხ. .env.example).
+const PHOTON = () => process.env.PHOTON_URL;
+const ENGINE = () => process.env.OSRM_URL || 'http://osrm:5000';
 
 const cache = (globalThis.__dtGeo ??= new Map());
 // სავსე მეხსიერებიდან მხოლოდ ყველაზე ძველი ამოვარდება.
@@ -19,13 +18,7 @@ async function getJson(url, ms = 5000) {
   return data;
 }
 
-async function osrm(path, ms) {
-  let last;
-  for (const base of ENGINES()) {
-    try { return await getJson(base + path, ms); } catch (e) { last = e; }
-  }
-  throw last;
-}
+const osrm = (path, ms) => getJson(ENGINE() + path, ms);
 
 // რამდენიმე წერტილიდან ერთამდე გზით მანძილი, კმ. null = გზა ვერ მოიძებნა.
 export async function roadKm(origins, to) {
@@ -45,10 +38,12 @@ const label = (p) => [...new Set([p.name, [p.street, p.housenumber].filter(Boole
 const toPlace = (f) => ({ label: label(f.properties), lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });
 
 export async function search(text) {
+  if (!PHOTON()) return [];
   const url = `${PHOTON()}/api/?q=${encodeURIComponent(text)}&limit=6&lat=41.5953&lon=44.0914&bbox=39.9,41,46.8,43.7`;
   return (await getJson(url)).features.map(toPlace).filter((p) => p.label);
 }
 export async function reverse({ lat, lon }) {
+  if (!PHOTON()) return '';
   const data = await getJson(`${PHOTON()}/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`);
   return data.features[0] ? toPlace(data.features[0]).label : '';
 }

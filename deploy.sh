@@ -64,13 +64,18 @@ if [ -f /root/dashtaxi-osrm/current/georgia.osrm.mldgr ]; then
   docker compose --profile routing up -d osrm
 else
   if ./scripts/setup-routing.sh; then echo "საკუთარი მარშრუტის სერვერი ჩართულია."
-  else echo "საკუთარი მარშრუტის სერვერი ვერ აეწყო; მარშრუტი საჯარო სერვისიდან მოვა."; fi
+  else echo "საკუთარი მარშრუტის სერვერი ვერ აეწყო. მოგვიანებით გაუშვი: ./scripts/setup-routing.sh bg"; fi
+fi
+
+# საკუთარი რუკის ფილები: პირველ ჯერზე ფონზე აიგება, მანამდე რუკა გარე სერვისიდან ჩანს.
+if [ ! -s /root/dashtaxi-tiles/georgia.pmtiles ]; then
+  ./scripts/setup-tiles.sh bg || echo "რუკის ფილების აგება ვერ დაიწყო. გაუშვი: ./scripts/setup-tiles.sh bg"
 fi
 
 # ყოველდღიური ასლი და საიტის მეთვალყურე.
 if [ -d /etc/cron.d ] && [ -w /etc/cron.d ]; then
   command -v crontab >/dev/null || apt-get install -y cron
-  printf '17 3 * * * root %s/scripts/backup.sh >>/var/log/dashtaxi.log 2>&1\n*/5 * * * * root %s/scripts/watchdog.sh >>/var/log/dashtaxi.log 2>&1\n41 4 3 * * root %s/scripts/import-addresses.sh >>/var/log/dashtaxi.log 2>&1\n23 3 4 * * root %s/scripts/setup-routing.sh >>/var/log/dashtaxi.log 2>&1\n' "$PWD" "$PWD" "$PWD" "$PWD" > /etc/cron.d/dashtaxi
+  printf '17 3 * * * root %s/scripts/backup.sh >>/var/log/dashtaxi.log 2>&1\n*/5 * * * * root %s/scripts/watchdog.sh >>/var/log/dashtaxi.log 2>&1\n41 4 3 * * root %s/scripts/import-addresses.sh >>/var/log/dashtaxi.log 2>&1\n23 3 4 * * root %s/scripts/setup-routing.sh >>/var/log/dashtaxi.log 2>&1\n17 2 5 * * root %s/scripts/setup-tiles.sh >>/var/log/dashtaxi.log 2>&1\n' "$PWD" "$PWD" "$PWD" "$PWD" "$PWD" > /etc/cron.d/dashtaxi
   chmod 644 /etc/cron.d/dashtaxi
   echo "ბაზის ასლი ყოველდღე: /root/dashtaxi-backups"
 fi

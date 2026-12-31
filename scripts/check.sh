@@ -38,9 +38,23 @@ else
   echo "რუკა აგებულია, მაგრამ სერვერი არ პასუხობს:"; docker compose --profile routing logs --tail 4 osrm 2>&1 | cut -c1-100
 fi
 
+echo "== საკუთარი რუკა"
+TILES=${TILES_DATA:-/root/dashtaxi-tiles}
+TLOG=${TILES_LOG:-/root/dashtaxi-tiles.log}
+tiles_log() { [ -f "$TLOG" ] && sed 's/\x1b\[[0-9;]*m//g' "$TLOG" | grep -E '^[0-9]/3|ERR|Exception|OutOfMemory|curl:' | tail -n 4 | cut -c1-100; }
+if [ -f "$TILES.lock" ] && ! flock -n "$TILES.lock" true; then
+  echo "აგება მიმდინარეობს, დაელოდე:"; tiles_log
+elif [ ! -s "$TILES/georgia.pmtiles" ]; then
+  echo "ჯერ არ არის აგებული (რუკა დროებით გარე სერვისიდან ჩანს)"; tiles_log
+elif curl -fs -m 10 -o /dev/null "http://127.0.0.1:${PORT:-3000}/api/tiles"; then
+  echo "მუშაობს საკუთარი სერვერიდან: $(du -h "$TILES/georgia.pmtiles" | cut -f1), აგებულია $(date -r "$TILES/georgia.pmtiles" +%F)"
+else
+  echo "ფაილი აგებულია, მაგრამ საიტი ვერ კითხულობს"
+fi
+
 echo "== ავტომატური დავალებები"
 if [ -f /etc/cron.d/dashtaxi ]; then
-  for s in backup.sh watchdog.sh import-addresses.sh setup-routing.sh; do
+  for s in backup.sh watchdog.sh import-addresses.sh setup-routing.sh setup-tiles.sh; do
     grep -q "$PWD/scripts/$s" /etc/cron.d/dashtaxi && echo "$s: არის" || echo "$s: აკლია"
   done
 else

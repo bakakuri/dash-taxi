@@ -20,6 +20,7 @@ services:
     build: .
     restart: unless-stopped
     ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
+    volumes: ["${TILES_DATA:-/root/dashtaxi-tiles}:/tiles:ro"]   # რუკის ფილები (scripts/setup-tiles.sh)
     environment:
       DATABASE_URL: postgres://postgres:${DB_PASSWORD}@db:5432/dash
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}

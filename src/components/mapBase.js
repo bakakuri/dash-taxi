@@ -39,7 +39,9 @@ export function useMapStyle(config, night = false) {
     reachable(config.vectorTiles).then((v) => live && setVector(v));
     return () => { live = false; };
   }, [config?.vectorTiles]);
-  return useMemo(() => (vector === null || !config ? null : vector ? vectorStyle(config.vectorTiles, night) : rasterStyle(config.tiles, night)),
+  // საკუთარ ფილებზე სარეზერვო გარე რუკა არ არის (config.tiles ცარიელია).
+  return useMemo(() => (vector === null || !config ? null : vector || !config.tiles
+    ? vectorStyle(new URL(config.vectorTiles, location.href).href, night) : rasterStyle(config.tiles, night)),
     [vector, night, config?.vectorTiles, config?.tiles]);
 }
 

@@ -14,9 +14,11 @@
     "test": "node --test tests/nav.test.mjs tests/e2e.test.mjs"
   },
   "dependencies": {
+    "@fontsource/noto-sans-georgian": "^6.0.2",
     "maplibre-gl": "^6.23.1",
     "next": "^16.5.3",
     "pg": "^8.23.1",
+    "pmtiles": "^4.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "web-push": "^4.0.0"

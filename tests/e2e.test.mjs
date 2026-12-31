@@ -5,6 +5,8 @@ import pg from 'pg';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createECDH, randomBytes } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import ece from 'http_ece';
 
 // შეტყობინებების სერვისის იმიტაცია: ინახავს მოსულს.
@@ -20,6 +22,20 @@ const pushServer = createServer((req, res) => {
 const PORT = 3999, BASE = `http://127.0.0.1:${PORT}`, ADMIN = 'test-admin-password';
 const skip = !process.env.DATABASE_URL && 'DATABASE_URL არ არის';
 let server;
+const TILES = `${tmpdir()}/dt-test-${process.pid}-${Date.now()}.pmtiles`;
+
+// ერთფილიანი PMTiles (შეკუმშვის გარეშე), საკუთარი რუკის შესამოწმებლად.
+function tinyTiles(tile) {
+  const dir = Buffer.from([1, 0, 1, tile.length, 1]); // ჩანაწერი: ფილა 0/0/0
+  const meta = Buffer.from('{}');
+  const head = Buffer.alloc(127);
+  head.write('PMTiles'); head[7] = 3;
+  const at = [127, 127 + dir.length, 127 + dir.length + meta.length, 127 + dir.length + meta.length];
+  [at[0], dir.length, at[1], meta.length, at[2], 0, at[3], tile.length, 1, 1, 1].forEach((v, i) => head.writeBigUInt64LE(BigInt(v), 8 + 8 * i));
+  head.set([1, 1, 1, 1, 0, 0], 96); // clustered, შეკუმშვები (არ არის), ტიპი mvt, zoom 0..0
+  [40, 41, 47, 44].forEach((v, i) => head.writeInt32LE(v * 1e7, 102 + 4 * i));
+  return Buffer.concat([head, dir, meta, tile]);
+}
 
 before(async () => {
   if (skip) return;
@@ -27,7 +43,8 @@ before(async () => {
   server = spawn('node_modules/.bin/next', ['start', '-p', String(PORT)], {
     env: { ...process.env, ADMIN_PASSWORD: ADMIN, COOKIE_SECURE: 'false',
       // გარე სერვისები ტესტში არ გამოიყენება
-      PHOTON_URL: 'http://127.0.0.1:9', OSRM_URL: 'http://127.0.0.1:9', PUSH_TEST_ORIGIN: `http://127.0.0.1:${PUSH_PORT}` },
+      PHOTON_URL: 'http://127.0.0.1:9', OSRM_URL: 'http://127.0.0.1:9', PUSH_TEST_ORIGIN: `http://127.0.0.1:${PUSH_PORT}`,
+      TILES_FILE: TILES, TILE_URL: '', VECTOR_TILES_URL: '' },
     stdio: 'ignore',
   });
   for (let i = 0; i < 100; i++) {
@@ -920,4 +937,23 @@ test('შეტყობინებები, რეისები, საჩ�
   } finally {
     await db.end();
   }
+});
+
+test('საკუთარი რუკის ფილები: აგებამდე გარე რუკა, შემდეგ საკუთარი', { skip }, async () => {
+  assert.equal((await call('/api/tiles')).status, 404);
+  assert.match((await call('/api/config')).data.vectorTiles, /openfreemap/);
+
+  const tile = Buffer.from('საცდელი ფილა');
+  writeFileSync(TILES, tinyTiles(tile));
+  const config = (await call('/api/config')).data;
+  assert.equal(config.vectorTiles, '/api/tiles');
+  assert.equal(config.tiles, null, 'სარეზერვო გარე რუკა გამორთულია');
+  const json = (await call('/api/tiles', { headers: { 'x-forwarded-proto': 'https' } })).data;
+  assert.equal(json.tiles[0], `https://127.0.0.1:${PORT}/api/tiles/{z}/{x}/{y}`);
+  const res = await fetch(`${BASE}/api/tiles/0/0/0`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), tile);
+  assert.equal((await fetch(`${BASE}/api/tiles/3/1/1`)).status, 204, 'რუკის გარეთ');
+  assert.equal((await fetch(`${BASE}/api/tiles/1/5/0`)).status, 400);
+  assert.equal((await fetch(`${BASE}/api/tiles/a/0/0`)).status, 400);
 });

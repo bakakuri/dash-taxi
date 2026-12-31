@@ -1,3 +1,7 @@
+import '@fontsource/noto-sans-georgian/400.css';
+import '@fontsource/noto-sans-georgian/500.css';
+import '@fontsource/noto-sans-georgian/700.css';
+import '@fontsource/noto-sans-georgian/900.css';
 import './globals.css';
 
 const TITLE = 'Dash Taxi — ტაქსის გამოძახება';
@@ -22,9 +26,6 @@ export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#
 export default function RootLayout({ children }) {
   return (
     <html lang="ka">
-      <head>
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;500;700;900&display=swap" />
-      </head>
       <body>{children}</body>
     </html>
   );

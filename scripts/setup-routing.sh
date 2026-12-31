@@ -38,9 +38,8 @@ docker pull -q "$IMAGE"
 run() { docker run --rm -v "$DIR/build:/data" "$IMAGE" "$@"; }
 serve() { [ ! -f "$DIR/current/georgia.osrm.mldgr" ] || docker compose --profile routing up -d --force-recreate osrm; }
 
-# აგებას მეხსიერება სჭირდება, ამიტომ ძველი სერვერი ჩერდება; ამ დროს მარშრუტი საჯარო სერვისიდან მოდის.
-# თუ აგება ჩავარდა, ძველი ისევ ირთვება.
-docker compose --profile routing stop osrm >/dev/null 2>&1 || true
+# ძველი სერვერი აგების დროსაც მუშაობს (ფაილებს დისკიდან კითხულობს და მეხსიერებას თითქმის არ იკავებს),
+# ახალზე კი ბოლოს გადადის.
 trap serve EXIT
 echo "2/4 გზების ამოღება"
 run osrm-extract --threads 1 -p /opt/car.lua /data/georgia.osm.pbf
