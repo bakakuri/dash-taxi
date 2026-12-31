@@ -59,6 +59,8 @@ sudo certbot --nginx -d dashtaxi.online -d www.dashtaxi.online
 
 **განახლება:** `git pull && sudo ./deploy.sh`
 
+**შემოწმება:** `./scripts/check.sh` (არაფერს ცვლის). **ადმინის პაროლის შეცვლა:** `./scripts/admin-password.sh`
+
 **ბაზის ასლი:** `sudo docker compose exec -T db pg_dump -U postgres dash > backup.sql`
 
 ## რეალურ გაშვებამდე
