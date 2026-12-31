@@ -48,7 +48,7 @@ function PlaceInput({ label, value, onChoose, onFocus }) {
   );
 }
 
-function NewOrder({ tiles, tariffs, run }) {
+function NewOrder({ config, tariffs, run }) {
   const [from, setFrom] = useState(null);
   const [to, setTo] = useState(null);
   const [active, setActive] = useState('from');
@@ -87,20 +87,20 @@ function NewOrder({ tiles, tariffs, run }) {
         <label className="labelled">წინასწარი შეკვეთის დრო (არასავალდებულო)<input type="datetime-local" name="when" /></label>
         <button className="btn">შეკვეთის შექმნა</button>
       </form>
-      <div className="adminmap"><Map tiles={tiles} points={[from, to].filter(Boolean)} onPick={pick} /></div>
+      <div className="adminmap"><Map config={config} points={[from, to].filter(Boolean)} onPick={pick} /></div>
     </div>
   );
 }
 
 const tariffUnit = (v) => Number(v || 0) / 100;
 
-function Orders({ tiles, data, run }) {
+function Orders({ config, data, run }) {
   const { orders, drivers } = data;
   const onMap = drivers.filter((d) => d.online && d.lat != null);
   const free = drivers.filter((d) => d.status === 'approved' && !d.busy);
   return (
     <>
-      <div className="adminmap"><Map tiles={tiles} drivers={onMap} /></div>
+      <div className="adminmap"><Map config={config} drivers={onMap} /></div>
       <h2>შეკვეთები</h2>
       <div className="scroll"><table>
         <thead><tr><th>№</th><th>მარშრუტი</th><th>მგზავრი</th><th>მძღოლი</th><th>სტატუსი</th><th>ფასი</th><th /></tr></thead>
@@ -183,7 +183,7 @@ function Drivers({ drivers, run, filter, setFilter }) {
   );
 }
 
-function Places({ tiles, places, tariffs, run }) {
+function Places({ config, places, tariffs, run }) {
   const [point, setPoint] = useState(null);
   const [kind, setKind] = useState('village');
   const submit = async (e) => {
@@ -207,7 +207,7 @@ function Places({ tiles, places, tariffs, run }) {
           <p className="meta">{point ? `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}` : 'ადგილი არ არის მონიშნული'}</p>
           <button className="btn">შენახვა</button>
         </form>
-        <div className="adminmap"><Map tiles={tiles} points={point ? [point] : []} onPick={setPoint} /></div>
+        <div className="adminmap"><Map config={config} points={point ? [point] : []} onPick={setPoint} /></div>
       </div>
       <div className="scroll"><table>
         <thead><tr><th>ტიპი</th><th>სახელი</th><th>ფასები</th><th /></tr></thead>
@@ -400,10 +400,10 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter }) {
         <input className="search" type="search" value={find} onChange={(e) => setFind(e.target.value)}
           placeholder={tab === 'orders' ? 'ძებნა: №, მგზავრი, ნომერი, მისამართი, მძღოლი' : 'ძებნა: სახელი, ნომერი, მანქანა, სახ. ნომერი, №'} aria-label="ძებნა" />
       )}
-      {tab === 'orders' && <Orders tiles={config?.tiles} data={data} run={save} />}
-      {tab === 'new' && <NewOrder tiles={config?.tiles} tariffs={tariffs} run={save} />}
+      {tab === 'orders' && <Orders config={config} data={data} run={save} />}
+      {tab === 'new' && <NewOrder config={config} tariffs={tariffs} run={save} />}
       {tab === 'drivers' && <Drivers drivers={drivers} run={save} filter={filter} setFilter={setFilter} />}
-      {tab === 'places' && x && <Places tiles={config?.tiles} places={x.places} tariffs={tariffs} run={save} />}
+      {tab === 'places' && x && <Places config={config} places={x.places} tariffs={tariffs} run={save} />}
       {tab === 'promos' && x && <Promos promos={x.promos} companies={x.companies} run={save} />}
       {tab === 'reports' && <Reports />}
       {tab === 'settings' && x && <Settings settings={x.settings} blocked={x.blocked} fees={x.fees} addresses={x.addresses} tariffs={tariffs} run={save} />}

@@ -173,7 +173,7 @@ export default function OrderSection() {
 
   return (
     <section className="hero" id="order">
-      <Map tiles={config?.tiles} from={from} to={hourly ? null : to} stops={filled} cars={near?.cars}
+      <Map config={config} from={from} to={hourly ? null : to} stops={filled} cars={near?.cars}
         path={trip?.path?.length ? trip.path : null} onPick={(p) => setPoint(active, p)} />
       {!from && !to && <img src="/img/hero-big.webp" alt="" className="herocar" />}
       <form className="card rise" onSubmit={submit}>

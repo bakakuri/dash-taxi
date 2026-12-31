@@ -21,7 +21,7 @@ export default function SharePage({ params }) {
   return (
     <main className="trip">
       <div className="tripmap">
-        <Map tiles={config?.tiles} from={{ lat: o.from_lat, lon: o.from_lon }} to={{ lat: o.to_lat, lon: o.to_lon }} stops={o.stops}
+        <Map config={config} from={{ lat: o.from_lat, lon: o.from_lon }} to={{ lat: o.to_lat, lon: o.to_lon }} stops={o.stops}
           car={o.driver_lat != null ? { lat: o.driver_lat, lon: o.driver_lon } : null} />
       </div>
       <div className="sheet">

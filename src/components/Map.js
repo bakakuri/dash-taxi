@@ -1,50 +1,43 @@
 'use client';
 import { useEffect, useRef } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
+import { useFlatMap, addMarker, drawRoute, boundsOf, lngLat, CAR } from './mapBase';
 
-const icon = (cls) => L.divIcon({ className: '', html: `<span class="pin ${cls}"></span>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+// მგზავრის რუკა: მთავარი, შეკვეთისა და გაზიარების გვერდები.
+export default function Map({ config, from, to, car, path, stops, cars, onPick }) {
+  const { box, map, loaded, failed } = useFlatMap(config, { buttons: true, onClick: onPick });
+  const view = useRef(''), last = useRef(null), angle = useRef(0);
 
-export default function Map({ tiles, from, to, car, path, stops, cars, onPick }) {
-  const box = useRef(null), map = useRef(null), layer = useRef(null), pick = useRef(onPick), view = useRef('');
-  pick.current = onPick;
-
-  useEffect(() => {
-    const m = L.map(box.current, { zoomControl: false }).setView([41.5953, 44.0914], 14); // წალკა
-    L.control.zoom({ position: 'topright' }).addTo(m);
-    m.on('click', (e) => pick.current?.({ lat: e.latlng.lat, lon: e.latlng.lng }));
-    map.current = m;
-    layer.current = L.layerGroup().addTo(m);
-    const ro = new ResizeObserver(() => m.invalidateSize());
-    ro.observe(box.current);
-    return () => { ro.disconnect(); m.remove(); map.current = null; view.current = ''; };
-  }, []);
+  useEffect(() => { if (map) drawRoute(map, path); }, [map, loaded, path]);
 
   useEffect(() => {
-    if (!tiles || !map.current) return;
-    const t = L.tileLayer(tiles, { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map.current);
-    return () => { t.remove(); };
-  }, [tiles]);
+    if (!map) return;
+    const added = [];
+    if (from) added.push(addMarker(map, 'from', from));
+    stops?.forEach((s) => added.push(addMarker(map, 'stop', s)));
+    if (to) added.push(addMarker(map, 'to', to));
+    cars?.forEach((c) => added.push(addMarker(map, 'free', c, { html: CAR })));
+    if (car) {
+      // მანქანა მოძრაობის მიმართულებით ბრუნდება.
+      const p = last.current, dx = p ? (car.lon - p.lon) * 0.75 : 0, dy = p ? car.lat - p.lat : 0;
+      if (Math.hypot(dx, dy) > 0.00005) angle.current = (Math.atan2(dx, dy) * 180) / Math.PI;
+      if (!p || Math.hypot(dx, dy) > 0.00005) last.current = car;
+      added.push(addMarker(map, 'car', car, { html: CAR, rotation: angle.current, rotationAlignment: 'map' }));
+    }
+    return () => added.forEach((m) => m.remove());
+  }, [map, from, to, car, stops, cars]);
 
+  // ხედს ვცვლით მხოლოდ მაშინ, როცა მარშრუტი იცვლება ან მანქანა გამოჩნდება (მის მოძრაობაზე არა).
   useEffect(() => {
-    const m = map.current;
-    if (!m) return;
-    layer.current.clearLayers();
-    if (path?.length) L.polyline(path, { color: '#17171a', weight: 6, className: 'route' }).addTo(layer.current);
-    if (from) L.marker([from.lat, from.lon], { icon: icon('from'), keyboard: false }).addTo(layer.current);
-    if (to) L.marker([to.lat, to.lon], { icon: icon('to'), keyboard: false }).addTo(layer.current);
-    stops?.forEach((s) => L.marker([s.lat, s.lon], { icon: icon('stop'), keyboard: false }).addTo(layer.current));
-    cars?.forEach((c) => L.marker([c.lat, c.lon], { icon: icon('free'), keyboard: false, interactive: false }).addTo(layer.current));
-    if (car) L.marker([car.lat, car.lon], { icon: icon('car'), keyboard: false }).addTo(layer.current);
-    // ხედს ვცვლით მხოლოდ მაშინ, როცა მარშრუტი იცვლება (მანქანის მოძრაობაზე არა).
-    const key = JSON.stringify([from?.lat, from?.lon, to?.lat, to?.lon, path?.length, !from && !to && !!car]);
+    if (!map) return;
+    const key = JSON.stringify([from?.lat, from?.lon, to?.lat, to?.lon, path?.length, !!car]);
     if (key === view.current) return;
     view.current = key;
-    const pts = path?.length ? path : (from || to ? [from, to] : [car]).filter(Boolean).map((p) => [p.lat, p.lon]);
+    const points = path?.length ? path.map(([lat, lon]) => [lon, lat]) : [from, to].filter(Boolean).map(lngLat);
+    if (car) points.push(lngLat(car));
     const wide = box.current.clientWidth > 900;
-    if (pts.length > 1) m.fitBounds(pts, { paddingTopLeft: [wide ? 540 : 40, 40], paddingBottomRight: [60, 40] });
-    else if (pts.length === 1) m.setView(pts[0], 15);
-  }, [from, to, car, path, stops, cars]);
+    if (points.length > 1) map.fitBounds(boundsOf(points), { padding: { top: 60, bottom: wide ? 40 : 70, left: wide ? 540 : 40, right: 60 }, maxZoom: 15, duration: 600 });
+    else if (points.length === 1) map.jumpTo({ center: points[0], zoom: 14 });
+  }, [map, from, to, car, path]);
 
-  return <div ref={box} className="map" role="application" aria-label="რუკა" />;
+  return <div ref={box} className={`map ${failed ? 'map-failed' : ''}`} role="application" aria-label="რუკა">{failed ? 'რუკა ვერ ჩაიტვირთა' : null}</div>;
 }

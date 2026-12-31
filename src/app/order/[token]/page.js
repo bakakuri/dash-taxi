@@ -49,7 +49,7 @@ export default function OrderPage({ params }) {
 
   return (
     <main className="trip">
-      <div className="tripmap"><Map tiles={config?.tiles} from={from} to={to} stops={o.stops} car={car} /></div>
+      <div className="tripmap"><Map config={config} from={from} to={to} stops={o.stops} car={car} /></div>
       <div className="sheet rise" key={o.status}>
         <div className="row"><Logo /><LangSwitch /></div>
         <h1 role="status">{t(TITLES[o.status])}</h1>

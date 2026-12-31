@@ -1,0 +1,19 @@
+/* რუკის ნიშნები. მთავარ ელემენტს transform-ს MapLibre უმართავს, ამიტომ მოტრიალება მხოლოდ ::before-ზეა. */
+.mk{line-height:0}
+.mk-from{width:20px;height:20px;border-radius:50%;background:#fff;border:6px solid #2f6bea;box-shadow:0 3px 10px rgba(30,40,70,.35)}
+.mk-to,.mk-stop,.nav-pin{width:30px;height:34px}
+.mk-to::before,.mk-stop::before,.nav-pin::before{content:'';position:absolute;box-sizing:border-box;left:2px;top:2px;width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:4px solid #fff;background:#ff5a5f;box-shadow:0 4px 10px rgba(30,40,70,.3)}
+.mk-stop::before,.nav-pin.stop::before{background:#2f6bea}
+.mk-free{width:16px;height:28px;opacity:.9}
+.mk-car{width:24px;height:42px}
+.mk-me{width:30px;height:52px}
+.mk-free svg,.mk-car svg,.mk-me svg{position:relative;width:100%;height:100%;filter:drop-shadow(0 3px 5px rgba(20,30,60,.35))}
+.mk-car::before,.mk-me::before{content:'';position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px 0 0 -35px;border-radius:50%;background:rgba(47,107,234,.14);border:1.5px solid rgba(47,107,234,.35)}
+.mk-driver{display:flex;flex-direction:column;align-items:center}
+.mk-driver svg{width:18px;height:32px;filter:drop-shadow(0 2px 4px rgba(20,30,60,.35))}
+.mk-driver.busy svg{filter:grayscale(1)}
+.mk-driver span{order:-1;margin-bottom:4px;background:#fff;border-radius:8px;padding:3px 8px;font-size:12px;line-height:1.3;white-space:nowrap;box-shadow:0 2px 8px rgba(30,40,70,.2)}
+.map-failed{display:grid;place-items:center;color:#7a7d87;font-size:14px;text-align:center;padding:16px}
+/* ტელეფონზე ქვედა პანელი რუკას 24px-ით ფარავს. */
+@media(max-width:700px){.hero .maplibregl-ctrl-bottom-right{bottom:24px}}
+@media(max-width:899px){.tripmap .maplibregl-ctrl-bottom-right{bottom:24px}}

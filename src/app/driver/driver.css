@@ -1,6 +1,6 @@
 .drive{position:fixed;inset:0;height:100dvh;overflow:hidden;user-select:none}
 .drive-map{position:absolute;inset:0}
-.drive .leaflet-top.leaflet-left{top:80px}
+.drive .maplibregl-ctrl-top-left{top:74px}
 .drive-top{position:absolute;z-index:500;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
 .drive-top>*{pointer-events:auto}
 .round{width:52px;height:52px;flex:none;border-radius:50%;border:0;background:#fff;display:grid;place-items:center;font-size:22px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
@@ -38,8 +38,6 @@
 .swipe button{position:absolute;left:4px;top:4px;width:56px;height:56px;border-radius:50%;border:0;background:var(--ink);color:var(--yellow);font-size:28px;cursor:grab}
 .seek{height:6px;border-radius:3px;background:var(--soft);overflow:hidden;margin-bottom:12px}
 .seek i{display:block;width:35%;height:100%;background:var(--yellow);animation:seek 1.4s ease-in-out infinite}
-.me{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--yellow);border:3px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.35)}
-.me svg{width:28px;height:28px;fill:var(--ink)}
 .drawer{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.4)}
 .drawer aside{width:min(360px,88%);height:100%;overflow:auto;background:#fff;padding:16px;animation:slidein .25s ease-out}
 .drawer h2{margin-top:16px}.drawer h3{margin:20px 0 8px}

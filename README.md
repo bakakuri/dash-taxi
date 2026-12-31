@@ -1,6 +1,6 @@
 # Dash Taxi
 
-ტაქსის გამოძახების საიტი (dashtaxi.online). Next.js + PostgreSQL + Leaflet/OpenStreetMap.
+ტაქსის გამოძახების საიტი (dashtaxi.online). Next.js + PostgreSQL + MapLibre/OpenStreetMap.
 
 | გვერდი | ვისთვის |
 | --- | --- |

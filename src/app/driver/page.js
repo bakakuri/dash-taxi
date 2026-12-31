@@ -306,7 +306,7 @@ function DriverApp({ data, offline, reload }) {
   return (
     <main className="drive" onPointerDown={unlock}>
       <div className="drive-map">
-        <Map tiles={config?.tiles} me={pos} from={pickup} to={dest} stops={stops} path={route?.path}
+        <Map config={config} me={pos} from={pickup} to={dest} stops={stops} path={route?.path}
           view={view ?? (offer ? 'overview' : 'follow')} bottom={height} onDrag={() => setView('free')} />
       </div>
 

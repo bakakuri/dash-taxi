@@ -49,8 +49,6 @@ button{cursor:pointer}
 .dot.mid{border-color:var(--muted)}
 .lang{width:auto;flex:none;min-height:40px;padding:4px 8px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.pin.stop{background:var(--muted);border-width:5px}
-.pin.free{width:16px;height:16px;margin:7px;background:var(--yellow);border-width:4px}
 .btn.sos{background:#b3261e;color:#fff}
 .chatbox .btn{margin-bottom:8px}.badge{font-style:normal;font-size:12px;background:#b3261e;color:#fff;border-radius:10px;padding:0 7px;margin-left:8px}
 .chat ul{list-style:none;margin:0 0 8px;padding:0;max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:6px}
@@ -77,10 +75,6 @@ button{cursor:pointer}
 .steps{list-style:none;padding:0;margin:0}.steps li{border-top:4px solid var(--ink);padding-top:14px}.steps p{margin:0;color:#4b4d55}
 footer{background:var(--ink);color:#fff;display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:center;padding:36px max(16px,calc((100% - 1200px)/2))}
 
-.pin{display:block;width:22px;height:22px;margin:4px;border-radius:50%;background:#fff;border:7px solid var(--ink)}
-.pin.to{background:var(--yellow);border-width:5px}
-.pin.from{animation:pulse 1.8s ease-out infinite}
-.pin.car{width:30px;height:30px;margin:0;background:var(--yellow);border-width:9px;box-shadow:0 4px 10px rgba(0,0,0,.35)}
 
 .trip{display:flex;flex-direction:column;height:100dvh}.tripmap{flex:1;min-height:220px}
 .sheet{position:relative;z-index:500;background:#fff;border-radius:28px 28px 0 0;margin-top:-24px;padding:20px 16px;max-height:68dvh;overflow:auto;box-shadow:0 -10px 30px rgba(23,23,26,.14)}
@@ -157,4 +151,3 @@ td button{min-height:36px;border:0;border-radius:10px;background:var(--soft);pad
 .error.sticky{position:sticky;top:0;z-index:600;background:#ffd9cc;border-radius:12px;padding:10px}
 .tariffrow>input{width:auto;flex:1 1 140px}
 td select{min-height:36px;width:auto}
-.pin.car.busy{background:#b9b9bd}
