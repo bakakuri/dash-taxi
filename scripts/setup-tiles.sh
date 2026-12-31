@@ -40,8 +40,9 @@ get lake_centerline.shp.zip https://github.com/acalcutt/osm-lakelines/releases/d
 curl -fsSL --retry 3 -o "$DIR/sources/georgia.osm.pbf" "$URL"
 docker pull -q "$IMAGE"
 echo "2/3 ფილების აგება"
-# 1 GB RAM-იან სერვერზე დანარჩენს swap ფარავს.
-docker run --rm --oom-score-adj=500 --cpu-shares=256 -e JAVA_TOOL_OPTIONS=-Xmx512m -v "$DIR:/data" "$IMAGE" \
+# საქართველოს რუკას 1 GB heap სჭირდება (512 MB არ ყოფნის); 1 GB RAM-იან სერვერზე დანარჩენს swap ფარავს.
+rm -rf "$DIR/tmp"   # ჩავარდნილი აგების ნარჩენი დისკს არ უნდა იკავებდეს
+docker run --rm --oom-score-adj=500 --cpu-shares=256 -e JAVA_TOOL_OPTIONS=-Xmx1g -v "$DIR:/data" "$IMAGE" \
   --osm_path=/data/sources/georgia.osm.pbf --download_dir=/data/sources --tmpdir=/data/tmp \
   --output=/data/build.pmtiles --force --languages=ka,en,ru,hy,az \
   --threads=2 --nodemap_type=sortedtable --nodemap_storage=mmap --multipolygon_geometry_storage=mmap

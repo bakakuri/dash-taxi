@@ -41,7 +41,7 @@ fi
 echo "== საკუთარი რუკა"
 TILES=${TILES_DATA:-/root/dashtaxi-tiles}
 TLOG=${TILES_LOG:-/root/dashtaxi-tiles.log}
-tiles_log() { [ -f "$TLOG" ] && sed 's/\x1b\[[0-9;]*m//g' "$TLOG" | grep -E '^[0-9]/3|ERR|Exception|OutOfMemory|curl:' | tail -n 4 | cut -c1-100; }
+tiles_log() { [ -f "$TLOG" ] && sed 's/\x1b\[[0-9;]*m//g' "$TLOG" | grep -E '^[0-9]/3|ERR|Exception|OutOfMemory|curl:' | grep -v '^[[:space:]]' | tail -n 3; }
 if [ -f "$TILES.lock" ] && ! flock -n "$TILES.lock" true; then
   echo "აგება მიმდინარეობს, დაელოდე:"; tiles_log
 elif [ ! -s "$TILES/georgia.pmtiles" ]; then
