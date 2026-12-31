@@ -2,7 +2,7 @@
 # საკუთარი მარშრუტის სერვერი (OSRM) საქართველოს რუკაზე.  ./scripts/setup-routing.sh
 set -eu
 cd "$(dirname "$0")/.."
-URL=${OSM_URL:-https://download.geofabrik.de/asia/georgia-latest.osm.pbf}
+URL=${OSM_URL:-https://download.geofabrik.de/europe/georgia/georgia-latest.osm.pbf}
 DIR=${OSRM_DATA:-/root/dashtaxi-osrm}
 IMAGE=ghcr.io/project-osrm/osrm-backend:26.11.0
 

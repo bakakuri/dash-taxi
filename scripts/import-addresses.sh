@@ -2,7 +2,7 @@
 # საქართველოს მისამართების ჩატვირთვა საკუთარ ბაზაში.  ./scripts/import-addresses.sh
 set -eu
 cd "$(dirname "$0")/.."
-URL=${OSM_URL:-https://download.geofabrik.de/asia/georgia-latest.osm.pbf}
+URL=${OSM_URL:-https://download.geofabrik.de/europe/georgia/georgia-latest.osm.pbf}
 PSQL=${PSQL:-docker compose exec -T db psql -U postgres -d dash}
 command -v osmium >/dev/null || apt-get install -y osmium-tool || { apt-get update && apt-get install -y osmium-tool; }
 D=$(mktemp -d /var/tmp/dt-osm.XXXXXX)
