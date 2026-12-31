@@ -15,8 +15,13 @@ if [ "${1:-}" = bg ]; then
   # რაც მაშინვე ჩავარდებოდა, აქვე გამოჩნდეს.
   docker pull -q "$IMAGE"
   docker run --rm "$IMAGE" test -f /opt/car.lua || { echo "გამოსახულებაში /opt/car.lua არ არის."; exit 1; }
-  nohup ./scripts/setup-routing.sh >"$LOG" 2>&1 </dev/null &
-  echo "აგება ფონზე დაიწყო (10-30 წუთი). ნახე: ./scripts/check.sh"
+  # „ssh -t“ გათიშვისას ტერმინალის პროცესებს კლავს: აგება ცალკე სესიაში გადადის.
+  trap '' HUP
+  setsid nohup ./scripts/setup-routing.sh >"$LOG" 2>&1 </dev/null &
+  sleep 3
+  if flock -n "$LOCK" true; then echo "აგება არ დაიწყო:"; tail -n 5 "$LOG"; exit 1; fi
+  echo "აგება ფონზე მიმდინარეობს (10-30 წუთი). ნახე: ./scripts/check.sh"
+  tail -n 2 "$LOG"
   exit 0
 fi
 # ერთდროულად ორი აგება ერთმანეთს გააფუჭებდა.

@@ -31,7 +31,7 @@ last_log() { [ -f "$LOG" ] && tail -n 4 "$LOG" | cut -c1-100; }
 if [ -f "$OSRM.lock" ] && ! flock -n "$OSRM.lock" true; then
   echo "აგება მიმდინარეობს, დაელოდე:"; last_log
 elif [ ! -f "$OSRM/current/georgia.osrm.mldgr" ]; then
-  echo "რუკა არ არის აგებული"; last_log
+  echo "რუკა არ არის აგებული და აგება არ მიმდინარეობს"; last_log
 elif docker compose exec -T app wget -qO- -T 5 'http://osrm:5000/nearest/v1/driving/44.0914,41.5953' 2>/dev/null | grep -q '"Ok"'; then
   echo "მუშაობს"
 else
