@@ -20,6 +20,7 @@ services:
       PHOTON_URL: ${PHOTON_URL:-}
       OSRM_URL: ${OSRM_URL:-}
       TILE_URL: ${TILE_URL:-}
+      VECTOR_TILES_URL: ${VECTOR_TILES_URL:-}
     depends_on:
       db: { condition: service_healthy }
   caddy:

@@ -3,3 +3,4 @@ node_modules/
 .env
 *.log
 nginx-dashtaxi.conf
+public/maplibre/

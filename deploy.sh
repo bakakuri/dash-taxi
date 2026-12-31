@@ -53,10 +53,16 @@ CONF
   echo "80/443 დაკავებულია: საიტი ჩართულია 127.0.0.1:$PORT-ზე. არსებულ ვებსერვერს დაამატე nginx-dashtaxi.conf (იხ. README)."
 fi
 
+# მისამართების ბაზა პირველ ჯერზე აქ ივსება (რამდენიმე წუთი), შემდეგ თვეში ერთხელ.
+for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS -m 10 "http://127.0.0.1:$(sed -n 's/^APP_PORT=//p' .env)/api/config" >/dev/null 2>&1 && break; sleep 3; done
+if [ "$(docker compose exec -T db psql -U postgres -d dash -Atc 'SELECT count(*) FROM addresses' 2>/dev/null)" = "0" ]; then
+  ./scripts/import-addresses.sh || echo "მისამართები ვერ ჩაიტვირთა. მოგვიანებით გაუშვი: ./scripts/import-addresses.sh"
+fi
+
 # ყოველდღიური ასლი და საიტის მეთვალყურე.
 if [ -d /etc/cron.d ] && [ -w /etc/cron.d ]; then
   command -v crontab >/dev/null || apt-get install -y cron
-  printf '17 3 * * * root %s/scripts/backup.sh >>/var/log/dashtaxi.log 2>&1\n*/5 * * * * root %s/scripts/watchdog.sh >>/var/log/dashtaxi.log 2>&1\n' "$PWD" "$PWD" > /etc/cron.d/dashtaxi
+  printf '17 3 * * * root %s/scripts/backup.sh >>/var/log/dashtaxi.log 2>&1\n*/5 * * * * root %s/scripts/watchdog.sh >>/var/log/dashtaxi.log 2>&1\n41 4 3 * * root %s/scripts/import-addresses.sh >>/var/log/dashtaxi.log 2>&1\n' "$PWD" "$PWD" "$PWD" > /etc/cron.d/dashtaxi
   chmod 644 /etc/cron.d/dashtaxi
   echo "ბაზის ასლი ყოველდღე: /root/dashtaxi-backups"
 fi

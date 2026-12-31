@@ -6,9 +6,11 @@ import Swipe from '@/components/Swipe';
 import Chat from '@/components/Chat';
 import DriverDocs from '@/components/DriverDocs';
 import Earnings from '@/components/Earnings';
+import NavSearch from '@/components/NavSearch';
 import { api, gel, usePoll } from '@/lib/client';
 import './driver.css';
 
+const Navigator = dynamic(() => import('@/components/Navigator'), { ssr: false });
 const Map = dynamic(() => import('@/components/DriverMap'), { ssr: false, loading: () => <div className="map" /> });
 const CLASSES = [['eco', 'ეკონომი'], ['comfort', 'კომფორტი'], ['business', 'ბიზნესი'], ['van', 'მინივენი']];
 const STEPS = {
@@ -19,7 +21,6 @@ const STEPS = {
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const KINDS = { airport: 'აეროპორტი', intercity: 'ქალაქთაშორისი', delivery: 'მიწოდება', hourly: 'საათობრივი' };
 const clock = (iso) => new Date(iso).toLocaleString('ka-GE', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-const nav = (p, via = []) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=driving${via.length ? `&waypoints=${via.map((v) => `${v.lat},${v.lon}`).join('%7C')}` : ''}`;
 const km = (m) => `${(m / 1000).toFixed(1)} კმ`;
 const size = (o) => (o.kind === 'hourly' ? o.details.hours && `${o.details.hours} საათი` : km(o.distance_m));
 
@@ -133,6 +134,7 @@ function DriverApp({ data, offline, reload }) {
   const [view, setView] = useState(null);
   const [height, setHeight] = useState(200);
   const [tick, setTick] = useState(0);
+  const [guide, setGuide] = useState(null); // 'order' | 'search' | {lat,lon,label}
   const sheet = useRef(null), sent = useRef(0), audio = useRef(null);
   const online = me.online;
 
@@ -162,6 +164,11 @@ function DriverApp({ data, offline, reload }) {
     const watch = navigator.geolocation.watchPosition((g) => {
       const next = { lat: g.coords.latitude, lon: g.coords.longitude };
       next.heading = g.coords.heading ?? (last && bearing(last, next)) ?? last?.heading ?? 0;
+      next.accuracy = g.coords.accuracy;
+      const passed = last && (g.timestamp - last.at) / 1000;
+      next.at = g.timestamp;
+      next.speed = g.coords.speed != null ? g.coords.speed * 3.6
+        : passed > 0 ? Math.min(160, (Math.hypot(next.lat - last.lat, (next.lon - last.lon) * 0.75) * 111_320 / passed) * 3.6) : 0;
       last = next;
       setPos(next);
       setGps('');
@@ -265,6 +272,13 @@ function DriverApp({ data, offline, reload }) {
     await run('/api/driver/logout', {});
   };
 
+  // ნავიგაციის მიზანი: შეკვეთისას ასაყვანი ან დანიშნულება, თავისუფალ რეჟიმში არჩეული მისამართი.
+  const goal = guide === 'order' ? (order && target && { ...target, label: order.status === 'assigned' ? order.from_label : order.to_label })
+    : typeof guide === 'object' ? guide : null;
+  useEffect(() => { if (guide === 'order' && (done || !goal)) setGuide(null); }, [guide, done, !goal]);
+  useEffect(() => { if (order && typeof guide === 'object' && guide) setGuide('order'); }, [order?.id]);
+  const offerCard = offer && <Offer key={offer.id} offer={offer} onAccept={() => answer(offer.id, 'accept')} onSkip={() => answer(offer.id, 'decline')} />;
+
   return (
     <main className="drive" onPointerDown={unlock}>
       <div className="drive-map">
@@ -281,6 +295,7 @@ function DriverApp({ data, offline, reload }) {
       <div className="drive-bottom">
         <div className="drive-tools">
           {pickup && <button className="round" onClick={() => setView('overview')} aria-label="მთელი მარშრუტი">⤢</button>}
+          {!order && <button className="round" onClick={() => setGuide('search')} aria-label="ნავიგაცია">🧭</button>}
           <button className="round" onClick={() => setView('follow')} aria-label="ჩემი მდებარეობა">◎</button>
         </div>
         <section className="drive-sheet" ref={sheet}>
@@ -318,11 +333,11 @@ function DriverApp({ data, offline, reload }) {
               {order.wait_fee > 0 && <p className="note">ფასში შედის ლოდინი: {gel(order.wait_fee)}</p>}
               {order.debt > 0 && <p className="note">ფასში შედის წინა გაუქმების საფასური: {gel(order.debt)}</p>}
               {next && <p className="note">⏭ შემდეგი: {next.from_label} · {gel(next.price)} <button className="link" onClick={() => answer(next.id, 'release')}>უარი</button></p>}
-              {offer && <Offer key={offer.id} offer={offer} onAccept={() => answer(offer.id, 'accept')} onSkip={() => answer(offer.id, 'decline')} />}
+              {guide !== 'order' && offerCard}
               {order.details.recipient && <p className="note">📦 {order.details.item} · მიმღები: {order.details.recipient}, <a href={`tel:${order.details.recipientPhone}`}>{order.details.recipientPhone}</a></p>}
               {order.comment && <p className="note">💬 {order.comment}</p>}
               <div className="actions">
-                <a href={order.status === 'ongoing' ? nav(dest ?? { lat: order.from_lat, lon: order.from_lon }, order.stops) : nav({ lat: order.from_lat, lon: order.from_lon })} target="_blank" rel="noreferrer"><i>➤</i>ნავიგატორი</a>
+                {target && <button onClick={() => setGuide('order')}><i>➤</i>ნავიგატორი</button>}
                 <a href={`tel:${order.customer_phone}`}><i>✆</i>{order.customer_name}{order.passenger ? ` ★${order.passenger}` : ''}</a>
                 <button onClick={() => setChat(!chat)} aria-expanded={chat}><i>✉</i>ჩატი{unread > 0 && <em>{unread}</em>}</button>
                 {order.status !== 'ongoing' && <button onClick={release}><i>✕</i>უარი</button>}
@@ -334,7 +349,7 @@ function DriverApp({ data, offline, reload }) {
               )}
             </div>
           ) : offer ? (
-            <Offer key={offer.id} offer={offer} onAccept={() => answer(offer.id, 'accept')} onSkip={() => answer(offer.id, 'decline')} />
+            !goal && offerCard
           ) : online ? (
             <div className="center-text">
               <div className="seek" aria-hidden="true"><i /></div>
@@ -358,6 +373,17 @@ function DriverApp({ data, offline, reload }) {
           )}
         </section>
       </div>
+
+      {guide === 'search' && <NavSearch me={pos} onClose={() => setGuide(null)} onPick={setGuide} />}
+      {goal && (
+        <Navigator config={config} me={pos} target={goal} audio={audio} onClose={() => setGuide(null)}
+          title={order ? STEPS[order.status][2] : 'ნავიგაცია'}
+          stops={guide === 'order' ? stops : undefined}
+          phone={order && guide === 'order' ? order.customer_phone : null}
+          action={order && guide === 'order' ? { label: STEPS[order.status][1], onConfirm: step } : null}>
+          {offerCard}
+        </Navigator>
+      )}
 
       {menu && (
         <div className="drawer" onClick={() => setMenu(false)}>

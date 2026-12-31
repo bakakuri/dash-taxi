@@ -170,6 +170,15 @@ BEGIN
 END $$;
 CREATE OR REPLACE TRIGGER ledger_balance AFTER INSERT ON ledger FOR EACH ROW EXECUTE FUNCTION add_balance();
 CREATE INDEX IF NOT EXISTS ledger_recent ON ledger(driver_id, created_at) INCLUDE (amount) WHERE amount < 0;
+
+-- საქართველოს მისამართები, ქუჩები, სოფლები და ობიექტები (OpenStreetMap). ავსებს scripts/import-addresses.sh.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE TABLE IF NOT EXISTS addresses (
+  kind text NOT NULL, name text NOT NULL, alt text NOT NULL, city text NOT NULL DEFAULT '',
+  lat double precision NOT NULL, lon double precision NOT NULL, rank int NOT NULL
+);
+CREATE INDEX IF NOT EXISTS addresses_text ON addresses USING gin (alt gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS addresses_place ON addresses(lat, lon);
 `;
 
 async function init() {

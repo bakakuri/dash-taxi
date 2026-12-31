@@ -58,3 +58,26 @@ export async function directions(...points) {
   remember(`route:${coords}`, route, route.estimated ? 300_000 : 3600_000);
   return route;
 }
+
+// მარშრუტი ნავიგაციისთვის: ზუსტი ხაზი და ყველა მანევრი. სერვისის გარეშე მხოლოდ მიმართულება რჩება.
+export async function navigate(points) {
+  const coords = points.map((p) => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
+  try {
+    const data = await getJson(`${OSRM()}/route/v1/driving/${coords}?steps=true&overview=full&geometries=geojson`);
+    const r = data.routes[0];
+    const steps = r.legs.flatMap((leg, i) => leg.steps
+      // შუალედურ გაჩერებაზე „მიხვედით/დაიწყეთ“ წყვილს ერთ ნიშნულად ვტოვებთ.
+      .filter((s) => !(i > 0 && s.maneuver.type === 'depart'))
+      .map((s) => ({
+        distance: s.distance, duration: s.duration, name: s.name || s.ref || '',
+        type: s.maneuver.type, modifier: s.maneuver.modifier, exit: s.maneuver.exit,
+        stop: s.maneuver.type === 'arrive' && i < r.legs.length - 1,
+        lanes: s.intersections?.[0]?.lanes?.map((l) => ({ valid: l.valid, turns: l.indications })),
+      })));
+    return { path: r.geometry.coordinates, steps, distanceM: Math.round(r.distance), durationS: Math.round(r.duration), estimated: false };
+  } catch {
+    const path = points.map((p) => [p.lon, p.lat]);
+    const km = points.slice(1).reduce((sum, p, i) => sum + straightKm(points[i], p), 0);
+    return { path, steps: [], distanceM: Math.round(km * 1000), durationS: Math.round((km / 30) * 3600), estimated: true };
+  }
+}
