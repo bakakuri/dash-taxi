@@ -16,8 +16,6 @@
 .banner{background:#ffd9cc;border-radius:12px;padding:8px 12px;font-size:14px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .next-offer{border:2px solid #ffd60a;border-radius:16px;padding:10px;margin:8px 0}
-.earnings table{font-size:13px}
-.earnings td,.earnings th{padding:4px 3px;text-align:left}
 .price{flex:none;white-space:nowrap;font-size:38px;font-weight:900;line-height:1.2}.price.small{flex:none;font-size:24px;white-space:nowrap}
 .chip{background:var(--soft);border-radius:10px;padding:4px 10px;font-size:13px;font-weight:700}
 .address{font-size:18px;font-weight:700}
@@ -43,9 +41,6 @@
 .drawer h2{margin-top:16px}.drawer h3{margin:20px 0 8px}
 .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
 .tiles div{background:var(--soft);border-radius:14px;padding:10px;text-align:center}.tiles small{display:block;color:var(--muted);font-size:12px}
-.trips{list-style:none;margin:0 0 16px;padding:0}
-.trips li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #e8e7e3;padding:10px 0;font-size:14px}
-.trips small{display:block;color:var(--muted)}.trips span{flex:none;font-weight:700;white-space:nowrap}
 @keyframes countdown{to{transform:scaleX(0)}}
 @keyframes seek{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
 @keyframes slidein{from{transform:translateX(-100%)}}

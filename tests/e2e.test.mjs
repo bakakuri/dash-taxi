@@ -586,3 +586,121 @@ test('განაწილება: მანძილი, რეიტინ�
     await db.end();
   }
 });
+
+test('აუდიტის შესწორებები: დაცვა, სესიები, ძველი მდებარეობა, ძებნა, ვალი, დაბლოკვა', { skip }, async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const sql = (text, params) => db.query(text, params).then((r) => r.rows);
+  try {
+    const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+    const manage = async (body, status = 200) => {
+      const r = await call('/api/admin/manage', { body, cookie: admin });
+      assert.equal(r.status, status, JSON.stringify(r.data));
+      return r.data;
+    };
+    await sql(`UPDATE orders SET status='cancelled' WHERE status IN ('scheduled','searching','assigned','arrived','ongoing')`);
+    await sql('UPDATE drivers SET online=false, missed=0, vip=false');
+    await manage({ action: 'settings', cancel_fee: '200', debt_limit: '0', auto_assign: '0', dispatch_radius_km: '50', max_active_orders: '2', surge_now: '1', surge_windows: '' });
+
+    // დიდი ტანი და NUL სიმბოლო სერვერის შეცდომას არ იწვევს
+    assert.equal((await call('/api/quote', { body: { junk: 'x'.repeat(50_000) } })).status, 413);
+    assert.equal((await call('/api/orders', { body: { name: 'ა\0ბ', phone: '555900001' } })).status, 400);
+    assert.equal((await call('/api/orders/%00abc')).status, 400);
+    // ერთი არასწორი პარამეტრი დანარჩენსაც არ ინახავს
+    await manage({ action: 'settings', company_name: 'არ უნდა შეინახოს', commission_percent: '99' }, 400);
+    assert.notEqual((await call('/api/config')).data.company.name, 'არ უნდა შეინახოს');
+    await manage({ action: 'settings', cancel_fee: '999999999999' }, 400);
+
+    const home = { lat: 42.0, lon: 43.0, label: 'სახლი' }, there = { lat: 42.02, lon: 43.0, label: 'იქით' };
+    const create = (phone, extra = {}) => call('/api/orders', { body: { from: home, to: there, tariff: 'eco', name: 'თეა', phone, ...extra } });
+    const driver = async (phone, cls = 'eco') => {
+      const r = { name: 'აუდიტი ' + phone, phone, password: 'long-password', car: 'Kia', plate: 'dd-1', class: cls };
+      await call('/api/driver/register', { body: r });
+      const cookie = (await call('/api/driver/login', { body: r })).cookie;
+      const [{ id }] = await sql('SELECT id FROM drivers WHERE phone=$1', [`+995${phone}`]);
+      await call(`/api/admin/drivers/${id}`, { body: { status: 'approved' }, cookie: admin });
+      const d = { cookie, id, r };
+      d.go = (online) => call('/api/driver/location', { body: { online, lat: home.lat, lon: home.lon }, cookie: d.cookie });
+      d.state = async () => (await call('/api/driver/state', { cookie: d.cookie })).data;
+      d.act = (order, action) => call(`/api/driver/orders/${order}`, { body: { action }, cookie: d.cookie });
+      return d;
+    };
+    const A = await driver('555900011'), B = await driver('555900012');
+
+    // ძველი მდებარეობა ხაზზე ჩართვისას ახალივით არ ითვლება
+    await A.go(true); await A.go(false);
+    await sql(`UPDATE drivers SET seen_at = now() - interval '1 hour' WHERE id=$1`, [A.id]);
+    await call('/api/driver/location', { body: { online: true }, cookie: A.cookie });
+    assert.equal((await A.state()).me.located, false);
+
+    // გასვლისას ელოდებული შეთავაზება მაშინვე სხვას გადადის
+    await A.go(true);
+    const first = await create('555900001');
+    assert.equal((await A.state()).available.length, 1);
+    await B.go(true);
+    await call('/api/driver/logout', { body: {}, cookie: A.cookie });
+    assert.equal((await B.state()).available.length, 1);
+    await call(`/api/orders/${first.data.token}/cancel`, { body: {} });
+
+    // პაროლის შეცვლა სხვა მოწყობილობას გამოჰყავს, ამას ტოვებს
+    A.cookie = (await call('/api/driver/login', { body: A.r })).cookie;
+    const other = (await call('/api/driver/login', { body: A.r })).cookie;
+    assert.equal((await call('/api/driver/password', { body: { old: 'long-password', password: 'another-pass' }, cookie: A.cookie })).status, 200);
+    assert.equal((await call('/api/driver/state', { cookie: other })).status, 401);
+    assert.equal((await call('/api/driver/state', { cookie: A.cookie })).status, 200);
+
+    // შეკვეთების ძებნა მძღოლების სიას არ ფილტრავს
+    const seen = (await call(`/api/admin/overview?q=${encodeURIComponent('ასეთი-არ-არის')}&t=orders`, { cookie: admin })).data;
+    assert.equal(seen.orders.length, 0);
+    assert.ok(seen.drivers.length >= 2);
+
+    // კლასს ადმინი ცვლის
+    await manage({ action: 'driver.class', id: B.id, class: 'business' });
+    assert.equal((await B.state()).me.class, 'business');
+    await manage({ action: 'driver.class', id: B.id, class: 'tank' }, 400);
+    await manage({ action: 'driver.class', id: B.id, class: 'eco' });
+
+    // ვალის ლიმიტი ადმინის მიბმაზეც მოქმედებს
+    await A.go(false); await B.go(false);
+    const late = await create('555900002');
+    const [{ id: lateId }] = await sql('SELECT id FROM orders WHERE token=$1', [late.data.token]);
+    await manage({ action: 'settings', debt_limit: '100' });
+    await manage({ action: 'driver.payment', id: B.id, amount: -500 });
+    await sql(`UPDATE ledger SET created_at = now() - interval '3 days' WHERE driver_id=$1`, [B.id]);
+    await manage({ action: 'order.assign', id: lateId, driver: B.id }, 409);
+    await manage({ action: 'driver.payment', id: B.id, amount: 500 });
+    await manage({ action: 'settings', debt_limit: '0' });
+
+    // მიმდინარე მგზავრობის დროს დაბლოკილი მძღოლი მას ასრულებს, ახალს ვეღარ იღებს
+    await B.go(true);
+    await manage({ action: 'order.assign', id: lateId, driver: B.id });
+    for (const action of ['arrived', 'start']) assert.equal((await B.act(lateId, action)).status, 200);
+    await call(`/api/admin/drivers/${B.id}`, { body: { status: 'blocked' }, cookie: admin });
+    let state = await B.state();
+    assert.equal(state.order.id, lateId);
+    assert.equal(state.me.online, false);
+    assert.equal((await B.go(true)).status, 403);
+    assert.equal((await call('/api/driver/location', { body: { lat: home.lat, lon: home.lon }, cookie: B.cookie })).status, 200);
+    assert.equal((await B.act(lateId, 'complete')).status, 200);
+    assert.equal((await B.state()).order, null);
+    assert.equal((await call('/api/driver/location', { body: { lat: home.lat, lon: home.lon }, cookie: B.cookie })).status, 403);
+
+    // გაუქმების ვალი წინასწარ შეკვეთასაც ემატება
+    await A.go(true);
+    const debtor = await create('555900003');
+    const [offer] = (await A.state()).available;
+    await A.act(offer.id, 'accept'); await A.act(offer.id, 'arrived');
+    await call(`/api/orders/${debtor.data.token}/cancel`, { body: {} });
+    const scheduledAt = new Date(Date.now() + 86400_000).toISOString();
+    const refused = await create('555900003', { scheduledAt });
+    assert.deepEqual([refused.status, refused.data.debt], [409, 200]);
+    const booked = await create('555900003', { scheduledAt, acceptDebt: 200 });
+    assert.equal((await call(`/api/orders/${booked.data.token}`)).data.debt, 200);
+    await call(`/api/orders/${booked.data.token}/cancel`, { body: {} });
+    assert.equal((await create('555900003')).data.debt, 200, 'გაუქმებულიდან ვალი ბრუნდება');
+    await sql(`UPDATE orders SET status='cancelled' WHERE status='searching'`);
+    await sql('UPDATE drivers SET online=false');
+  } finally {
+    await db.end();
+  }
+});

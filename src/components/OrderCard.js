@@ -18,13 +18,19 @@ function AddressField({ id, label, dot, value, onChoose, onFocus, onRemove, t })
   const [open, setOpen] = useState(false);
   const timer = useRef();
   const seq = useRef(0);
-  useEffect(() => { setText(value?.label || ''); }, [value]);
+  const typing = useRef(false);
+  // აკრეფისას არჩეული მისამართი უქმდება, აკრეფილი ტექსტი კი რჩება.
+  useEffect(() => {
+    if (typing.current && !value) return;
+    typing.current = false;
+    setText(value?.label || '');
+  }, [value]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const type = (v) => {
     setText(v);
     setOpen(true);
-    if (value) onChoose(null);
+    if (value) { typing.current = true; onChoose(null); }
     clearTimeout(timer.current);
     const n = ++seq.current;
     timer.current = setTimeout(async () => {
@@ -35,14 +41,13 @@ function AddressField({ id, label, dot, value, onChoose, onFocus, onRemove, t })
   };
 
   return (
-    <div className="field">
+    <div className="field" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
       <label htmlFor={id}>
         <span className={`dot ${dot}`} aria-hidden="true" />
         <span className="fieldbody">
           <small>{label}</small>
           <input id={id} value={text} autoComplete="off" placeholder={t('მისამართი ან დააჭირე რუკას')}
-            onChange={(e) => type(e.target.value)} onFocus={onFocus}
-            onBlur={() => setTimeout(() => setOpen(false), 200)} />
+            onChange={(e) => type(e.target.value)} onFocus={onFocus} />
         </span>
         {onRemove && <button type="button" className="remove" onClick={onRemove} aria-label={t('წაშლა')}>✕</button>}
       </label>
@@ -102,13 +107,18 @@ export default function OrderSection() {
   useEffect(() => {
     setTrip(null);
     if (!ready) return;
-    let stale = false;
+    let stale = false, retry;
     setError('');
     const timer = setTimeout(() => {
       api('/api/quote', { kind, from, to, stops: filled, hours, promo: form.promo.trim(), scheduledAt: form.when ? new Date(form.when).toISOString() : null })
-        .then((r) => !stale && setTrip(r)).catch((e) => !stale && setError(e.message));
+        .then((r) => !stale && setTrip(r))
+        .catch((e) => {
+          if (stale) return;
+          setError(e.message);
+          if (!e.status) retry = setTimeout(() => setRequote((n) => n + 1), 4000); // კავშირი გაწყდა
+        });
     }, 300);
-    return () => { stale = true; clearTimeout(timer); };
+    return () => { stale = true; clearTimeout(timer); clearTimeout(retry); };
   }, [kind, from, to, filled, hours, form.promo, form.when, requote]);
   useEffect(() => { setDebt(0); }, [form.phone, form.companyCode, form.when]);
 
@@ -154,6 +164,7 @@ export default function OrderSection() {
   const submit = async (e) => {
     e.preventDefault();
     if (!ready) return setError('აირჩიე საიდან და სად მიდიხარ (სიიდან ან რუკაზე)');
+    if (!hourly && stops.some((s) => !s.point)) return setError('აირჩიე გაჩერება სიიდან ან წაშალე');
     setBusy(true); setError('');
     try {
       const { token } = await api('/api/orders', {
@@ -270,7 +281,8 @@ export default function OrderSection() {
           <input id="phone" placeholder="5XX XX XX XX" aria-label="mobile" value={form.phone} onChange={set('phone')} required inputMode="tel" autoComplete="tel" />
         </div>
         {error && <p className="error" role="alert">{t(error)}</p>}
-        <button className="btn cta" disabled={busy}>
+        {/* ფასის დათვლამდე შეკვეთა არ იგზავნება: მგზავრს ფასი ნანახი უნდა ჰქონდეს. */}
+        <button className="btn cta" disabled={busy || (!!ready && current?.price == null)}>
           {busy ? t('იგზავნება…') : `${t('შეკვეთა')}${ready && current?.price != null ? ` · ${gel(current.price + debt)}` : ''}`}
         </button>
         {config?.dispatcher && <a className="btn grey" href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}

@@ -156,7 +156,7 @@ export default function Navigator({ config, me, target, stops, title, action, ph
   }, []);
 
   const toggleNight = () => { localStorage.setItem('dtNight', night ? '0' : '1'); setNight(!night); };
-  const toggleMute = () => { localStorage.setItem('dtMute', mute ? '0' : '1'); setMute(!mute); speechSynthesis?.cancel(); };
+  const toggleMute = () => { localStorage.setItem('dtMute', mute ? '0' : '1'); setMute(!mute); window.speechSynthesis?.cancel(); };
   const lanes = next && toTurn < 400 && next.lanes?.some((l) => !l.valid) ? next.lanes : null;
   const eta = new Date(Date.now() + seconds * 1000).toLocaleTimeString('ka-GE', { timeZone: 'Asia/Tbilisi', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 

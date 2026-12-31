@@ -1,9 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import { DOCS } from '@/components/DriverDocs';
-import { api, gel, usePoll } from '@/lib/client';
+import { api, gel, usePoll, stamp } from '@/lib/client';
+import { CAN_SERVE } from '@/lib/pricing';
 import Earnings from '@/components/Earnings';
 
 const Map = dynamic(() => import('@/components/AdminMap'), { ssr: false, loading: () => <div className="map" /> });
@@ -17,7 +18,6 @@ const TABS = [['orders', 'შეკვეთები'], ['new', 'ახალ�
   ['promos', 'პრომო და კომპანიები'], ['reports', 'ანგარიშები'], ['settings', 'პარამეტრები']];
 const tetri = (v) => Math.round(Number(v || 0) * 100);
 const formData = (e) => { e.preventDefault(); return Object.fromEntries(new FormData(e.target)); };
-const when = (iso) => new Date(iso).toLocaleString('ka-GE', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 // CSV Excel-ისთვის; ფორმულის მსგავსი ტექსტი ნეიტრალდება.
 function download(name, head, rows) {
@@ -31,7 +31,12 @@ function download(name, head, rows) {
 function PlaceInput({ label, value, onChoose, onFocus }) {
   const [text, setText] = useState('');
   const [places, setPlaces] = useState([]);
-  useEffect(() => { setText(value?.label || ''); }, [value]);
+  const typing = useRef(false);
+  useEffect(() => {
+    if (typing.current && !value) return;
+    typing.current = false;
+    setText(value?.label || '');
+  }, [value]);
   useEffect(() => {
     if (text.length < 2 || text === value?.label) return setPlaces([]);
     const timer = setTimeout(() => api(`/api/geocode?q=${encodeURIComponent(text)}`).then((r) => setPlaces(r.places)).catch(() => {}), 350);
@@ -40,7 +45,7 @@ function PlaceInput({ label, value, onChoose, onFocus }) {
   return (
     <div className="field">
       <input value={text} placeholder={label} aria-label={label} onFocus={onFocus}
-        onChange={(e) => { setText(e.target.value); if (value) onChoose(null); }} />
+        onChange={(e) => { setText(e.target.value); if (value) { typing.current = true; onChoose(null); } }} />
       {places.length > 0 && <ul className="suggest">{places.map((p, i) => (
         <li key={i}><button type="button" onClick={() => { onChoose(p); setPlaces([]); }}>{p.label}</button></li>
       ))}</ul>}
@@ -54,10 +59,11 @@ function NewOrder({ config, tariffs, run }) {
   const [active, setActive] = useState('from');
   const [quote, setQuote] = useState(null);
   const [tariff, setTariff] = useState('eco');
+  const [time, setTime] = useState('');
   useEffect(() => {
     setQuote(null);
-    if (from && to) api('/api/quote', { from, to }).then(setQuote).catch(() => {});
-  }, [from, to]);
+    if (from && to) api('/api/quote', { from, to, scheduledAt: time ? new Date(time).toISOString() : null }).then(setQuote).catch(() => {});
+  }, [from, to, time]);
   const pick = async (p) => {
     const { label } = await api(`/api/reverse?lat=${p.lat}&lon=${p.lon}`).catch(() => ({}));
     if (!label) return;
@@ -67,7 +73,7 @@ function NewOrder({ config, tariffs, run }) {
     const f = formData(e), form = e.target;
     if (!from || !to) return alert('აირჩიე საიდან და სად');
     const ok = await run('/api/admin/manage', { action: 'order.create', ...f, tariff, from, to, scheduledAt: f.when ? new Date(f.when).toISOString() : null });
-    if (ok) { form.reset(); setFrom(null); setTo(null); setActive('from'); alert(`შეკვეთა №${ok.id} შეიქმნა`); }
+    if (ok) { form.reset(); setFrom(null); setTo(null); setTime(''); setActive('from'); alert(`შეკვეთა №${ok.id} შეიქმნა`); }
   };
   return (
     <div className="split">
@@ -84,7 +90,7 @@ function NewOrder({ config, tariffs, run }) {
           })}
         </select>
         <input name="comment" placeholder="კომენტარი" aria-label="კომენტარი" />
-        <label className="labelled">წინასწარი შეკვეთის დრო (არასავალდებულო)<input type="datetime-local" name="when" /></label>
+        <label className="labelled">წინასწარი შეკვეთის დრო (არასავალდებულო)<input type="datetime-local" name="when" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <button className="btn">შეკვეთის შექმნა</button>
       </form>
       <div className="adminmap"><Map config={config} points={[from, to].filter(Boolean)} onPick={pick} /></div>
@@ -98,6 +104,9 @@ function Orders({ config, data, run }) {
   const { orders, drivers } = data;
   const onMap = drivers.filter((d) => d.online && d.lat != null);
   const free = drivers.filter((d) => d.status === 'approved' && !d.busy);
+  // ჯერ შესაბამისი კლასის და ხაზზე მყოფი მძღოლები.
+  const forOrder = (o) => free.map((d) => ({ ...d, fits: CAN_SERVE[d.class].includes(o.tariff) }))
+    .sort((a, b) => b.fits - a.fits || b.online - a.online);
   return (
     <>
       <div className="adminmap"><Map config={config} drivers={onMap} /></div>
@@ -106,18 +115,24 @@ function Orders({ config, data, run }) {
         <thead><tr><th>№</th><th>მარშრუტი</th><th>მგზავრი</th><th>მძღოლი</th><th>სტატუსი</th><th>ფასი</th><th /></tr></thead>
         <tbody>{orders.map((o) => (
           <tr key={o.id}>
-            <td>{o.id}<br /><small>{when(o.created_at)}</small></td>
+            <td>{o.id}<br /><small>{stamp(o.created_at)}</small></td>
             <td>{o.kind !== 'taxi' && <b>{KINDS[o.kind]}: </b>}{o.from_label} → {o.stops.map((s) => `${s.label} → `)}{o.to_label}
-              {o.scheduled_at && <><br />🕑 {when(o.scheduled_at)}</>}
+              {o.scheduled_at && <><br />🕑 {stamp(o.scheduled_at)}</>}
               {o.comment && <><br />💬 {o.comment}</>}
               {o.details.recipient && <><br />📦 {o.details.item} · {o.details.recipient} {o.details.recipientPhone}</>}</td>
             <td>{o.customer_name}<br />{o.customer_phone}{o.company && <><br />🏢 {o.company}</>}</td>
             <td>{o.driver_name || (o.status === 'searching' ? (<>
               {o.offered_name && <small>ეთავაზება: {o.offered_name}<br /></small>}
               <select defaultValue="" aria-label={`მძღოლი შეკვეთისთვის ${o.id}`}
-                onChange={(e) => { const d = e.target.value; if (d && confirm('მივაბათ მძღოლი?')) run('/api/admin/manage', { action: 'order.assign', id: o.id, driver: Number(d) }); e.target.value = ''; }}>
+                onChange={(e) => {
+                  const id = Number(e.target.value), d = free.find((x) => x.id === id);
+                  e.target.value = '';
+                  if (!d) return;
+                  const warn = [!CAN_SERVE[d.class].includes(o.tariff) && 'მანქანის კლასი არ შეესაბამება შეკვეთას.', !d.online && 'მძღოლი ხაზზე არ არის.'].filter(Boolean);
+                  if (confirm([...warn, `მივაბათ მძღოლი ${d.name}?`].join('\n'))) run('/api/admin/manage', { action: 'order.assign', id: o.id, driver: id });
+                }}>
                 <option value="">მიაბი…</option>
-                {free.map((d) => <option key={d.id} value={d.id}>{d.online ? '● ' : ''}{d.name}</option>)}
+                {forOrder(o).map((d) => <option key={d.id} value={d.id}>{d.online ? '● ' : ''}{d.name} · {CLASSES[d.class]}{d.fits ? '' : ' ⚠'}</option>)}
               </select></>) : '—')}{o.queued && o.status === 'assigned' ? <small><br />შემდეგი რიგში</small> : ''}{o.rating ? ` ★${o.rating}` : ''}</td>
             <td><span className={`tag ${o.status}`}>{STATUS[o.status]}</span>{o.cancelled_by === 'noshow' && <><br /><small>არ გამოცხადდა</small></>}</td>
             <td>{gel(o.price)}{o.surge > 1 && <><br /><small>×{Number(o.surge.toFixed(2))}</small></>}
@@ -161,7 +176,11 @@ function Drivers({ drivers, run, filter, setFilter }) {
         <tbody>{drivers.map((d) => (
           <tr key={d.id}>
             <td>{d.id}</td>
-            <td>{d.online && <span className="live" title="ხაზზეა" />}{d.name}{d.vip && <> <span className="tag vip">VIP</span></>}</td><td>{d.phone}</td><td>{d.car} · {d.plate}<br />{CLASSES[d.class]}</td>
+            <td>{d.online && <span className="live" title="ხაზზეა" />}{d.name}{d.vip && <> <span className="tag vip">VIP</span></>}</td><td>{d.phone}</td><td>{d.car} · {d.plate}<br />
+              <select value={d.class} aria-label={`კლასი: ${d.name}`}
+                onChange={(e) => confirm(`შევცვალოთ კლასი: ${d.name} → ${CLASSES[e.target.value]}?`) && run('/api/admin/manage', { action: 'driver.class', id: d.id, class: e.target.value })}>
+                {Object.entries(CLASSES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select></td>
             <td>{DOCS.map(([k, label]) => d.docs.includes(k)
               ? <a key={k} href={`/api/admin/drivers/${d.id}/docs/${k}`} target="_blank" rel="noreferrer">✓ {label}<br /></a>
               : <span key={k} className="meta">— {label}<br /></span>)}</td>
@@ -173,6 +192,7 @@ function Drivers({ drivers, run, filter, setFilter }) {
               {d.status !== 'approved'
                 ? <button onClick={() => (d.docs.length === 4 || confirm('დოკუმენტები არასრულია. მაინც დავადასტუროთ?')) && run(`/api/admin/drivers/${d.id}`, { status: 'approved' })}>დადასტურება</button>
                 : <button onClick={() => confirm(`დავბლოკოთ ${d.name}?`) && run(`/api/admin/drivers/${d.id}`, { status: 'blocked' })}>დაბლოკვა</button>}
+              {d.status === 'pending' && <button onClick={() => confirm(`უარვყოთ განაცხადი: ${d.name}?`) && run(`/api/admin/drivers/${d.id}`, { status: 'blocked' })}>უარყოფა</button>}
               <button onClick={() => confirm(d.vip ? `მოვხსნათ VIP: ${d.name}?` : `მივანიჭოთ VIP: ${d.name}?`) && run('/api/admin/manage', { action: 'driver.vip', id: d.id, vip: !d.vip })}>{d.vip ? 'VIP მოხსნა' : 'VIP მინიჭება'}</button>
               <button onClick={() => setHistory(d)}>ნამუშევარი</button>
               <button onClick={() => pay(d, '', `${d.name}: ბალანსის ცვლილება ₾ (მინუსით ჩამოწერა)`)}>ბალანსი</button><button onClick={() => reset(d)}>პაროლი</button></td>
@@ -382,8 +402,7 @@ function Settings({ settings, blocked, fees, addresses, tariffs, run }) {
   );
 }
 
-function Panel({ data, run, problem, find, setFind, filter, setFilter }) {
-  const [tab, setTab] = useState('orders');
+function Panel({ data, run, problem, tab, setTab, find, setFind, filter, setFilter }) {
   const extra = usePoll('/api/admin/data', 10_000);
   const { data: config } = usePoll('/api/config', 600_000);
   const { stats, drivers, tariffs } = data;
@@ -420,7 +439,8 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter }) {
 export default function AdminPage() {
   const [find, setFind] = useState('');
   const [filter, setFilter] = useState('');
-  const { data, error, reload } = usePoll(`/api/admin/overview?q=${encodeURIComponent(find)}&f=${filter}`, 5000);
+  const [tab, setTab] = useState('orders');
+  const { data, error, reload } = usePoll(`/api/admin/overview?q=${encodeURIComponent(find)}&f=${filter}&t=${tab === 'drivers' ? 'drivers' : 'orders'}`, 5000);
   const [problem, setProblem] = useState('');
   const run = async (url, body) => {
     setProblem('');
@@ -439,5 +459,5 @@ export default function AdminPage() {
       </main>
     );
   }
-  return <Panel data={data} run={run} problem={problem} find={find} setFind={setFind} filter={filter} setFilter={setFilter} />;
+  return <Panel data={data} run={run} problem={problem} tab={tab} setTab={setTab} find={find} setFind={setFind} filter={filter} setFilter={setFilter} />;
 }

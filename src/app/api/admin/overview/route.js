@@ -36,6 +36,9 @@ export const GET = route(async ({ req, query }) => {
   await requireAdmin(req);
   await tick();
   const find = words(query.get('q') || '');
+  // შეკვეთების ძებნისას მძღოლების სია (რუკა, „მიაბი“) სრული რჩება.
+  const tab = query.get('t');
+  const orderFind = tab === 'drivers' ? [] : find, driverFind = tab && tab !== 'drivers' ? [] : find;
   const filter = query.get('f');
   const hour = payHour(await getSettings());
   const today = `finished_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Tbilisi') AT TIME ZONE 'Asia/Tbilisi'`;
@@ -53,12 +56,12 @@ export const GET = route(async ({ req, query }) => {
       d.name AS driver_name,c.name AS company, ofd.name AS offered_name
     FROM orders o LEFT JOIN drivers d ON d.id=o.driver_id LEFT JOIN companies c ON c.id=o.company_id
     LEFT JOIN drivers ofd ON ofd.id=o.offered_to AND o.status='searching'
-    WHERE ${find.length ? matches(ORDER_TEXT) : `o.id IN (SELECT id FROM orders WHERE status IN ('scheduled','searching','assigned','arrived','ongoing')
+    WHERE ${orderFind.length ? matches(ORDER_TEXT) : `o.id IN (SELECT id FROM orders WHERE status IN ('scheduled','searching','assigned','arrived','ongoing')
       UNION (SELECT id FROM orders ORDER BY id DESC LIMIT 100))`}
-    ORDER BY (o.status IN ('searching','scheduled')) DESC, o.id DESC LIMIT ${find.length ? 100 : 1000}`, find.length ? [find] : []);
+    ORDER BY (o.status IN ('searching','scheduled')) DESC, o.id DESC LIMIT ${orderFind.length ? 100 : 1000}`, orderFind.length ? [orderFind] : []);
 
   const where = [];
-  if (find.length) where.push(matches(DRIVER_TEXT));
+  if (driverFind.length) where.push(matches(DRIVER_TEXT));
   if (filter === 'online') where.push(ONLINE);
   else if (filter === 'pending') where.push(`d.status='pending'`);
   else if (filter === 'blocked') where.push(`d.status='blocked'`);
@@ -73,7 +76,7 @@ export const GET = route(async ({ req, query }) => {
       d.balance, ${overdueSql('d.id', hour)} AS overdue,
       EXISTS (SELECT 1 FROM orders a WHERE a.driver_id=d.id AND a.status IN ('assigned','arrived','ongoing')) AS busy
     FROM drivers d WHERE ${where.join(' AND ')}
-    ORDER BY (d.status='pending') DESC, (${ONLINE}) DESC NULLS LAST, d.id DESC LIMIT 1500`, find.length ? [find] : []);
+    ORDER BY (d.status='pending') DESC, (${ONLINE}) DESC NULLS LAST, d.id DESC LIMIT 1500`, driverFind.length ? [driverFind] : []);
 
   const stars = await ratings();
   for (const d of drivers) d.rating = stars.get(d.id) ?? null;

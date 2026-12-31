@@ -7,7 +7,8 @@ import Chat from '@/components/Chat';
 import DriverDocs from '@/components/DriverDocs';
 import Earnings from '@/components/Earnings';
 import NavSearch from '@/components/NavSearch';
-import { api, gel, usePoll } from '@/lib/client';
+import { api, gel, usePoll, stamp } from '@/lib/client';
+import { meters } from '@/lib/nav';
 import './driver.css';
 
 const Navigator = dynamic(() => import('@/components/Navigator'), { ssr: false });
@@ -20,7 +21,6 @@ const STEPS = {
 };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const KINDS = { airport: 'აეროპორტი', intercity: 'ქალაქთაშორისი', delivery: 'მიწოდება', hourly: 'საათობრივი' };
-const clock = (iso) => new Date(iso).toLocaleString('ka-GE', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const km = (m) => `${(m / 1000).toFixed(1)} კმ`;
 const size = (o) => (o.kind === 'hourly' ? o.details.hours && `${o.details.hours} საათი` : km(o.distance_m));
 
@@ -74,12 +74,13 @@ export default function DriverPage() {
     if (error?.status === 401) return <main className="center"><Logo /><Auth onDone={reload} /></main>;
     return <main className="center"><Logo /><p>{error ? error.message : 'იტვირთება…'}</p></main>;
   }
-  if (data.me.status !== 'approved') {
+  if (data.me.status !== 'approved' && !data.order) {
     return (
       <main className="center"><Logo /><h1>{data.me.name}</h1>
         <p className="notice">{data.me.status === 'pending'
           ? 'განაცხადი განიხილება. დადასტურების შემდეგ შეძლებ შეკვეთების მიღებას.'
           : 'ანგარიში დაბლოკილია. დაუკავშირდი ადმინისტრატორს.'}</p>
+        {data.dispatcher && <a className="btn grey box" href={`tel:${data.dispatcher}`}>✆ დარეკვა</a>}
         {data.me.status === 'pending' && <div className="box"><h3>ატვირთე დოკუმენტები</h3><DriverDocs docs={data.docs} reload={reload} /></div>}
         <button className="link" onClick={async () => { await api('/api/driver/logout', {}).catch(() => {}); reload(); }}>გასვლა</button>
       </main>
@@ -92,7 +93,7 @@ function Info({ job }) {
   if (!job.scheduled_at && !job.stops?.length) return null;
   return (
     <p className="note">
-      {job.scheduled_at && <>🕑 {clock(job.scheduled_at)} </>}
+      {job.scheduled_at && <>🕑 {stamp(job.scheduled_at)} </>}
       {job.stops?.length > 0 && <>＋ {job.stops.length} გაჩერება: {job.stops.map((s) => s.label).join(' → ')}</>}
     </p>
   );
@@ -170,6 +171,7 @@ function DriverApp({ data, offline, reload }) {
   const dest = job && !toPickup && job.kind !== 'hourly' ? { lat: job.to_lat, lon: job.to_lon } : null;
   const stops = job && !toPickup ? job.stops : undefined;
   const target = toPickup ? pickup : dest;
+  const atTarget = !!(pos && target && meters([pos.lon, pos.lat], [target.lon, target.lat]) < 120);
 
   // ბრაუზერი ხმას მხოლოდ შეხების შემდეგ უშვებს.
   const unlock = () => {
@@ -237,6 +239,14 @@ function DriverApp({ data, offline, reload }) {
     return () => clearInterval(again);
   }, [offer?.id]);
 
+  // ახალი შეთავაზება მენიუსა და სხვა ფანჯრების უკან არ უნდა დაიმალოს.
+  useEffect(() => {
+    if (!offer) return;
+    setMenu(false);
+    setAdding(false);
+    setGuide((g) => (g === 'search' ? null : g));
+  }, [offer?.id]);
+
   // მიმდინარე შეკვეთაზე მარშრუტს პერიოდულად ვაახლებთ.
   useEffect(() => {
     if (!order) return;
@@ -250,11 +260,11 @@ function DriverApp({ data, offline, reload }) {
   useEffect(() => {
     if (!job) return;
     const a = toPickup || (order?.status === 'ongoing' && pos) ? pos : { lat: job.from_lat, lon: job.from_lon };
-    if (!a || !target) return;
+    if (!a || !target || meters([a.lon, a.lat], [target.lon, target.lat]) < 120) return setLeg(null);
     let live = true;
     api('/api/quote', { from: a, to: target, stops }).then((r) => { if (live) setLeg({ key: legKey, ...r }); }).catch(() => {});
     return () => { live = false; };
-  }, [legKey, hasPos, tick]);
+  }, [legKey, hasPos, atTarget, tick]);
   const route = leg && leg.key === legKey ? leg : null;
 
   useEffect(() => { setView(null); }, [legKey]);
@@ -345,7 +355,7 @@ function DriverApp({ data, offline, reload }) {
               <div className="row">
                 <div>
                   <h2>{STEPS[order.status][2]}</h2>
-                  <p className="meta">{route ? `${Math.max(1, Math.round(route.durationS / 60))} წთ · ${km(route.distanceM)}` : size(order)}</p>
+                  <p className="meta">{toPickup && atTarget ? 'ასაყვან ადგილთან ხარ' : route ? `${Math.max(1, Math.round(route.durationS / 60))} წთ · ${km(route.distanceM)}` : size(order)}</p>
                 </div>
                 <b className="price small">{gel(order.price)}</b>
               </div>

@@ -1,4 +1,5 @@
 import { rowId } from '@/lib/validate';
+import { dispatch } from '@/lib/dispatch';
 import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
 import { requireAdmin } from '@/lib/auth';
@@ -15,6 +16,9 @@ export const POST = route(async ({ req, params, body }) => {
     await q(`UPDATE orders SET status='searching', driver_id=NULL, queued=false, created_at=now()
       WHERE driver_id=$1 AND status IN ('assigned','arrived')`, [id]);
     await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [id]);
-    await q(`DELETE FROM sessions WHERE driver_id=$1`, [id]);
+    // მიმდინარე მგზავრობა რჩება, რომ დაასრულოს; სხვა შემთხვევაში სესიები იხურება.
+    await q(`DELETE FROM sessions WHERE driver_id=$1
+      AND NOT EXISTS (SELECT 1 FROM orders WHERE driver_id=$1 AND status='ongoing')`, [id]);
+    await dispatch(true);
   }
 });

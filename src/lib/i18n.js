@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { DICT } from './dict.js';
 
 export const LANGS = [['ka', 'ქარ'], ['ru', 'Рус'], ['hy', 'Հայ'], ['az', 'Az'], ['en', 'En']];
@@ -16,6 +16,11 @@ export function setLang(lang) {
 }
 export function useT() {
   const lang = useSyncExternalStore(subscribe, read, () => 'ka');
-  const t = useCallback((s) => DICT[s]?.[INDEX[lang]] ?? s, [lang]);
+  useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  const t = useCallback((s) => {
+    const one = (x) => DICT[x]?.[INDEX[lang]];
+    // „შეცდომა: ველის სახელი“ ნაწილ-ნაწილ ითარგმნება.
+    return one(s) ?? (typeof s === 'string' && s.includes(': ') ? s.split(': ').map((x) => one(x) ?? x).join(': ') : s);
+  }, [lang]);
   return { t, lang };
 }

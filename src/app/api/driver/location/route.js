@@ -1,6 +1,6 @@
 import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
-import { requireDriver } from '@/lib/auth';
+import { requireDriver, canWork } from '@/lib/auth';
 import { point } from '@/lib/validate';
 import { getSettings } from '@/lib/settings';
 import { overdueSql, payHour, UNPAID } from '@/lib/money';
@@ -9,7 +9,7 @@ import { record } from '@/lib/traffic';
 
 export const POST = route(async ({ req, body }) => {
   const d = await requireDriver(req);
-  if (d.status !== 'approved') fail(403, 'ანგარიში ჯერ არ არის დადასტურებული');
+  if (d.status !== 'approved' && (body.online !== undefined || !(await canWork(d)))) fail(403, 'ანგარიში ჯერ არ არის დადასტურებული');
   // მდებარეობის განახლება ხაზზე ყოფნას არ ცვლის: გამორთული მძღოლი ძველმა მოთხოვნამ არ ჩართოს.
   const set = typeof body.online === 'boolean' ? body.online : null;
   if (body.online === true) {
@@ -19,7 +19,10 @@ export const POST = route(async ({ req, body }) => {
   const p = body.lat == null ? null : point(body, 'მდებარეობა');
   await q(`UPDATE drivers SET online=COALESCE($2::boolean, online),
       online_since = CASE WHEN $2::boolean AND NOT online THEN now() ELSE online_since END,
-      missed = CASE WHEN $2::boolean THEN 0 ELSE missed END, lat=COALESCE($3,lat), lon=COALESCE($4,lon), seen_at=now() WHERE id=$1`,
+      missed = CASE WHEN $2::boolean THEN 0 ELSE missed END,
+      -- ძველი (2 წუთზე ხნის) წერტილი ახალ seen_at-თან ერთად არ რჩება, რომ შეკვეთა ძველი ადგილით არ შესთავაზოს.
+      lat=COALESCE($3, CASE WHEN seen_at > now() - interval '2 minutes' THEN lat END),
+      lon=COALESCE($4, CASE WHEN seen_at > now() - interval '2 minutes' THEN lon END), seen_at=now() WHERE id=$1`,
     [d.id, set, p?.lat ?? null, p?.lon ?? null]);
   if (p && (set ?? d.online)) await record(d.id, { ...p, speed: body.speed, heading: body.heading });
   if (body.online === false) {

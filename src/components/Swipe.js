@@ -20,7 +20,8 @@ export default function Swipe({ label, onConfirm }) {
       onPointerUp={end} onPointerCancel={() => { start.current = null; move(0); }}>
       <span>{label}</span>
       <button type="button" style={{ transform: `translateX(${x}px)` }} aria-label={label}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) onConfirm(); }}>»</button>
+        // კლავიატურითა და ეკრანის მკითხველით დაჭერა (detail 0); თითის შეხება გასრიალებას ითხოვს.
+        onClick={(e) => { if (e.detail === 0) onConfirm(); }}>»</button>
     </div>
   );
 }

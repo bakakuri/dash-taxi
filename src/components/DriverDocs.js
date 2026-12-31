@@ -31,7 +31,7 @@ export default function DriverDocs({ docs, reload }) {
         <label key={kind} className={docs.includes(kind) ? 'done' : ''}>
           <span>{docs.includes(kind) ? '✓' : '＋'} {label}</span>
           <small>{busy === kind ? 'იტვირთება…' : docs.includes(kind) ? 'ატვირთულია, შესაცვლელად დააჭირე' : 'გადაუღე ან აირჩიე ფოტო'}</small>
-          <input type="file" accept="image/*" disabled={!!busy} onChange={(e) => upload(kind, e.target.files[0])} />
+          <input type="file" accept="image/*" disabled={!!busy} onChange={(e) => { upload(kind, e.target.files[0]); e.target.value = ''; }} />
         </label>
       ))}
       {error && <p className="error" role="alert">{error}</p>}

@@ -48,7 +48,13 @@ button{cursor:pointer}
 .labelled{display:block;font-size:14px;color:var(--muted)}.labelled input,.labelled select{color:var(--ink);margin-top:2px}
 .dot.mid{border-color:var(--muted)}
 .lang{width:auto;flex:none;min-height:40px;padding:4px 8px}
-.row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px}.row>.link{flex:none}
+/* ნავიგაციისა და ქვედა ბმულები თითით დასაჭერად საკმარისი სიმაღლის. */
+.top nav a,footer>a,.card .meta a{display:inline-block;padding:6px 0}
+/* ნამუშევრის სია: მძღოლის მენიუში და ადმინში ერთნაირი. */
+.trips{list-style:none;margin:0 0 16px;padding:0}
+.trips li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #e8e7e3;padding:10px 0;font-size:14px}
+.trips small{display:block;color:var(--muted)}.trips span{flex:none;font-weight:700;white-space:nowrap}
 .btn.sos{background:#b3261e;color:#fff}
 .chatbox .btn{margin-bottom:8px}.badge{font-style:normal;font-size:12px;background:#b3261e;color:#fff;border-radius:10px;padding:0 7px;margin-left:8px}
 .chat ul{list-style:none;margin:0 0 8px;padding:0;max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:6px}
@@ -61,7 +67,7 @@ button{cursor:pointer}
 
 .marqwrap{background:var(--ink);color:var(--yellow);overflow:hidden;padding:14px 0;font-weight:700;font-size:20px;white-space:nowrap}
 .marq{display:flex;width:max-content;animation:marq 40s linear infinite}.marq span{padding:0 20px}
-.band{padding:64px max(16px,calc((100% - 1200px)/2))}.band h2{font-size:34px;margin-bottom:24px}
+.band{padding:64px max(16px,calc((100% - 1200px)/2))}.band h2{font-size:34px;margin-bottom:24px;overflow-wrap:anywhere}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:20px}
 .service{display:block;text-decoration:none;background:var(--soft);border-radius:24px;padding:24px;transition:transform .25s,box-shadow .25s}
 .service img{width:220px;height:80px;object-fit:contain;object-position:left bottom;transition:transform .35s}
@@ -94,8 +100,8 @@ dl{margin:14px 0}dt{color:var(--muted);font-size:14px}dd{margin:0 0 8px}
 .panel h2{margin:28px 0 12px}
 .notice{background:#fff6c2;border-radius:14px;padding:14px}
 .job{border:2px solid var(--soft);border-radius:18px;padding:16px;margin:12px 0}.job h2{margin:0 0 6px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
-.stats div{background:var(--soft);border-radius:18px;padding:16px}.stats span{display:block;color:var(--muted);font-size:14px}.stats b{font-size:30px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stats div{background:var(--soft);border-radius:18px;padding:16px}.stats span{display:block;color:var(--muted);font-size:14px;overflow-wrap:anywhere}.stats b{font-size:30px}
 .scroll{overflow-x:auto}table{width:100%;min-width:720px;border-collapse:collapse;font-size:14px}
 th,td{text-align:start;padding:10px;border-bottom:1px solid #e8e7e3;vertical-align:top}th{color:var(--muted)}
 td button{min-height:36px;border:0;border-radius:10px;background:var(--soft);padding:0 12px}
@@ -103,7 +109,7 @@ td button{min-height:36px;border:0;border-radius:10px;background:var(--soft);pad
 .tag.searching,.tag.pending{background:#ffd9cc}.tag.assigned,.tag.arrived,.tag.ongoing{background:#fff0a3}.tag.completed,.tag.approved{background:#d9f0e1}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:#1a9b4a;margin-right:6px}
 .tariffrow{display:flex;flex-wrap:wrap;gap:10px;align-items:end;border-bottom:1px solid #e8e7e3;padding:10px 0}
-.tariffrow b{width:110px;align-self:center}.tariffrow label{font-size:13px;color:var(--muted);width:110px}.tariffrow .btn{width:auto;min-height:48px}
+.tariffrow b{min-width:110px;align-self:center}.tariffrow>span{align-self:center}.tariffrow label{font-size:13px;color:var(--muted);width:110px}.tariffrow .btn{width:auto;min-height:48px}
 
 .rise{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
 .cta:not(:disabled){animation:glow 2.2s ease-out infinite}
@@ -128,6 +134,7 @@ td button{min-height:36px;border:0;border-radius:10px;background:var(--soft);pad
 .herocar{position:absolute;z-index:400;right:4%;bottom:20px;width:40%;max-width:560px;pointer-events:none;animation:arrive 1.6s cubic-bezier(.15,.8,.25,1) both}
 @keyframes arrive{from{opacity:0;transform:translateX(60%)}}
 @media(max-width:1050px){.herocar{display:none}}
+@media(max-width:420px){.band h2,.drivers h2{font-size:28px}.stats span{font-size:12px}.stats div{padding:12px}}
 @media(max-width:700px){.top .dark{display:none}.top nav{order:3;flex-basis:100%;font-size:14px}.top{justify-content:space-between}}
 .docs{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .docs label{display:block;border:2px dashed #c9c8c4;border-radius:14px;padding:10px 14px;cursor:pointer;text-align:start;position:relative}
@@ -144,8 +151,8 @@ td button{min-height:36px;border:0;border-radius:10px;background:var(--soft);pad
 .split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;align-items:start;margin-bottom:20px}
 .search{width:100%;min-height:44px;padding:8px 14px;border:0;border-radius:14px;background:#f4f3ef;font:inherit;margin-bottom:12px}
 .wide-box{max-width:520px}
-.seg{display:flex;gap:6px;margin:8px 0}.seg button{flex:1;border:0;border-radius:12px;padding:8px;background:#f4f3ef;font:inherit;cursor:pointer}.seg button[aria-pressed=true]{background:#161616;color:#fff}
-.earnings table{width:100%;border-collapse:collapse}.earnings td,.earnings th{padding:5px 4px;text-align:left;border-bottom:1px solid #eee}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.seg button{flex:1 0 auto;border:0;border-radius:12px;padding:8px;background:#f4f3ef;font:inherit;cursor:pointer}.seg button[aria-pressed=true]{background:#161616;color:#fff}
+.earnings table{width:100%;min-width:0;border-collapse:collapse;font-size:13px}.earnings td,.earnings th{padding:5px 4px;text-align:left;border-bottom:1px solid #eee}
 .tag.unpaid{background:#fde2e0;color:#b3261e}.minus{color:#b3261e}
 .wide-box .field input{min-height:48px;padding:8px 14px;border-radius:14px}
 .error.sticky{position:sticky;top:0;z-index:600;background:#ffd9cc;border-radius:12px;padding:10px}

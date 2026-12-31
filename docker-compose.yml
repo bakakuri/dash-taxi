@@ -1,5 +1,10 @@
+# ჟურნალები დისკს არ უნდა ავსებდეს.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
 services:
   db:
+    logging: *logging
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
@@ -11,6 +16,7 @@ services:
       interval: 5s
       retries: 20
   app:
+    logging: *logging
     build: .
     restart: unless-stopped
     ports: ["127.0.0.1:${APP_PORT:-3000}:3000"]
@@ -25,12 +31,14 @@ services:
       db: { condition: service_healthy }
   osrm:
     profiles: [routing]   # მონაცემებს აგებს scripts/setup-routing.sh
+    logging: *logging
     image: ghcr.io/project-osrm/osrm-backend:26.11.0
     restart: unless-stopped
     command: osrm-routed --algorithm mld --mmap 1 /data/georgia.osrm
     volumes: ["${OSRM_DATA:-/root/dashtaxi-osrm}/current:/data:ro"]
   caddy:
     profiles: [caddy]   # მხოლოდ მაშინ, როცა 80/443 თავისუფალია
+    logging: *logging
     image: caddy:2-alpine
     restart: unless-stopped
     ports: ["80:80", "443:443"]

@@ -1,7 +1,7 @@
 import { rowId } from '@/lib/validate';
 import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
-import { requireDriver } from '@/lib/auth';
+import { requireDriver, canWork } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { overdueSql, payHour, UNPAID } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
@@ -11,7 +11,7 @@ const SINCE = 'GREATEST(COALESCE(arrived_at, now()), scheduled_at)';
 
 export const POST = route(async ({ req, params, body }) => {
   const d = await requireDriver(req);
-  if (d.status !== 'approved') fail(403, 'ანგარიში ჯერ არ არის დადასტურებული');
+  if (d.status !== 'approved' && !(body.action === 'complete' && (await canWork(d)))) fail(403, 'ანგარიში ჯერ არ არის დადასტურებული');
   const id = rowId(params.id);
   const s = await getSettings();
   const mine = 'id=$1 AND driver_id=$2 AND NOT queued';

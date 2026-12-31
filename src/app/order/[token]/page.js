@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
 import Chat from '@/components/Chat';
-import { api, gel, usePoll } from '@/lib/client';
+import { api, gel, usePoll, stamp } from '@/lib/client';
 import { useT } from '@/lib/i18n';
 
 const Map = dynamic(() => import('@/components/Map'), { ssr: false, loading: () => <div className="map" /> });
@@ -14,7 +14,6 @@ const TITLES = {
   expired: 'მძღოლი ვერ მოიძებნა',
 };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const when = (iso) => new Date(iso).toLocaleString('ka-GE', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export default function OrderPage({ params }) {
   const { token } = use(params);
@@ -57,7 +56,7 @@ export default function OrderPage({ params }) {
         {o.cancelled_by === 'noshow' && <p>{t('მძღოლი მოვიდა, მაგრამ მგზავრი არ გამოცხადდა.')}</p>}
         {o.wait && <p><b>⏱ {mmss(o.wait.waited)}</b> · {t('უფასო ლოდინი')} {o.wait.free} {t('წთ')} · {t('შემდეგ')} {gel(o.wait.perMin)}/{t('წთ')}
           {o.wait.waited > o.wait.free * 60 && <> · <b>+{gel(Math.ceil(o.wait.waited / 60 - o.wait.free) * o.wait.perMin)}</b></>}</p>}
-        {o.scheduled_at && <p><b>🕑 {when(o.scheduled_at)}</b></p>}
+        {o.scheduled_at && <p><b>🕑 {stamp(o.scheduled_at)}</b></p>}
         {o.status === 'searching' && <div className="radar" aria-hidden="true"><img src="/img/eco.webp" alt="" /></div>}
         {o.driver_name && !['cancelled', 'expired'].includes(o.status) && (
           <div className="driver">

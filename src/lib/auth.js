@@ -46,6 +46,14 @@ export async function requireDriver(req) {
   if (!d) fail(401, 'შედი სისტემაში');
   return d;
 }
+export async function endOtherSessions(req, driverId) {
+  await q('DELETE FROM sessions WHERE driver_id=$1 AND token_hash<>$2', [driverId, sha(readCookie(req, 'driver') ?? '')]);
+}
+// დაბლოკილ მძღოლს მხოლოდ უკვე დაწყებული მგზავრობის დასრულება შეუძლია (მგზავრი მანქანაშია).
+export async function canWork(d) {
+  if (d.status === 'approved') return true;
+  return d.status === 'blocked' && (await q(`SELECT 1 FROM orders WHERE driver_id=$1 AND status='ongoing'`, [d.id])).length > 0;
+}
 export async function requireAdmin(req) {
   const token = readCookie(req, 'admin');
   const [s] = token ? await q(

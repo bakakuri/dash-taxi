@@ -21,17 +21,35 @@ function sameOrigin(req) {
   try { return new URL(origin).host === host; } catch { return false; }
 }
 
+// ლიმიტს გადაცილებული მოთხოვნა ბოლომდე აღარ იკითხება, რომ დიდმა ტანმა მეხსიერება არ აავსოს.
+async function readText(req, limit) {
+  const big = () => fail(413, 'ძალიან დიდი მოთხოვნა');
+  if (Number(req.headers.get('content-length')) > limit) big();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.body ?? []) {
+    if ((size += chunk.length) > limit) big();
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+// ბაზა NUL სიმბოლოს ვერ ინახავს.
+const clean = (key, value) => {
+  if (typeof value === 'string' && value.includes('\0')) throw new Error('nul');
+  return value;
+};
+
 // ყველა API მარშრუტის საერთო გარსი: JSON პასუხი, შეცდომები, CSRF-ის დაცვა.
-export function route(handler, { limit = 4000 } = {}) {
+export function route(handler, { limit = 16_000 } = {}) {
   return async (req, ctx) => {
     try {
       let body = {};
+      if (req.url.includes('%00')) fail(400, 'არასწორი მოთხოვნა');
       if (req.method === 'POST') {
         if (!sameOrigin(req)) fail(403, 'არასწორი წყარო');
         if (!req.headers.get('content-type')?.includes('application/json')) fail(415, 'საჭიროა JSON');
-        const text = await req.text();
-        if (text.length > limit) fail(413, 'ძალიან დიდი მოთხოვნა');
-        try { body = JSON.parse(text || '{}') ?? {}; } catch { fail(400, 'არასწორი JSON'); }
+        const text = await readText(req, limit);
+        try { body = JSON.parse(text || '{}', clean) ?? {}; } catch { fail(400, 'არასწორი JSON'); }
       }
       const params = ctx?.params ? await ctx.params : {};
       const out = await handler({ req, body, params, query: new URL(req.url).searchParams });

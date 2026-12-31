@@ -5,7 +5,9 @@ import { requireAdmin, hashPassword } from '@/lib/auth';
 import { createOrder } from '@/lib/orders';
 import { DEFAULTS, getSettings } from '@/lib/settings';
 import { parseWindows } from '@/lib/surge';
-import { overdueSql, payHour } from '@/lib/money';
+import { overdueSql, balanceSql, payHour } from '@/lib/money';
+import { dispatch } from '@/lib/dispatch';
+import { CAN_SERVE } from '@/lib/pricing';
 import { phone, point, text } from '@/lib/validate';
 
 const int = (v, name, min = 0, max = 10_000_000) => {
@@ -27,18 +29,21 @@ const code = (v) => {
 
 const ACTIONS = {
   async settings(b) {
+    const save = [];
+    // ჯერ ყველა მოწმდება, მერე ინახება: ერთი შეცდომა ნახევარს არ შეინახავს.
     for (const key of Object.keys(DEFAULTS)) {
       if (b[key] === undefined) continue;
       const v = String(b[key]).trim().slice(0, 200);
-      if (!['dispatcher_phone', 'company_name', 'company_id', 'company_address', 'company_email', 'surge_windows'].includes(key) && !(Number(v) >= 0)) fail(400, 'არასწორი რიცხვი');
+      if (!['dispatcher_phone', 'company_name', 'company_id', 'company_address', 'company_email', 'surge_windows'].includes(key) && !(Number(v) >= 0 && Number(v) <= 10_000_000)) fail(400, 'არასწორი რიცხვი');
       if (key === 'surge_windows' && !parseWindows(v)) fail(400, 'პიკის საათები ჩაწერე ასე: 08:00-10:00=1.3, 17:00-19:00=1.5');
       if (key === 'surge_now' && (Number(v) < 1 || Number(v) > 3)) fail(400, 'კოეფიციენტი 1-დან 3-მდე');
       if (key === 'pay_hour' && !(Number.isInteger(Number(v)) && Number(v) <= 23)) fail(400, 'საათი 0-დან 23-მდე');
       if (key === 'vip_radius_km' && Number(v) > 5) fail(400, 'VIP რადიუსი მაქსიმუმ 5 კმ');
       if (key === 'missed_limit' && !(Number.isInteger(Number(v)) && Number(v) <= 20)) fail(400, 'გამოტოვებული შეთავაზებები: 0-დან 20-მდე');
       if (key === 'commission_percent' && Number(v) > 50) fail(400, 'საკომისიო მაქსიმუმ 50%');
-      await q('INSERT INTO settings VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, v]);
+      save.push([key, v]);
     }
+    for (const row of save) await q('INSERT INTO settings VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', row);
   },
   async 'place.save'(b) {
     if (!['village', 'landmark', 'city', 'airport'].includes(b.kind)) fail(400, 'აირჩიე ტიპი');
@@ -72,17 +77,31 @@ const ACTIONS = {
   async 'fee.forgive'(b) { await q('DELETE FROM fees WHERE id=$1 AND paid_at IS NULL AND paid_order IS NULL', [int(b.id, 'id')]); },
   async 'address.delete'(b) { await q(`DELETE FROM addresses WHERE id=$1 AND source <> 'osm'`, [int(b.id, 'id', 0, 2_000_000_000)]); },
   async 'order.assign'(b) {
+    const s = await getSettings(), driver = int(b.driver, 'მძღოლი'), limit = Number(s.debt_limit) || 0;
     try {
-      const [{ overdue }] = await q(`SELECT ${overdueSql('$1', payHour(await getSettings()))} AS overdue`, [int(b.driver, 'მძღოლი')]);
+      const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', payHour(s))} AS overdue, ${balanceSql('$1')} AS balance`, [driver]);
       if (overdue) fail(409, 'მძღოლს საკომისიო აქვს გადასახდელი');
+      if (limit && balance < -limit) fail(409, 'მძღოლის დავალიანება ლიმიტს აჭარბებს');
       const rows = await q(`UPDATE orders SET status='assigned', driver_id=d.id, accepted_at=now(), offered_to=NULL, queued=false
         FROM drivers d WHERE orders.id=$1 AND orders.status='searching' AND d.id=$2 AND d.status='approved' RETURNING orders.id`,
-      [int(b.id, 'id'), int(b.driver, 'მძღოლი')]);
+      [int(b.id, 'id'), driver]);
       if (!rows.length) fail(409, 'შეკვეთა აღარ არის თავისუფალი');
+      // ამ მძღოლისთვის გაგზავნილი სხვა შეთავაზება შემდეგს გადაეცემა.
+      await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [driver]);
+      await dispatch(true);
     } catch (e) {
       if (e.code === '23505') fail(409, 'მძღოლს უკვე აქვს შეკვეთა');
       throw e;
     }
+  },
+  // კლასს მძღოლი რეგისტრაციისას თვითონ ირჩევს; ადმინი ასწორებს.
+  async 'driver.class'(b) {
+    if (!Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
+    const id = int(b.id, 'id');
+    const rows = await q('UPDATE drivers SET class=$2 WHERE id=$1 RETURNING id', [id, b.class]);
+    if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
+    await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [id]);
+    await dispatch(true);
   },
   async 'driver.vip'(b) {
     const rows = await q('UPDATE drivers SET vip=$2 WHERE id=$1 RETURNING id', [int(b.id, 'id'), !!b.vip]);
@@ -108,4 +127,4 @@ export const POST = route(async ({ req, body }) => {
   await requireAdmin(req);
   if (!Object.hasOwn(ACTIONS, body.action)) fail(400, 'უცნობი მოქმედება');
   return ACTIONS[body.action](body);
-}, { limit: 8000 });
+}, { limit: 32_000 });

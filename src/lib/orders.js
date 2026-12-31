@@ -69,9 +69,9 @@ async function place(body, code, admin) {
     AND status IN ('searching','assigned','arrived','ongoing')`, [tel]);
   if (!scheduled && active >= max) fail(409, 'ამ ნომერზე აქტიური შეკვეთების ლიმიტი შევსებულია');
   // გადაუხდელი გაუქმების საფასური ემატება ნაღდ შეკვეთას; მგზავრმა უნდა დაადასტუროს.
-  let debt = 0;
-  if (!company && !scheduled) {
-    [{ debt }] = await q(`SELECT COALESCE(sum(amount),0)::int AS debt FROM fees
+  let debt = 0, owed = null;
+  if (!company) {
+    [{ debt, owed }] = await q(`SELECT COALESCE(sum(amount),0)::int AS debt, array_agg(id) AS owed FROM fees
       WHERE phone=$1 AND paid_at IS NULL AND paid_order IS NULL`, [tel]);
     if (debt && !admin && Number(body.acceptDebt) !== debt) {
       fail(409, 'ამ ნომერზე გადაუხდელი გაუქმების საფასურია. ის ფასს დაემატება, დაადასტურე თავიდან.', { debt });
@@ -92,11 +92,11 @@ async function place(body, code, admin) {
       fromLabel, trip.from.lat, trip.from.lon,
       trip.kind === 'hourly' ? `${trip.hours} საათი მძღოლით` : text(body.to?.label, 'სად', 160), trip.to.lat, trip.to.lon,
       JSON.stringify(trip.stops), optional(body.comment, 200), JSON.stringify(details), trip.promo, tariff.discount,
-      company?.id ?? null, trip.distanceM, trip.durationS, tariff.price + debt, name, tel, trip.surge, debt]);
+      company?.id ?? null, trip.distanceM, trip.durationS, tariff.price + debt, name, tel, tariff.fixed ? 1 : trip.surge, debt]);
   } catch (e) {
     if (trip.promo) await q('UPDATE promos SET used=used-1 WHERE code=$1', [trip.promo]);
     throw e;
   }
-  if (debt) await q('UPDATE fees SET paid_order=$2 WHERE phone=$1 AND paid_at IS NULL AND paid_order IS NULL', [tel, id]);
+  if (debt) await q('UPDATE fees SET paid_order=$2 WHERE id = ANY($1::int[])', [owed, id]);
   return { token, id };
 }

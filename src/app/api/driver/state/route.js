@@ -18,13 +18,15 @@ export const GET = route(async ({ req }) => {
   const me = { name: d.name, car: d.car, plate: d.plate, class: d.class, status: d.status, online: d.online, located: d.lat != null,
     vip: d.vip, paused: !d.online && missedLimit(s) > 0 && d.missed >= missedLimit(s) ? d.missed : 0 };
   const docs = (await q('SELECT kind FROM driver_docs WHERE driver_id=$1', [d.id])).map((r) => r.kind);
-  if (d.status !== 'approved') return { me, docs, order: null, next: null, available: [], trips: [], rating: null };
-
   const mine = await q(
     `SELECT ${FIELDS},queued,customer_name,customer_phone, ${PASSENGER} AS passenger,
        EXTRACT(EPOCH FROM now() - GREATEST(arrived_at, scheduled_at))::int AS waited,
        (SELECT count(*)::int FROM messages m WHERE m.order_id=o.id AND m.sender='passenger') AS messages
      FROM orders o WHERE driver_id=$1 AND status IN ('assigned','arrived','ongoing')`, [d.id]);
+  // დაუდასტურებელს შეკვეთები არ ეჩვენება; დაბლოკილს — მხოლოდ უკვე დაწყებული მგზავრობა.
+  if (d.status !== 'approved' && !mine.some((o) => d.status === 'blocked' && o.status === 'ongoing')) {
+    return { me, docs, order: null, next: null, available: [], trips: [], rating: null, dispatcher: s.dispatcher_phone };
+  }
   const order = mine.find((o) => !o.queued) ?? null;
   const next = mine.find((o) => o.queued) ?? null;
 

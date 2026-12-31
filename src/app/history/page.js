@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
 import { useT } from '@/lib/i18n';
+import { stamp } from '@/lib/client';
 
 export default function HistoryPage() {
   const { t } = useT();
@@ -17,7 +18,7 @@ export default function HistoryPage() {
       {list.map((o) => (
         <a className="job link-card" key={o.token} href={`/order/${o.token}`}>
           <b>{o.from}{o.to && ` → ${o.to}`}</b>
-          <p className="meta">{new Date(o.at).toLocaleString('ka-GE')}</p>
+          <p className="meta">{stamp(o.at)}</p>
         </a>
       ))}
       <a className="btn" href="/">{t('ახალი შეკვეთა')}</a>
