@@ -14,6 +14,8 @@ export const GET = route(async ({ req }) => {
       FROM companies c ORDER BY c.name`),
     fees: await q(`SELECT id,phone,amount,(paid_order IS NOT NULL) AS added, to_char(created_at AT TIME ZONE 'Asia/Tbilisi','DD.MM HH24:MI') AS at
       FROM fees WHERE paid_at IS NULL ORDER BY id DESC LIMIT 200`),
+    addresses: await q(`SELECT a.id,a.name,a.city,a.lat,a.lon,d.name AS driver FROM addresses a LEFT JOIN drivers d ON d.id=a.driver_id
+      WHERE a.source <> 'osm' ORDER BY a.id DESC LIMIT 200`),
     blocked: await q('SELECT phone,reason FROM blocked_phones ORDER BY created_at DESC'),
   };
 });

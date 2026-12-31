@@ -1,6 +1,7 @@
 // გარე რუკის სერვისები. მისამართები გარემოს ცვლადებით იცვლება (იხ. .env.example).
 const PHOTON = () => process.env.PHOTON_URL || 'https://photon.komoot.io';
-const OSRM = () => process.env.OSRM_URL || 'https://router.project-osrm.org';
+// მარშრუტი: ჯერ საკუთარი სერვერი (docker-ის „osrm“), თუ არ არის — საჯარო.
+const ENGINES = () => (process.env.OSRM_URL ? [process.env.OSRM_URL] : ['http://osrm:5000', 'https://router.project-osrm.org']);
 
 const cache = (globalThis.__dtGeo ??= new Map());
 // სავსე მეხსიერებიდან მხოლოდ ყველაზე ძველი ამოვარდება.
@@ -16,6 +17,20 @@ async function getJson(url) {
   const data = await res.json();
   remember(url, data, 3600_000);
   return data;
+}
+
+async function osrm(path) {
+  let last;
+  for (const base of ENGINES()) {
+    try { return await getJson(base + path); } catch (e) { last = e; }
+  }
+  throw last;
+}
+
+// უახლოესი სამანქანო გზა: ქუჩის სახელი და მანძილი მეტრებში.
+export async function nearest({ lat, lon }) {
+  const w = (await osrm(`/nearest/v1/driving/${lon.toFixed(5)},${lat.toFixed(5)}?number=1`)).waypoints[0];
+  return { name: w.name || '', distance: w.distance };
 }
 
 const label = (p) => [...new Set([p.name, [p.street, p.housenumber].filter(Boolean).join(' '), p.city || p.county]
@@ -46,7 +61,7 @@ export async function directions(...points) {
   if (hit && hit.until > Date.now()) return hit.data;
   let route;
   try {
-    const data = await getJson(`${OSRM()}/route/v1/driving/${coords}?overview=simplified&geometries=geojson`);
+    const data = await osrm(`/route/v1/driving/${coords}?overview=simplified&geometries=geojson`);
     const r = data.routes[0];
     route = { distanceM: Math.round(r.distance), durationS: Math.round(r.duration),
       path: r.geometry.coordinates.map(([lon, lat]) => [lat, lon]), estimated: false };
@@ -59,25 +74,27 @@ export async function directions(...points) {
   return route;
 }
 
-// მარშრუტი ნავიგაციისთვის: ზუსტი ხაზი და ყველა მანევრი. სერვისის გარეშე მხოლოდ მიმართულება რჩება.
+// მარშრუტი ნავიგაციისთვის: ზუსტი ხაზი და ყველა მანევრი, ალტერნატივებიანად. სერვისის გარეშე მხოლოდ მიმართულება რჩება.
 export async function navigate(points) {
   const coords = points.map((p) => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(';');
   try {
-    const data = await getJson(`${OSRM()}/route/v1/driving/${coords}?steps=true&overview=full&geometries=geojson`);
-    const r = data.routes[0];
-    const steps = r.legs.flatMap((leg, i) => leg.steps
-      // შუალედურ გაჩერებაზე „მიხვედით/დაიწყეთ“ წყვილს ერთ ნიშნულად ვტოვებთ.
-      .filter((s) => !(i > 0 && s.maneuver.type === 'depart'))
-      .map((s) => ({
-        distance: s.distance, duration: s.duration, name: s.name || s.ref || '',
-        type: s.maneuver.type, modifier: s.maneuver.modifier, exit: s.maneuver.exit,
-        stop: s.maneuver.type === 'arrive' && i < r.legs.length - 1,
-        lanes: s.intersections?.[0]?.lanes?.map((l) => ({ valid: l.valid, turns: l.indications })),
-      })));
-    return { path: r.geometry.coordinates, steps, distanceM: Math.round(r.distance), durationS: Math.round(r.duration), estimated: false };
+    const alternatives = points.length === 2 ? '&alternatives=true' : '';
+    const data = await osrm(`/route/v1/driving/${coords}?steps=true&overview=full&geometries=geojson${alternatives}`);
+    return data.routes.map((r) => ({
+      path: r.geometry.coordinates, distanceM: Math.round(r.distance), durationS: Math.round(r.duration), estimated: false,
+      steps: r.legs.flatMap((leg, i) => leg.steps
+        // შუალედურ გაჩერებაზე „მიხვედით/დაიწყეთ“ წყვილს ერთ ნიშნულად ვტოვებთ.
+        .filter((s) => !(i > 0 && s.maneuver.type === 'depart'))
+        .map((s) => ({
+          distance: s.distance, duration: s.duration, name: s.name || s.ref || '',
+          type: s.maneuver.type, modifier: s.maneuver.modifier, exit: s.maneuver.exit,
+          stop: s.maneuver.type === 'arrive' && i < r.legs.length - 1,
+          lanes: s.intersections?.[0]?.lanes?.map((l) => ({ valid: l.valid, turns: l.indications })),
+        }))),
+    }));
   } catch {
     const path = points.map((p) => [p.lon, p.lat]);
     const km = points.slice(1).reduce((sum, p, i) => sum + straightKm(points[i], p), 0);
-    return { path, steps: [], distanceM: Math.round(km * 1000), durationS: Math.round((km / 30) * 3600), estimated: true };
+    return [{ path, steps: [], distanceM: Math.round(km * 1000), durationS: Math.round((km / 30) * 3600), estimated: true }];
   }
 }

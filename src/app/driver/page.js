@@ -119,6 +119,29 @@ function Offer({ offer, onAccept, onSkip }) {
   );
 }
 
+// მისამართი იწერება იმ წერტილში, სადაც მძღოლი დგას გახსნისას.
+function AddAddress({ at, onClose }) {
+  const [point] = useState(() => ({ lat: at.lat, lon: at.lon }));
+  const [note, setNote] = useState('');
+  const save = async (e) => {
+    e.preventDefault();
+    try { await api('/api/driver/addresses', { ...point, name: e.target.name.value }); onClose(); }
+    catch (err) { setNote(err.message); }
+  };
+  return (
+    <div className="search-screen">
+      <form className="box" onSubmit={save}>
+        <h2>მისამართის ჩაწერა</h2>
+        <p className="meta">შეინახება იქ, სადაც ახლა დგახარ, და ყველას ძებნაში გამოჩნდება.</p>
+        <input name="name" autoFocus placeholder="ქუჩა და ნომერი, ან ადგილის სახელი" aria-label="მისამართის სახელი" minLength={2} maxLength={80} required />
+        <button className="btn">შენახვა</button>
+        <button type="button" className="link" onClick={onClose}>გაუქმება</button>
+        {note && <p className="error" role="alert">{note}</p>}
+      </form>
+    </div>
+  );
+}
+
 function DriverApp({ data, offline, reload }) {
   const { me, docs, order, next, available, today, trips, rating, balance, overdue, payHour, wait, dispatcher } = data;
   const { data: config } = usePoll('/api/config', 600_000);
@@ -134,6 +157,7 @@ function DriverApp({ data, offline, reload }) {
   const [view, setView] = useState(null);
   const [height, setHeight] = useState(200);
   const [tick, setTick] = useState(0);
+  const [adding, setAdding] = useState(false);
   const [guide, setGuide] = useState(null); // 'order' | 'search' | {lat,lon,label}
   const sheet = useRef(null), sent = useRef(0), audio = useRef(null);
   const online = me.online;
@@ -160,7 +184,7 @@ function DriverApp({ data, offline, reload }) {
     if (!navigator.geolocation) return;
     let last = null;
     sent.current = 0; // ხაზზე ჩართვისთანავე იგზავნება პირველი მდებარეობა
-    const send = () => { if (online && last) api('/api/driver/location', { lat: last.lat, lon: last.lon }).catch(() => {}); };
+    const send = () => { if (online && last) api('/api/driver/location', { lat: last.lat, lon: last.lon, speed: last.speed, heading: last.heading }).catch(() => {}); };
     const watch = navigator.geolocation.watchPosition((g) => {
       const next = { lat: g.coords.latitude, lon: g.coords.longitude };
       next.heading = g.coords.heading ?? (last && bearing(last, next)) ?? last?.heading ?? 0;
@@ -296,6 +320,7 @@ function DriverApp({ data, offline, reload }) {
         <div className="drive-tools">
           {pickup && <button className="round" onClick={() => setView('overview')} aria-label="მთელი მარშრუტი">⤢</button>}
           {!order && <button className="round" onClick={() => setGuide('search')} aria-label="ნავიგაცია">🧭</button>}
+          {pos && <button className="round" onClick={() => setAdding(true)} aria-label="მისამართის ჩაწერა">📍</button>}
           <button className="round" onClick={() => setView('follow')} aria-label="ჩემი მდებარეობა">◎</button>
         </div>
         <section className="drive-sheet" ref={sheet}>
@@ -374,6 +399,7 @@ function DriverApp({ data, offline, reload }) {
         </section>
       </div>
 
+      {adding && <AddAddress at={pos} onClose={() => setAdding(false)} />}
       {guide === 'search' && <NavSearch me={pos} onClose={() => setGuide(null)} onPick={setGuide} />}
       {goal && (
         <Navigator config={config} me={pos} target={goal} audio={audio} onClose={() => setGuide(null)}

@@ -68,6 +68,7 @@ const ACTIONS = {
   async 'block.remove'(b) { await q('DELETE FROM blocked_phones WHERE phone=$1', [String(b.phone)]); },
   async 'order.create'(b) { return { id: (await createOrder(b, { admin: true })).id }; },
   async 'fee.forgive'(b) { await q('DELETE FROM fees WHERE id=$1 AND paid_at IS NULL AND paid_order IS NULL', [int(b.id, 'id')]); },
+  async 'address.delete'(b) { await q(`DELETE FROM addresses WHERE id=$1 AND source <> 'osm'`, [int(b.id, 'id', 0, 2_000_000_000)]); },
   async 'order.assign'(b) {
     try {
       const [{ overdue }] = await q(`SELECT ${overdueSql('$1', payHour(await getSettings()))} AS overdue`, [int(b.driver, 'მძღოლი')]);

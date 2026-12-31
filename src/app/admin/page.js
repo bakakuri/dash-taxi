@@ -303,7 +303,7 @@ function Tariff({ t, run }) {
 }
 
 const MONEY = ['debt_limit', 'wait_per_min', 'cancel_fee']; // ბაზაში თეთრებში ინახება
-function Settings({ settings, blocked, fees, tariffs, run }) {
+function Settings({ settings, blocked, fees, addresses, tariffs, run }) {
   const submit = async (e) => {
     const f = formData(e);
     const money = Object.fromEntries(MONEY.map((k) => [k, tetri(f[k].replace(',', '.'))]));
@@ -356,6 +356,13 @@ function Settings({ settings, blocked, fees, tariffs, run }) {
         <div className="tariffrow" key={f.id}><b>{f.phone}</b><span>{gel(f.amount)} · {f.at}{f.added ? ' · დამატებულია მიმდინარე შეკვეთას' : ''}</span>
           {!f.added && <button className="link" onClick={() => confirm('ჩამოვწეროთ?') && run('/api/admin/manage', { action: 'fee.forgive', id: f.id })}>ჩამოწერა</button>}</div>
       ))}
+      <h2>მძღოლების ჩაწერილი მისამართები</h2>
+      {addresses.length === 0 && <p className="meta">არ არის.</p>}
+      {addresses.map((a) => (
+        <div className="tariffrow" key={a.id}><b>{a.name}</b>
+          <span>{a.city} · {a.driver} · <a href={`https://www.openstreetmap.org/?mlat=${a.lat}&mlon=${a.lon}#map=18/${a.lat}/${a.lon}`} target="_blank" rel="noreferrer">რუკაზე</a></span>
+          <button className="link" onClick={() => confirm('წავშალოთ?') && run('/api/admin/manage', { action: 'address.delete', id: a.id })}>წაშლა</button></div>
+      ))}
       <h2>დაბლოკილი ნომრები</h2>
       <form className="tariffrow" onSubmit={block}>
         <input name="phone" placeholder="5XX XX XX XX" aria-label="ნომერი" required /><input name="reason" placeholder="მიზეზი" aria-label="მიზეზი" />
@@ -399,7 +406,7 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter }) {
       {tab === 'places' && x && <Places tiles={config?.tiles} places={x.places} tariffs={tariffs} run={save} />}
       {tab === 'promos' && x && <Promos promos={x.promos} companies={x.companies} run={save} />}
       {tab === 'reports' && <Reports />}
-      {tab === 'settings' && x && <Settings settings={x.settings} blocked={x.blocked} fees={x.fees} tariffs={tariffs} run={save} />}
+      {tab === 'settings' && x && <Settings settings={x.settings} blocked={x.blocked} fees={x.fees} addresses={x.addresses} tariffs={tariffs} run={save} />}
     </main>
   );
 }

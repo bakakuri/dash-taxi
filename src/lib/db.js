@@ -179,6 +179,16 @@ CREATE TABLE IF NOT EXISTS addresses (
 );
 CREATE INDEX IF NOT EXISTS addresses_text ON addresses USING gin (alt gin_trgm_ops);
 CREATE INDEX IF NOT EXISTS addresses_place ON addresses(lat, lon);
+-- source: 'osm' იმპორტიდან, 'driver' ადგილზე ჩაწერილი (იმპორტი მას არ შლის).
+ALTER TABLE addresses ADD COLUMN IF NOT EXISTS id bigserial;
+ALTER TABLE addresses ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'osm';
+ALTER TABLE addresses ADD COLUMN IF NOT EXISTS driver_id int;
+CREATE INDEX IF NOT EXISTS addresses_own ON addresses(id) WHERE source <> 'osm';
+
+-- საცობები: მძღოლების სიჩქარეები შეკვეთისას (ინახება ერთი საათი).
+CREATE TABLE IF NOT EXISTS probes (cell bigint NOT NULL, dir smallint NOT NULL, speed real NOT NULL, driver_id int NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS probes_cell ON probes(cell, at);
+CREATE INDEX IF NOT EXISTS probes_at ON probes(at);
 `;
 
 async function init() {

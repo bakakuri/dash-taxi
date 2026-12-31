@@ -15,7 +15,7 @@ python3 scripts/addresses.py < "$D/all.geojsonseq" > "$D/addresses.tsv"
 N=$(wc -l < "$D/addresses.tsv")
 [ "$N" -ge "${MIN_ROWS:-5000}" ] || { echo "ძალიან ცოტა ჩანაწერი ($N), ბაზა არ შევცვალე."; exit 1; }
 {
-  echo 'BEGIN; TRUNCATE addresses;'
+  echo "BEGIN; DELETE FROM addresses WHERE source='osm';"
   echo 'COPY addresses(kind,name,alt,city,lat,lon,rank) FROM stdin;'
   cat "$D/addresses.tsv"
   printf '\\.\n'

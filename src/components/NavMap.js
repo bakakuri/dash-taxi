@@ -8,7 +8,19 @@ setWorkerUrl('/maplibre/maplibre-gl-worker.mjs');
 
 const line = (coords) => (coords?.length > 1 ? { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } } : EMPTY);
 const element = (className, html = '') => { const el = document.createElement('div'); el.className = className; el.innerHTML = html; return el; };
-const CAR = '<svg viewBox="0 0 48 48"><path d="M24 4L40 42L24 33L8 42Z"/></svg>';
+// ზემოდან დანახული ტაქსი.
+const CAR = `<svg viewBox="0 0 40 70">
+<rect x="1" y="23" width="6" height="4" rx="2" fill="#f2b705"/><rect x="33" y="23" width="6" height="4" rx="2" fill="#f2b705"/>
+<rect x="5" y="3" width="30" height="64" rx="13" fill="#ffd023" stroke="#fff" stroke-width="2.5"/>
+<rect x="10" y="6.5" width="6" height="3" rx="1.5" fill="#fffbe6"/><rect x="24" y="6.5" width="6" height="3" rx="1.5" fill="#fffbe6"/>
+<path d="M9 23c5-5 17-5 22 0l-2.5 9h-17z" fill="#33415c"/>
+<rect x="10.5" y="34" width="19" height="17" rx="5" fill="#ffe16a"/>
+<rect x="13" y="39" width="14" height="7" rx="2.5" fill="#fff"/><path d="M16 42.5h8" stroke="#33415c" stroke-width="2" stroke-linecap="round"/>
+<path d="M11.5 53h17l1.5 7c-5 3-15 3-20 0z" fill="#33415c"/>
+<rect x="9" y="62" width="6" height="2.5" rx="1.2" fill="#e5484d"/><rect x="25" y="62" width="6" height="2.5" rx="1.2" fill="#e5484d"/>
+</svg>`;
+const many = (pieces) => ({ type: 'FeatureCollection', features: (pieces ?? []).filter((p) => p.coords.length > 1)
+  .map((p) => ({ type: 'Feature', properties: { level: p.level }, geometry: { type: 'LineString', coordinates: p.coords } })) });
 
 // car: {lon,lat,heading,speed}. follow: კამერა მანქანას უკან მიჰყვება.
 export default function NavMap({ config, night, car, done, ahead, turn, pins, follow, onDrag, inset }) {
@@ -29,7 +41,7 @@ export default function NavMap({ config, night, car, done, ahead, turn, pins, fo
   const paint = () => {
     const m = map.current, s = state.current;
     if (!m?.getSource('route')) return;
-    m.getSource('route').setData(line(s.ahead));
+    m.getSource('route').setData(many(s.ahead));
     m.getSource('done').setData(line(s.done));
     m.getSource('turn').setData(line(s.turn));
   };
@@ -87,12 +99,13 @@ export default function NavMap({ config, night, car, done, ahead, turn, pins, fo
   // „მთელი მარშრუტი“: კამერა ზემოდან.
   useEffect(() => {
     const m = map.current;
-    if (m && follow === 'overview' && ahead?.length > 1) {
-      const bounds = ahead.reduce((b, p) => b.extend(p), new LngLatBounds(ahead[0], ahead[0]));
+    const points = ahead?.flatMap((p) => p.coords) ?? [];
+    if (m && follow === 'overview' && points.length > 1) {
+      const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0], points[0]));
       m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); // მიყოლის რეჟიმის დაშორება fitBounds-ს არ უნდა დაემატოს
       m.fitBounds(bounds, { pitch: 0, bearing: 0, padding: { top: 190, bottom: inset + 30, left: 50, right: 70 }, maxZoom: 16 });
     }
-  }, [follow === 'overview', ahead?.length, ready]);
+  }, [follow === 'overview', !!ahead, ready]);
 
   return <div ref={box} className="nav-map" role="application" aria-label="ნავიგაციის რუკა" />;
 }

@@ -4,6 +4,7 @@ import { getSettings } from './settings.js';
 import { CAN_SERVE } from './pricing.js';
 import { inTurn } from './queue.js';
 import { overdueSql, balanceSql, payHour } from './money.js';
+import { prune } from './traffic.js';
 
 export const offerSeconds = (s) => Math.min(120, Math.max(10, Number(s.offer_seconds) || 20));
 const maxRadius = (s) => Number(s.dispatch_radius_km) || 100000;
@@ -17,6 +18,7 @@ export async function tick() {
     globalThis.__dtSwept = Date.now();
     const s = await getSettings();
     await q(`UPDATE drivers d SET online=false WHERE online AND ${overdueSql('d.id', payHour(s))} > 0`);
+    await prune();
   }
   await dispatch();
 }

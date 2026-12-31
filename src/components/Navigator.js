@@ -3,13 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import TurnIcon from './TurnIcon';
 import Swipe from './Swipe';
+import Icon from './Icon';
 import { api } from '@/lib/client';
 import { snap, prepare, meters, instruction, distanceText, spokenDistance } from '@/lib/nav';
 import './navigator.css';
 
 const NavMap = dynamic(() => import('./NavMap'), { ssr: false, loading: () => <div className="nav-map" /> });
 const read = (key, fallback) => (typeof localStorage === 'undefined' ? fallback : localStorage.getItem(key) ?? fallback);
-const darkNow = () => { const h = (new Date().getUTCHours() + 4) % 24; return h >= 19 || h < 7; };
 
 // მარშრუტის ნაჭერი [a, b] მეტრებს შორის.
 function slice(route, a, b) {
@@ -22,13 +22,26 @@ function slice(route, a, b) {
   };
   return [at(a), ...path.filter((_, i) => sums[i] > a && sums[i] < b), at(b)];
 }
+// დარჩენილი გზა ნაჭრებად: საცობიანი მონაკვეთები ცალკე ფერით.
+function pieces(route, from) {
+  const out = [];
+  let at = from;
+  for (const [a, b, level] of route.traffic ?? []) {
+    if (b <= at) continue;
+    if (a > at) out.push({ level: 0, coords: slice(route, at, a) });
+    out.push({ level, coords: slice(route, Math.max(at, a), b) });
+    at = b;
+  }
+  if (at < route.total) out.push({ level: 0, coords: slice(route, at, route.total) });
+  return out;
+}
 const heading = (a, b) => (Math.atan2((b[0] - a[0]) * Math.cos((a[1] * Math.PI) / 180), b[1] - a[1]) * 180) / Math.PI;
 
 export default function Navigator({ config, me, target, stops, title, action, phone, onClose, audio, children }) {
   const [route, setRoute] = useState(null);
   const [problem, setProblem] = useState('');
   const [follow, setFollow] = useState(true);
-  const [night, setNight] = useState(() => { const v = read('dtNight', 'auto'); return v === 'auto' ? darkNow() : v === '1'; });
+  const [night, setNight] = useState(() => read('dtNight', '0') === '1');
   const [mute, setMute] = useState(() => read('dtMute', '0') === '1');
   const [voice, setVoice] = useState(null);
   const [height, setHeight] = useState(150);
@@ -37,7 +50,10 @@ export default function Navigator({ config, me, target, stops, title, action, ph
 
   const stopKey = JSON.stringify(stops ?? []);
   const key = `${target.lat},${target.lon},${stopKey}`;
-  useEffect(() => { passed.current = new Set(); }, [key]);
+  useEffect(() => { passed.current = new Set(); said.current = new Set(); }, [key]);
+
+  // საცობები იცვლება: მარშრუტი რამდენიმე წუთში ერთხელ ახლდება.
+  useEffect(() => { const t = setInterval(() => setAgain((n) => n + 1), 150_000); return () => clearInterval(t); }, [key]);
 
   // მარშრუტი: ახალ მიზანზე და გზიდან გადახვევისას.
   const hasPos = !!me;
@@ -51,7 +67,6 @@ export default function Navigator({ config, me, target, stops, title, action, ph
       if (!live) return;
       segment.current = 0;
       off.current = 0;
-      said.current = new Set();
       setRoute({ ...prepare(r), key, id: Date.now() });
       setProblem(r.estimated ? 'მარშრუტის სერვისი არ პასუხობს: ჩანს მხოლოდ მიმართულება' : '');
       if (r.estimated) retry = setTimeout(() => setAgain((n) => n + 1), 20_000);
@@ -91,7 +106,7 @@ export default function Navigator({ config, me, target, stops, title, action, ph
   const arrived = me && meters([me.lon, me.lat], [target.lon, target.lat]) < 35;
 
   const done = useMemo(() => (current && here ? slice(current, 0, along) : null), [current, along]);
-  const ahead = useMemo(() => (current ? (here ? [here.point, ...current.path.slice(here.index + 1)] : current.path) : null), [current, along]);
+  const ahead = useMemo(() => (current && current.path.length > 1 ? pieces(current, along) : null), [current, along]);
   const turn = useMemo(() => (next && toTurn < 600 && next.type !== 'arrive' ? slice(current, Math.max(0, next.at - 25), Math.min(current.total, next.at + 30)) : null), [current, next?.at, toTurn < 600]);
   const pins = [{ ...target, kind: 'to' }, ...(stops ?? []).map((s) => ({ ...s, kind: 'stop' }))].map(({ lat, lon, kind }) => ({ lat, lon, kind }));
 
@@ -126,11 +141,12 @@ export default function Navigator({ config, me, target, stops, title, action, ph
   useEffect(() => {
     if (!next) return;
     const band = toTurn < 70 ? 'now' : toTurn < 450 ? 'soon' : null;
-    if (!band || said.current.has(`${index}:${band}`)) return;
-    said.current.add(`${index}:${band}`);
-    if (band === 'now') said.current.add(`${index}:soon`);
+    const spot = slice(current, next.at, next.at)[0].map((v) => v.toFixed(3)).join();
+    if (!band || said.current.has(`${spot}:${band}`)) return;
+    said.current.add(`${spot}:${band}`);
+    if (band === 'now') said.current.add(`${spot}:soon`);
     speak(band === 'now' ? instruction(next) : `${spokenDistance(toTurn)} ${instruction(next)}`);
-  }, [index, toTurn < 70, toTurn < 450]);
+  }, [next?.at, toTurn < 70, toTurn < 450]);
   useEffect(() => { if (arrived) speak('დანიშნულების ადგილზე ხართ'); }, [!!arrived]);
 
   useEffect(() => {
@@ -151,13 +167,14 @@ export default function Navigator({ config, me, target, stops, title, action, ph
 
       <div className="nav-head" role="status">
         {arrived ? (
-          <div className="nav-banner arrived"><TurnIcon step={{ type: 'arrive' }} /><div><b>ადგილზე ხარ</b><small>{target.label}</small></div></div>
+          <div className="nav-banner arrived"><i className="nav-turn"><TurnIcon size={40} step={{ type: 'arrive' }} /></i>
+            <div className="nav-text"><b>ადგილზე ხარ</b><small>{target.label}</small></div></div>
         ) : next ? (
-          <div className="nav-banner"><TurnIcon step={next} />
-            <div><b>{distanceText(toTurn)}</b><span>{instruction(next)}</span>{next.name && <small>{next.name}</small>}</div></div>
+          <div className="nav-banner"><i className="nav-turn"><TurnIcon size={40} step={next} /></i>
+            <div className="nav-text"><b>{distanceText(toTurn)}</b><span className="what">{instruction(next)}</span>{next.name && <small>{next.name}</small>}</div></div>
         ) : (
-          <div className="nav-banner"><TurnIcon step={{ type: 'depart' }} />
-            <div><b>{current ? distanceText(left) : '…'}</b><span>{current ? title : me ? 'მარშრუტს ვადგენ' : 'ველოდები GPS-ს'}</span><small>{target.label}</small></div></div>
+          <div className="nav-banner"><i className="nav-turn"><TurnIcon size={40} step={{ type: 'depart' }} /></i>
+            <div className="nav-text"><b>{current ? distanceText(left) : '…'}</b><span className="what">{current ? title : me ? 'მარშრუტს ვადგენ' : 'ველოდები GPS-ს'}</span><small>{target.label}</small></div></div>
         )}
         {lanes && <div className="nav-lanes">{lanes.map((l, i) => (
           <span key={i} className={l.valid ? 'on' : ''}><TurnIcon size={30} step={{ type: 'turn', modifier: l.turns?.[0] === 'none' ? 'straight' : l.turns?.[0] }} /></span>
@@ -170,19 +187,22 @@ export default function Navigator({ config, me, target, stops, title, action, ph
         <div className="nav-tools">
           <span className="nav-speed"><b>{Math.round(me?.speed || 0)}</b><small>კმ/სთ</small></span>
           <span className="nav-buttons">
-            <button onClick={toggleMute} aria-label="ხმა" aria-pressed={!mute}>{mute ? '🔇' : '🔊'}</button>
-            <button onClick={toggleNight} aria-label="ღამის რეჟიმი" aria-pressed={night}>{night ? '☀️' : '🌙'}</button>
-            <button onClick={() => setFollow(follow === 'overview' ? true : 'overview')} aria-label="მთელი მარშრუტი">⤢</button>
-            {follow !== true && <button className="recenter" onClick={() => setFollow(true)} aria-label="ჩემი მდებარეობა">◎</button>}
+            <button onClick={toggleMute} aria-label="ხმა" aria-pressed={!mute}><Icon name={mute ? 'mute' : 'sound'} /></button>
+            <button onClick={toggleNight} aria-label="ღამის რეჟიმი" aria-pressed={night}><Icon name={night ? 'sun' : 'moon'} /></button>
+            <button onClick={() => setFollow(follow === 'overview' ? true : 'overview')} aria-label="მთელი მარშრუტი"><Icon name="overview" /></button>
+            {follow !== true && <button className="recenter" onClick={() => setFollow(true)} aria-label="ჩემი მდებარეობა"><Icon name="locate" /></button>}
           </span>
         </div>
         <section className="nav-panel" ref={panel}>
           {children}
           <div className="nav-summary">
-            <button onClick={onClose} aria-label="ნავიგაციის დახურვა">✕</button>
-            <div><b>{current ? `${Math.max(1, Math.round(seconds / 60))} წთ` : '…'}</b>
-              <small>{current ? `${distanceText(left)} · მისვლა ${eta}` : title}</small></div>
-            {phone ? <a href={`tel:${phone}`} aria-label="დარეკვა">✆</a> : <span />}
+            <button onClick={onClose} aria-label="ნავიგაციის დახურვა"><Icon name="close" /></button>
+            <div>
+              <b>{current ? <em>{Math.max(1, Math.round(seconds / 60))} წთ</em> : '…'}
+                {current?.delayS >= 60 && <span className="late">საცობი +{Math.round(current.delayS / 60)} წთ</span>}</b>
+              <small>{current ? `${distanceText(left)} · მისვლა ${eta}` : title}</small>
+            </div>
+            {phone ? <a href={`tel:${phone}`} aria-label="დარეკვა"><Icon name="phone" /></a> : <span />}
           </div>
           {action && <Swipe key={action.label} label={action.label} onConfirm={action.onConfirm} />}
           <p className="nav-credit">© OpenStreetMap · OpenMapTiles · OpenFreeMap</p>

@@ -1,11 +1,11 @@
 // Dash-ის საკუთარი რუკის სტილი (OpenMapTiles სქემაზე). წარწერები ტელეფონის შრიფტით იხატება, ამიტომ ქართული ყოველთვის ჩანს.
 const THEMES = {
-  day: { land: '#f4f2ed', water: '#9fcbf2', green: '#cdeab9', forest: '#bbe0aa', sand: '#f2e7c2', urban: '#edeae3', building: '#dcd7cd',
-    road: '#ffffff', casing: '#cbc5b8', main: '#ffe59a', mainCasing: '#dfb54a', highway: '#ffca4f', highwayCasing: '#d5941a',
-    path: '#b5ae9f', rail: '#b4afa4', text: '#33343a', soft: '#6f6b63', halo: '#ffffff', border: '#9d8fb5', poi: '#7a63d1' },
-  night: { land: '#171a21', water: '#10304f', green: '#17291f', forest: '#15261d', sand: '#2a2820', urban: '#1b1e26', building: '#2b303c',
-    road: '#3a4150', casing: '#11141a', main: '#59607a', mainCasing: '#11141a', highway: '#8a6d2a', highwayCasing: '#11141a',
-    path: '#454b58', rail: '#3b404c', text: '#e8eaf0', soft: '#9aa1b1', halo: '#14171d', border: '#6d6191', poi: '#a993ff' },
+  day: { land: '#f8f7f3', water: '#c3e2fc', green: '#e0f2d5', forest: '#d5ecca', sand: '#f7f0d8', urban: '#f5f3ee', building: '#e9e6df',
+    road: '#ffffff', casing: '#e3e0d8', main: '#fff3c6', mainCasing: '#eeda9a', highway: '#ffe5a3', highwayCasing: '#e8c265',
+    path: '#d3cdc0', rail: '#d6d2ca', text: '#575963', soft: '#918d85', halo: '#ffffff', border: '#c6bcd9', poi: '#9580e6' },
+  night: { land: '#1f2430', water: '#1b3a5c', green: '#223432', forest: '#20302f', sand: '#2f3036', urban: '#232936', building: '#323a4c',
+    road: '#434b60', casing: '#1a1e29', main: '#5a6384', mainCasing: '#1a1e29', highway: '#8d7438', highwayCasing: '#1a1e29',
+    path: '#4b5264', rail: '#434a5a', text: '#dfe3ee', soft: '#949cb0', halo: '#1f2430', border: '#72679a', poi: '#b29dff' },
 };
 const NAME = ['coalesce', ['get', 'name:ka'], ['get', 'name']];
 const FONT = ['Noto Sans Georgian', 'sans-serif'], BOLD = ['Noto Sans Georgian Bold', 'sans-serif'];
@@ -15,11 +15,12 @@ const zoomed = (...stops) => ['interpolate', ['exponential', 1.6], ['zoom'], ...
 const classes = (...list) => ['match', ['get', 'class'], list, true, false];
 const round = { 'line-cap': 'round', 'line-join': 'round' };
 
-// მარშრუტის ფენები ორივე სტილში ერთია.
+// მარშრუტის ფენები ორივე სტილში ერთია. level: 1 ნელი, 2 საცობი.
+const jam = (free, slow, stuck) => ['match', ['get', 'level'], 2, stuck, 1, slow, free];
 const ROUTE = [
-  { id: 'done', type: 'line', source: 'done', layout: round, paint: { 'line-color': '#93a4c9', 'line-width': zoomed(10, 4, 18, 14) } },
-  { id: 'route-casing', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#0b348f', 'line-width': zoomed(10, 7, 18, 22) } },
-  { id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': '#2f7bff', 'line-width': zoomed(10, 4, 18, 15) } },
+  { id: 'done', type: 'line', source: 'done', layout: round, paint: { 'line-color': '#b7c3da', 'line-width': zoomed(10, 3, 18, 11) } },
+  { id: 'route-casing', type: 'line', source: 'route', layout: round, paint: { 'line-color': jam('#2257c9', '#c77400', '#b3261e'), 'line-width': zoomed(10, 6, 18, 18) } },
+  { id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': jam('#4a8cff', '#ffa928', '#f4514b'), 'line-width': zoomed(10, 4, 18, 13) } },
   { id: 'turn', type: 'line', source: 'turn', layout: round, paint: { 'line-color': '#ffd60a', 'line-width': zoomed(10, 3, 18, 10) } },
 ];
 const geo = () => ({ type: 'geojson', data: EMPTY });
@@ -64,19 +65,19 @@ export function vectorStyle(url, night) {
       road('major', major, c.main, w.major, {}, 6),
       road('top', top, c.highway, w.major, {}, 4),
       { id: 'building', type: 'fill-extrusion', source: 'omt', 'source-layer': 'building', minzoom: 14.5,
-        paint: { 'fill-extrusion-color': c.building, 'fill-extrusion-opacity': 0.9,
+        paint: { 'fill-extrusion-color': c.building, 'fill-extrusion-opacity': 0.55,
           'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14.5, 0, 15.5, ['coalesce', ['get', 'render_height'], 4]],
           'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0] } },
       ...ROUTE,
       { id: 'oneway', type: 'symbol', source: 'omt', 'source-layer': 'transportation', minzoom: 16, filter: ['==', ['get', 'oneway'], 1],
         layout: { 'symbol-placement': 'line', 'symbol-spacing': 90, 'text-field': '→', 'text-font': FONT, 'text-size': 15, 'text-keep-upright': false },
         paint: { 'text-color': c.soft } },
-      label('house', 'housenumber', 11, c.soft, { minzoom: 17, layout: { 'text-field': ['get', 'housenumber'] } }),
+      label('house', 'housenumber', 10, c.soft, { minzoom: 17.6, layout: { 'text-field': ['get', 'housenumber'] } }),
       label('road-name', 'transportation_name', zoomed(13, 11, 18, 16), c.text, { minzoom: 12,
         layout: { 'symbol-placement': 'line', 'text-font': BOLD, 'text-rotation-alignment': 'map', 'text-pitch-alignment': 'viewport' } }),
-      { id: 'poi-dot', type: 'circle', source: 'omt', 'source-layer': 'poi', minzoom: 16, filter: ['<=', ['get', 'rank'], 20],
-        paint: { 'circle-radius': 4, 'circle-color': c.poi, 'circle-stroke-width': 1.5, 'circle-stroke-color': c.halo } },
-      label('poi', 'poi', 11, c.soft, { minzoom: 16, filter: ['<=', ['get', 'rank'], 20], layout: { 'text-anchor': 'top', 'text-offset': [0, 0.6], 'text-max-width': 8 } }),
+      { id: 'poi-dot', type: 'circle', source: 'omt', 'source-layer': 'poi', minzoom: 16.8, filter: ['<=', ['get', 'rank'], 8],
+        paint: { 'circle-radius': 3, 'circle-color': c.poi, 'circle-stroke-width': 1.5, 'circle-stroke-color': c.halo } },
+      label('poi', 'poi', 11, c.soft, { minzoom: 16.8, filter: ['<=', ['get', 'rank'], 8], layout: { 'text-anchor': 'top', 'text-offset': [0, 0.6], 'text-max-width': 8 } }),
       label('peak', 'mountain_peak', 11, c.soft, { minzoom: 11 }),
       label('village', 'place', zoomed(9, 11, 15, 17), c.text, { minzoom: 9, filter: classes('village', 'hamlet', 'suburb', 'neighbourhood') }),
       label('town', 'place', zoomed(6, 12, 14, 22), c.text, { filter: classes('city', 'town'), layout: { 'text-font': BOLD } }),
