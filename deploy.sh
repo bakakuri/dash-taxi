@@ -34,6 +34,11 @@ if [ -n "$(docker compose ps -q db 2>/dev/null)" ]; then ./scripts/backup.sh; fi
 docker compose up -d --build
 docker compose ps
 
+# ყოველი განახლება ძველ აწყობას ტოვებს და 20 GB დისკი ივსება. ვშლით მხოლოდ უსახელო (გამოუყენებელ) image-ებს
+# და build-ქეშს, რომელიც 3 დღეა არ გამოყენებულა. ბაზა, ასლები და რუკის ფაილები არ იშლება.
+docker image prune -f || echo "ძველი image-ების გასუფთავება ვერ მოხერხდა."
+docker builder prune -f --filter until=72h || echo "build-ქეშის გასუფთავება ვერ მოხერხდა."
+
 if grep -q '^COMPOSE_PROFILES=$' .env && command -v caddy >/dev/null; then
   echo "საიტი ჩართულია შიდა პორტზე. დომენის მისაბმელად: ./add-caddy.sh <დომენი> (იხ. README)"
 elif grep -q '^COMPOSE_PROFILES=$' .env; then
