@@ -114,3 +114,93 @@ test('გაუქმება, არასწორი მონაცემ�
   for (let i = 0; i < 10; i++) last = await call('/api/driver/login', { body: { phone: '555999999', password: 'x' } });
   assert.equal(last.status, 429, 'პაროლის გამოცნობა იზღუდება');
 });
+
+test('განახლებები: ფასები, შეკვეთის ტიპები, ჩატი, დოკუმენტები, ადმინი', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const manage = async (body, status = 200) => {
+    const r = await call('/api/admin/manage', { body, cookie: admin });
+    assert.equal(r.status, status, JSON.stringify(r.data));
+    return r.data;
+  };
+  const home = { lat: 41.5953, lon: 44.0914, label: 'წალკა' }, village = { lat: 41.66, lon: 44.0, label: 'სოფელი' };
+  const create = (phone, extra = {}) => call('/api/orders', { body: { from: home, to: village, tariff: 'eco', name: 'ანა', phone, ...extra } });
+
+  // მძღოლი + დოკუმენტი
+  const reg = { name: 'გიო', phone: '555300001', password: 'long-password', car: 'Ford', plate: 'aa-111-aa', class: 'eco' };
+  await call('/api/driver/register', { body: reg });
+  const driver = (await call('/api/driver/login', { body: reg })).cookie;
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200)]).toString('base64');
+  assert.equal((await call('/api/driver/docs', { body: { kind: 'registration', data: jpeg }, cookie: driver })).status, 200);
+  assert.equal((await call('/api/driver/docs', { body: { kind: 'license', data: 'aGVsbG8=' }, cookie: driver })).status, 400);
+  const overview = async () => (await call('/api/admin/overview', { cookie: admin })).data;
+  const me = (await overview()).drivers.find((d) => d.phone === '+995555300001');
+  assert.deepEqual(me.docs, ['registration']);
+  assert.equal((await call(`/api/admin/drivers/${me.id}/docs/registration`, {})).status, 401);
+  assert.equal((await fetch(`${BASE}/api/admin/drivers/${me.id}/docs/registration`, { headers: { cookie: admin } })).headers.get('content-type'), 'image/jpeg');
+  await call(`/api/admin/drivers/${me.id}`, { body: { status: 'approved' }, cookie: admin });
+  await call('/api/driver/location', { body: { online: true, lat: home.lat, lon: home.lon }, cookie: driver });
+  assert.equal((await call(`/api/nearby?lat=${home.lat}&lon=${home.lon}`)).data.cars.length > 0, true);
+
+  // ფიქსირებული ფასი, პრომო, გაჩერება, საათობრივი, მიწოდება
+  await manage({ action: 'place.save', kind: 'village', name: 'ტესტსოფელი', lat: village.lat, lon: village.lon, prices: { eco: 1100 } });
+  await manage({ action: 'promo.save', code: 'TEST10', percent: 10, amount: 0, max_uses: 1 });
+  const quote = async (extra = {}) => (await call('/api/quote', { body: { from: home, to: village, ...extra } })).data;
+  assert.equal((await quote()).tariffs[0].price, 1100);
+  assert.equal((await quote({ from: village, to: home })).tariffs[0].fixed, true);
+  assert.equal((await quote({ promo: 'test10' })).tariffs[0].price, 990);
+  assert.equal((await quote({ stops: [{ lat: 41.61, lon: 44.1, label: 'შუა' }] })).tariffs[0].fixed, false);
+  assert.equal((await quote({ kind: 'hourly', hours: 3 })).tariffs[0].price, 6000);
+  assert.equal((await create('555400001', { kind: 'delivery' })).status, 400);
+
+  // კომპანიის ლიმიტი და დაბლოკილი ნომერი
+  await manage({ action: 'company.save', name: 'შპს ტესტი', code: 'CORP1', monthly_limit: 500 });
+  assert.equal((await create('555400002', { companyCode: 'corp1' })).status, 409);
+  await manage({ action: 'block.add', phone: '555400003' });
+  assert.equal((await create('555400003')).status, 403);
+
+  // წინასწარი შეკვეთა
+  const later = await create('555400004', { scheduledAt: new Date(Date.now() + 2 * 86400_000).toISOString() });
+  assert.equal((await call(`/api/orders/${later.data.token}`)).data.status, 'scheduled');
+  assert.equal((await call(`/api/orders/${later.data.token}/cancel`, { body: {} })).status, 200);
+
+  // შეკვეთა → მიბმა ადმინიდან → ჩატი → გაზიარება → საკომისიო → შეფასება
+  await manage({ action: 'settings', commission_percent: '10' });
+  const made = await create('555400005', { promo: 'TEST10', comment: 'ჭიშკართან' });
+  assert.equal(made.status, 200);
+  assert.equal((await create('555400006', { promo: 'TEST10' })).status, 400);
+  const id = (await overview()).orders.find((o) => o.customer_phone === '+995555400005').id;
+  await manage({ action: 'order.assign', id, driver: me.id });
+  const token = made.data.token;
+  assert.equal((await call(`/api/orders/${token}/messages`, { body: { body: 'გამარჯობა' } })).status, 200);
+  assert.equal((await call(`/api/driver/orders/${id}/messages`, { body: { body: 'მოვდივარ' }, cookie: driver })).status, 200);
+  assert.equal((await call(`/api/orders/${token}/messages`)).data.messages.length, 2);
+  const order = (await call(`/api/orders/${token}`)).data;
+  const shared = (await call(`/api/share/${order.share_token}`)).data;
+  assert.equal(shared.driver_name, 'გიო');
+  assert.equal(JSON.stringify(shared).includes('555'), false);
+  for (const action of ['arrived', 'start', 'complete']) {
+    assert.equal((await call(`/api/driver/orders/${id}`, { body: { action }, cookie: driver })).status, 200);
+  }
+  assert.equal((await call(`/api/driver/orders/${id}`, { body: { action: 'rate', stars: 4 }, cookie: driver })).status, 200);
+  let state = (await call('/api/driver/state', { cookie: driver })).data;
+  assert.equal(state.balance, -99);
+  assert.equal(state.today.week, 990);
+  await manage({ action: 'driver.payment', id: me.id, amount: 500 });
+  state = (await call('/api/driver/state', { cookie: driver })).data;
+  assert.equal(state.balance, 401);
+
+  // პაროლის შეცვლა და აღდგენა
+  assert.equal((await call('/api/driver/password', { body: { old: 'wrong', password: 'another-pass' }, cookie: driver })).status, 400);
+  assert.equal((await call('/api/driver/password', { body: { old: 'long-password', password: 'another-pass' }, cookie: driver })).status, 200);
+  const { password } = await manage({ action: 'driver.reset', id: me.id });
+  assert.equal((await call('/api/driver/state', { cookie: driver })).status, 401);
+  assert.equal((await call('/api/driver/login', { body: { phone: reg.phone, password } })).status, 200);
+
+  // ადმინის დანარჩენი მონაცემები, დაცვა
+  const data = (await call('/api/admin/data', { cookie: admin })).data;
+  assert.equal(data.places.length >= 14, true);
+  assert.equal(data.promos[0].used, 1);
+  assert.equal((await call('/api/admin/reports', { cookie: admin })).data.drivers.length >= 1, true);
+  for (const path of ['/api/admin/data', '/api/admin/reports']) assert.equal((await call(path)).status, 401);
+  assert.equal((await call('/api/admin/manage', { body: { action: 'settings' } })).status, 401);
+});

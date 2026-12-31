@@ -40,6 +40,64 @@ INSERT INTO tariffs (id,name,sort,base,per_km,per_min,min_price) VALUES
   ('business','ბიზნესი',3,600,140,35,1500),
   ('van','მინივენი',4,500,120,30,1200)
 ON CONFLICT (id) DO NOTHING;
+
+-- შემდგომი დამატებები. ყველა ბრძანება განმეორებით გაშვებას უძლებს.
+ALTER TABLE tariffs ADD COLUMN IF NOT EXISTS hourly int;
+UPDATE tariffs SET hourly = CASE id WHEN 'eco' THEN 2000 WHEN 'comfort' THEN 2500 WHEN 'business' THEN 4500 ELSE 3500 END
+  WHERE hourly IS NULL;
+ALTER TABLE orders
+  ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'taxi',
+  ADD COLUMN IF NOT EXISTS scheduled_at timestamptz,
+  ADD COLUMN IF NOT EXISTS stops jsonb NOT NULL DEFAULT '[]',
+  ADD COLUMN IF NOT EXISTS comment text,
+  ADD COLUMN IF NOT EXISTS details jsonb NOT NULL DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS promo text,
+  ADD COLUMN IF NOT EXISTS discount int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS company_id int,
+  ADD COLUMN IF NOT EXISTS passenger_rating int,
+  ADD COLUMN IF NOT EXISTS share_token text UNIQUE;
+ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_status_check;
+ALTER TABLE orders ADD CONSTRAINT orders_status_check
+  CHECK (status IN ('scheduled','searching','assigned','arrived','ongoing','completed','cancelled','expired'));
+CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value text NOT NULL);
+CREATE TABLE IF NOT EXISTS places (
+  id serial PRIMARY KEY, kind text NOT NULL CHECK (kind IN ('village','landmark','city','airport')),
+  name text NOT NULL, lat double precision NOT NULL, lon double precision NOT NULL, prices jsonb NOT NULL DEFAULT '{}'
+);
+CREATE UNIQUE INDEX IF NOT EXISTS places_name ON places(kind, name);
+CREATE TABLE IF NOT EXISTS blocked_phones (phone text PRIMARY KEY, reason text, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS promos (
+  code text PRIMARY KEY, percent int NOT NULL DEFAULT 0, amount int NOT NULL DEFAULT 0,
+  max_uses int NOT NULL DEFAULT 0, used int NOT NULL DEFAULT 0, expires_on date, active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE IF NOT EXISTS companies (
+  id serial PRIMARY KEY, name text NOT NULL, code text NOT NULL UNIQUE,
+  monthly_limit int NOT NULL DEFAULT 0, active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id serial PRIMARY KEY, order_id int NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  sender text NOT NULL CHECK (sender IN ('passenger','driver')), body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS messages_order ON messages(order_id);
+CREATE TABLE IF NOT EXISTS driver_docs (
+  driver_id int NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  kind text NOT NULL CHECK (kind IN ('selfie','license','car','registration')),
+  data bytea NOT NULL, uploaded_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (driver_id, kind)
+);
+CREATE TABLE IF NOT EXISTS ledger (
+  id serial PRIMARY KEY, driver_id int NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  order_id int, amount int NOT NULL, note text, created_at timestamptz NOT NULL DEFAULT now()
+);
+-- აეროპორტები და ქალაქები ერთხელ ემატება (კოორდინატები მიახლოებითია, ადმინიდან იცვლება).
+INSERT INTO places (kind,name,lat,lon) SELECT * FROM (VALUES
+  ('airport','თბილისის აეროპორტი',41.6692,44.9547),('airport','ქუთაისის აეროპორტი',42.1767,42.4826),
+  ('airport','ბათუმის აეროპორტი',41.6103,41.5997),('city','თბილისი',41.6934,44.8015),('city','რუსთავი',41.5495,44.9932),
+  ('city','მარნეული',41.4759,44.8089),('city','ახალქალაქი',41.4054,43.4862),('city','ნინოწმინდა',41.2647,43.5909),
+  ('city','ბორჯომი',41.8392,43.3797),('city','ახალციხე',41.6390,42.9826),('city','გორი',41.9842,44.1158),
+  ('city','ქუთაისი',42.2679,42.6946),('city','ბათუმი',41.6461,41.6405)) AS v
+  WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key='seeded_places') ON CONFLICT DO NOTHING;
+INSERT INTO settings VALUES ('seeded_places','1') ON CONFLICT DO NOTHING;
 `;
 
 async function init() {
@@ -61,8 +119,17 @@ export async function q(text, params) {
   return (await pool.query(text, params)).rows;
 }
 
-// ძველი ძებნები იხურება, რომ მძღოლებს და მგზავრებს არ ეკიდოთ.
+// წინასწარი შეკვეთა დანიშნულ დრომდე 30 წუთით ადრე გადადის ძებნაში; ძველი ძებნები იხურება.
 export async function expireOrders() {
+  await q(`UPDATE orders SET status='searching', created_at=now() WHERE id IN (
+             SELECT DISTINCT ON (customer_phone) id FROM orders o
+             WHERE status='scheduled' AND scheduled_at <= now() + interval '30 minutes'
+               AND NOT EXISTS (SELECT 1 FROM orders a WHERE a.customer_phone=o.customer_phone
+                               AND a.status IN ('searching','assigned','arrived','ongoing'))
+             ORDER BY customer_phone, scheduled_at)`)
+    .catch((e) => { if (e.code !== '23505') throw e; }); // პარალელურმა მოთხოვნამ დაასწრო
   await q(`UPDATE orders SET status='expired', finished_at=now()
-           WHERE status='searching' AND created_at < now() - interval '15 minutes'`);
+           WHERE (status='searching' AND created_at < now() - interval '15 minutes'
+                  AND (scheduled_at IS NULL OR scheduled_at < now() - interval '15 minutes'))
+              OR (status='scheduled' AND scheduled_at < now() - interval '15 minutes')`);
 }

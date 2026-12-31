@@ -10,7 +10,7 @@ const arrow = (deg) => L.divIcon({
 });
 
 // view: 'follow' მძღოლს მიჰყვება, 'overview' მთელ მარშრუტს აჩვენებს, 'free' მომხმარებელმა გადაწია.
-export default function DriverMap({ tiles, me, from, to, path, view, bottom, onDrag }) {
+export default function DriverMap({ tiles, me, from, to, stops, path, view, bottom, onDrag }) {
   const box = useRef(null), map = useRef(null), layer = useRef(null), drag = useRef(onDrag), fitted = useRef(''), mode = useRef('');
   drag.current = onDrag;
 
@@ -41,8 +41,9 @@ export default function DriverMap({ tiles, me, from, to, path, view, bottom, onD
     }
     if (from) L.marker([from.lat, from.lon], { icon: pin('from'), keyboard: false }).addTo(layer.current);
     if (to) L.marker([to.lat, to.lon], { icon: pin('to'), keyboard: false }).addTo(layer.current);
+    stops?.forEach((s) => L.marker([s.lat, s.lon], { icon: pin('stop'), keyboard: false }).addTo(layer.current));
     if (me) L.marker([me.lat, me.lon], { icon: arrow(me.heading || 0), keyboard: false, zIndexOffset: 1000 }).addTo(layer.current);
-  }, [me, from, to, path]);
+  }, [me, from, to, stops, path]);
 
   useEffect(() => {
     const m = map.current;

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import Swipe from '@/components/Swipe';
+import Chat from '@/components/Chat';
+import DriverDocs from '@/components/DriverDocs';
 import { api, gel, usePoll } from '@/lib/client';
 import './driver.css';
 
@@ -14,7 +16,9 @@ const STEPS = {
   ongoing: ['complete', 'დასრულება', 'მგზავრობა'],
 };
 const OFFER_SECONDS = 30;
-const nav = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=driving`;
+const KINDS = { airport: 'აეროპორტი', intercity: 'ქალაქთაშორისი', delivery: 'მიწოდება', hourly: 'საათობრივი' };
+const clock = (iso) => new Date(iso).toLocaleString('ka-GE', { timeZone: 'Asia/Tbilisi', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const nav = (p, via = []) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=driving${via.length ? `&waypoints=${via.map((v) => `${v.lat},${v.lon}`).join('%7C')}` : ''}`;
 const km = (m) => `${(m / 1000).toFixed(1)} კმ`;
 
 // მიმართულება ორ წერტილს შორის გრადუსებში; null, თუ მანქანა თითქმის არ განძრეულა.
@@ -73,6 +77,7 @@ export default function DriverPage() {
         <p className="notice">{data.me.status === 'pending'
           ? 'განაცხადი განიხილება. დადასტურების შემდეგ შეძლებ შეკვეთების მიღებას.'
           : 'ანგარიში დაბლოკილია. დაუკავშირდი ადმინისტრატორს.'}</p>
+        {data.me.status === 'pending' && <div className="box"><h3>ატვირთე დოკუმენტები</h3><DriverDocs docs={data.docs} reload={reload} /></div>}
         <button className="link" onClick={async () => { await api('/api/driver/logout', {}).catch(() => {}); reload(); }}>გასვლა</button>
       </main>
     );
@@ -80,8 +85,18 @@ export default function DriverPage() {
   return <DriverApp data={data} offline={error && error.message} reload={reload} />;
 }
 
+function Info({ job }) {
+  if (!job.scheduled_at && !job.stops?.length) return null;
+  return (
+    <p className="note">
+      {job.scheduled_at && <>🕑 {clock(job.scheduled_at)} </>}
+      {job.stops?.length > 0 && <>＋ {job.stops.length} გაჩერება: {job.stops.map((s) => s.label).join(' → ')}</>}
+    </p>
+  );
+}
+
 function DriverApp({ data, offline, reload }) {
-  const { me, order, available, today, trips, rating } = data;
+  const { me, docs, order, available, today, trips, rating, balance } = data;
   const { data: config } = usePoll('/api/config', 600_000);
   const [problem, setProblem] = useState('');
   const [gps, setGps] = useState('');
@@ -89,6 +104,9 @@ function DriverApp({ data, offline, reload }) {
   const [leg, setLeg] = useState(null);
   const [skipped, setSkipped] = useState([]);
   const [done, setDone] = useState(null);
+  const [chat, setChat] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const [note, setNote] = useState('');
   const [menu, setMenu] = useState(false);
   const [view, setView] = useState(null);
   const [height, setHeight] = useState(200);
@@ -100,7 +118,8 @@ function DriverApp({ data, offline, reload }) {
   const job = order ?? offer;
   const toPickup = order?.status === 'assigned';
   const pickup = job && order?.status !== 'ongoing' ? { lat: job.from_lat, lon: job.from_lon } : null;
-  const dest = job && !toPickup ? { lat: job.to_lat, lon: job.to_lon } : null;
+  const dest = job && !toPickup && job.kind !== 'hourly' ? { lat: job.to_lat, lon: job.to_lon } : null;
+  const stops = job && !toPickup ? job.stops : undefined;
   const target = toPickup ? pickup : dest;
 
   // ბრაუზერი ხმას მხოლოდ შეხების შემდეგ უშვებს.
@@ -177,9 +196,9 @@ function DriverApp({ data, offline, reload }) {
   useEffect(() => {
     if (!job) return;
     const a = toPickup || (order?.status === 'ongoing' && pos) ? pos : { lat: job.from_lat, lon: job.from_lon };
-    if (!a) return;
+    if (!a || !target) return;
     let live = true;
-    api('/api/quote', { from: a, to: target }).then((r) => { if (live) setLeg({ key: legKey, ...r }); }).catch(() => {});
+    api('/api/quote', { from: a, to: target, stops }).then((r) => { if (live) setLeg({ key: legKey, ...r }); }).catch(() => {});
     return () => { live = false; };
   }, [legKey, hasPos, tick]);
   const route = leg && leg.key === legKey ? leg : null;
@@ -197,7 +216,7 @@ function DriverApp({ data, offline, reload }) {
   };
   const act = (action) => run(`/api/driver/orders/${order.id}`, { action });
   const step = async () => {
-    const summary = { price: order.price, name: order.customer_name };
+    const summary = { id: order.id, price: order.price, name: order.customer_name, invoice: order.invoice };
     if (await act(STEPS[order.status][0]) && order.status === 'ongoing') setDone(summary);
   };
   const toggle = () => { unlock(); setSkipped([]); run('/api/driver/location', { online: !online }); };
@@ -206,6 +225,18 @@ function DriverApp({ data, offline, reload }) {
     setSkipped((s) => [...s, order.id]);
     await act('release');
   };
+  const changePassword = async (e) => {
+    e.preventDefault();
+    const form = e.target;
+    setNote('');
+    try { await api('/api/driver/password', Object.fromEntries(new FormData(form))); form.reset(); setNote('პაროლი შეიცვალა'); }
+    catch (err) { setNote(err.message); }
+  };
+  // ახალი შეტყობინება მგზავრისგან
+  const unread = order ? Math.max(0, order.messages - seen) : 0;
+  useEffect(() => { setChat(false); setSeen(0); }, [order?.id]);
+  useEffect(() => { if (chat && order) setSeen(order.messages); }, [chat, order?.messages]);
+  useEffect(() => { if (unread && !chat) navigator.vibrate?.(200); }, [order?.messages]);
   const logout = async () => {
     if (online) await run('/api/driver/location', { online: false });
     await run('/api/driver/logout', {});
@@ -214,7 +245,7 @@ function DriverApp({ data, offline, reload }) {
   return (
     <main className="drive" onPointerDown={unlock}>
       <div className="drive-map">
-        <Map tiles={config?.tiles} me={pos} from={pickup} to={dest} path={route?.path}
+        <Map tiles={config?.tiles} me={pos} from={pickup} to={dest} stops={stops} path={route?.path}
           view={view ?? (offer ? 'overview' : 'follow')} bottom={height} onDrag={() => setView('free')} />
       </div>
 
@@ -238,8 +269,12 @@ function DriverApp({ data, offline, reload }) {
             <div className="rise center-text">
               <p className="meta">მგზავრობა დასრულდა · {done.name}</p>
               <p className="price">{gel(done.price)}</p>
-              <p className="meta">აიღე ნაღდი ფული მგზავრისგან</p>
-              <button className="btn" onClick={() => setDone(null)}>გასაგებია</button>
+              <p className="meta">{done.invoice ? 'კორპორატიული შეკვეთა: ფულს ნუ გამოართმევ' : 'აიღე ნაღდი ფული მგზავრისგან'}</p>
+              <p className="meta">შეაფასე მგზავრი</p>
+              <div className="stars">{[1, 2, 3, 4, 5].map((n) => (
+                <button key={n} aria-label={`${n}★`} onClick={async () => { await run(`/api/driver/orders/${done.id}`, { action: 'rate', stars: n }); setDone(null); }}>★</button>
+              ))}</div>
+              <button className="btn grey" onClick={() => setDone(null)}>გამოტოვება</button>
             </div>
           ) : order ? (
             <div key={order.status} className="rise">
@@ -251,11 +286,16 @@ function DriverApp({ data, offline, reload }) {
                 <b className="price small">{gel(order.price)}</b>
               </div>
               <p className="address">{order.status === 'ongoing' ? order.to_label : order.from_label}</p>
+              <Info job={order} />
+              {order.details.recipient && <p className="note">📦 {order.details.item} · მიმღები: {order.details.recipient}, <a href={`tel:${order.details.recipientPhone}`}>{order.details.recipientPhone}</a></p>}
+              {order.comment && <p className="note">💬 {order.comment}</p>}
               <div className="actions">
-                <a href={nav(order.status === 'ongoing' ? dest : { lat: order.from_lat, lon: order.from_lon })} target="_blank" rel="noreferrer"><i>➤</i>ნავიგატორი</a>
-                <a href={`tel:${order.customer_phone}`}><i>✆</i>{order.customer_name}</a>
+                <a href={order.status === 'ongoing' ? nav(dest ?? { lat: order.from_lat, lon: order.from_lon }, order.stops) : nav({ lat: order.from_lat, lon: order.from_lon })} target="_blank" rel="noreferrer"><i>➤</i>ნავიგატორი</a>
+                <a href={`tel:${order.customer_phone}`}><i>✆</i>{order.customer_name}{order.passenger ? ` ★${order.passenger}` : ''}</a>
+                <button onClick={() => setChat(!chat)} aria-expanded={chat}><i>✉</i>ჩატი{unread > 0 && <em>{unread}</em>}</button>
                 {order.status !== 'ongoing' && <button onClick={release}><i>✕</i>უარი</button>}
               </div>
+              {chat && <Chat url={`/api/driver/orders/${order.id}/messages`} me="driver" placeholder="შეტყობინება" send="გაგზავნა" />}
               <Swipe key={order.status} label={STEPS[order.status][1]} onConfirm={step} />
             </div>
           ) : offer ? (
@@ -263,12 +303,13 @@ function DriverApp({ data, offline, reload }) {
               <div className="countdown"><i style={{ animationDuration: `${OFFER_SECONDS}s` }} /></div>
               <div className="row">
                 <p className="price">{gel(offer.price)}</p>
-                <span className="chip">{CLASSES.find(([v]) => v === offer.tariff)?.[1]} · ნაღდი</span>
+                <span className="chip">{KINDS[offer.kind] ? `${KINDS[offer.kind]} · ` : ''}{CLASSES.find(([v]) => v === offer.tariff)?.[1]} · {offer.invoice ? 'ინვოისი' : 'ნაღდი'}{offer.passenger ? ` · ★${offer.passenger}` : ''}</span>
               </div>
               <ul className="way">
                 <li><b>{offer.from_label}</b><small>{offer.away_km == null ? 'ასაყვანი' : `შენგან ${offer.away_km.toFixed(1)} კმ`}</small></li>
-                <li><b>{offer.to_label}</b><small>მგზავრობა {km(offer.distance_m)}</small></li>
+                <li><b>{offer.to_label}</b><small>{offer.kind === 'hourly' ? `${offer.hours} საათი` : `მგზავრობა ${km(offer.distance_m)}`}</small></li>
               </ul>
+              <Info job={offer} />
               <button className="btn accept" onClick={() => run(`/api/driver/orders/${offer.id}`, { action: 'accept' })}>მიღება</button>
               <button className="link wide" onClick={() => setSkipped((s) => [...s, offer.id])}>გამოტოვება</button>
             </div>
@@ -301,6 +342,20 @@ function DriverApp({ data, offline, reload }) {
               <div><small>მგზავრობა</small><b>{today.count}</b></div>
               <div><small>რეიტინგი</small><b>{rating?.toFixed(2) ?? '—'}</b></div>
             </div>
+            <div className="tiles">
+              <div><small>7 დღე</small><b>{gel(today.week)}</b></div>
+              <div><small>30 დღე</small><b>{gel(today.month)}</b></div>
+              <div><small>ბალანსი</small><b className={balance < 0 ? 'minus' : ''}>{gel(balance)}</b></div>
+            </div>
+            <details><summary>დოკუმენტები ({docs.length}/4)</summary><DriverDocs docs={docs} reload={reload} /></details>
+            <details><summary>პაროლის შეცვლა</summary>
+              <form className="box" onSubmit={changePassword}>
+                <input type="password" name="old" placeholder="ძველი პაროლი" aria-label="ძველი პაროლი" autoComplete="current-password" required />
+                <input type="password" name="password" placeholder="ახალი პაროლი (მინ. 8)" aria-label="ახალი პაროლი" autoComplete="new-password" minLength={8} required />
+                <button className="btn">შეცვლა</button>
+                {note && <p role="status">{note}</p>}
+              </form>
+            </details>
             <h3>ბოლო მგზავრობები</h3>
             {trips.length === 0 ? <p className="meta">ჯერ არ არის.</p> : (
               <ul className="trips">{trips.map((t) => (

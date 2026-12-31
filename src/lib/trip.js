@@ -1,15 +1,65 @@
 import { q } from './db.js';
 import { directions, straightKm } from './geo.js';
 import { price } from './pricing.js';
-import { point } from './validate.js';
+import { getSettings } from './settings.js';
+import { point, text } from './validate.js';
 import { fail } from './http.js';
 
+export const KINDS = ['taxi', 'airport', 'intercity', 'delivery', 'hourly'];
+const PLACE_RADIUS = { village: 1.5, airport: 1.5, city: 4 };
+
+// ფიქსირებული ფასი მოქმედებს ცენტრსა და სიაში მყოფ სოფელს/ქალაქს/აეროპორტს შორის, ორივე მიმართულებით.
+async function fixedPrices(from, to) {
+  const s = await getSettings();
+  const center = { lat: Number(s.center_lat), lon: Number(s.center_lon) }, radius = Number(s.center_radius_km);
+  const places = await q(`SELECT kind,lat,lon,prices FROM places WHERE kind <> 'landmark' AND prices <> '{}'`);
+  for (const [home, away] of [[from, to], [to, from]]) {
+    if (straightKm(home, center) > radius) continue;
+    const near = places.map((p) => ({ ...p, km: straightKm(p, away) }))
+      .filter((p) => p.km <= PLACE_RADIUS[p.kind]).sort((a, b) => a.km - b.km)[0];
+    if (near) return near.prices;
+  }
+  return {};
+}
+
+export async function findPromo(code) {
+  const c = String(code ?? '').trim().toUpperCase();
+  if (!c) return null;
+  const [p] = await q(`SELECT * FROM promos WHERE code=$1 AND active AND (max_uses=0 OR used<max_uses)
+    AND (expires_on IS NULL OR expires_on >= (now() AT TIME ZONE 'Asia/Tbilisi')::date)`, [c]);
+  return p ?? null;
+}
+export const discountFor = (promo, full) =>
+  !promo ? 0 : Math.min(full, Math.round((full * promo.percent) / 1000) * 10 + promo.amount);
+
 export async function quote(body) {
-  const from = point(body.from, 'საიდან'), to = point(body.to, 'სად');
-  const km = straightKm(from, to);
-  if (km < 0.1) fail(400, 'მისამართები ერთმანეთს ემთხვევა');
-  if (km > 450) fail(400, 'მანძილი ძალიან დიდია');
-  const r = await directions(from, to);
-  const tariffs = await q('SELECT * FROM tariffs WHERE active ORDER BY sort');
-  return { ...r, from, to, tariffs: tariffs.map((t) => ({ id: t.id, name: t.name, price: price(t, r.distanceM, r.durationS) })) };
+  const kind = KINDS.includes(body.kind) ? body.kind : 'taxi';
+  const from = point(body.from, 'საიდან');
+  const tariffRows = await q('SELECT * FROM tariffs WHERE active ORDER BY sort');
+  let route, stops = [], to = from, fixed = {}, hours = 0;
+
+  if (kind === 'hourly') {
+    hours = Number(body.hours);
+    if (!Number.isInteger(hours) || hours < 1 || hours > 12) fail(400, 'საათები 1-დან 12-მდე');
+    route = { distanceM: 0, durationS: hours * 3600, path: [], estimated: false };
+  } else {
+    to = point(body.to, 'სად');
+    const list = Array.isArray(body.stops) ? body.stops.filter(Boolean) : [];
+    if (list.length > 3) fail(400, 'მაქსიმუმ 3 გაჩერება');
+    stops = list.map((p) => ({ ...point(p, 'გაჩერება'), label: text(p.label, 'გაჩერება', 160) }));
+    if (!stops.length && straightKm(from, to) < 0.1) fail(400, 'მისამართები ერთმანეთს ემთხვევა');
+    const points = [from, ...stops, to];
+    if (points.slice(1).reduce((sum, p, i) => sum + straightKm(points[i], p), 0) > 450) fail(400, 'მანძილი ძალიან დიდია');
+    route = await directions(...points);
+    if (!stops.length) fixed = await fixedPrices(from, to);
+  }
+
+  const promo = await findPromo(body.promo);
+  const tariffs = tariffRows.map((t) => {
+    const full = kind === 'hourly' ? t.hourly * hours : fixed[t.id] || price(t, route.distanceM, route.durationS);
+    const discount = discountFor(promo, full);
+    return { id: t.id, name: t.name, price: full - discount, full, discount, fixed: !!fixed[t.id] };
+  });
+  return { ...route, kind, hours, from, to, stops, tariffs,
+    promo: promo?.code ?? null, promoInvalid: !!body.promo && !promo };
 }

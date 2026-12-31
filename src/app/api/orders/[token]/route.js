@@ -4,7 +4,9 @@ import { route, fail } from '@/lib/http';
 export const GET = route(async ({ params }) => {
   await expireOrders();
   const [o] = await q(
-    `SELECT o.status, o.tariff, t.name AS tariff_name, o.price, o.rating,
+    `SELECT o.status, o.kind, o.scheduled_at, o.stops, o.comment, o.share_token, o.discount,
+            (o.company_id IS NOT NULL) AS invoice,
+            o.tariff, t.name AS tariff_name, o.price, o.rating,
             o.from_label, o.from_lat, o.from_lon, o.to_label, o.to_lat, o.to_lon,
             d.name AS driver_name, d.phone AS driver_phone, d.car, d.plate,
             CASE WHEN o.status IN ('assigned','arrived','ongoing') THEN d.lat END AS driver_lat,

@@ -3,8 +3,9 @@ import './globals.css';
 export const metadata = {
   title: 'Dash Taxi — ტაქსის გამოძახება',
   description: 'გამოიძახე ტაქსი ონლაინ: ფასი ჩანს შეკვეთამდე, მძღოლი რუკაზე.',
+  icons: { apple: '/icons/icon-180.png' },
 };
-export const viewport = { width: 'device-width', initialScale: 1 };
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#ffd60a' };
 
 export default function RootLayout({ children }) {
   return (

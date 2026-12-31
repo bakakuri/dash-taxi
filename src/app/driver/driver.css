@@ -15,7 +15,7 @@
 .center-text{text-align:center}.wide{display:block;width:100%;text-align:center}
 .banner{background:#ffd9cc;border-radius:12px;padding:8px 12px;font-size:14px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.price{font-size:38px;font-weight:900;line-height:1.2}.price.small{flex:none;font-size:24px;white-space:nowrap}
+.price{flex:none;white-space:nowrap;font-size:38px;font-weight:900;line-height:1.2}.price.small{flex:none;font-size:24px;white-space:nowrap}
 .chip{background:var(--soft);border-radius:10px;padding:4px 10px;font-size:13px;font-weight:700}
 .address{font-size:18px;font-weight:700}
 .go{min-height:64px;border-radius:32px;font-size:20px;margin-top:14px}
@@ -48,3 +48,7 @@
 @keyframes countdown{to{transform:scaleX(0)}}
 @keyframes seek{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
 @keyframes slidein{from{transform:translateX(-100%)}}
+.note{background:var(--soft);border-radius:12px;padding:8px 12px;font-size:14px}
+.actions em{font-style:normal;font-size:11px;background:#b3261e;color:#fff;border-radius:10px;padding:0 6px}
+.drawer details{border-bottom:1px solid #e8e7e3;padding:12px 0}.drawer summary{cursor:pointer;font-weight:700}
+.tiles b.minus{color:#b3261e}

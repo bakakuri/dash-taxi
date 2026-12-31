@@ -22,7 +22,7 @@ function sameOrigin(req) {
 }
 
 // ყველა API მარშრუტის საერთო გარსი: JSON პასუხი, შეცდომები, CSRF-ის დაცვა.
-export function route(handler) {
+export function route(handler, { limit = 4000 } = {}) {
   return async (req, ctx) => {
     try {
       let body = {};
@@ -30,7 +30,7 @@ export function route(handler) {
         if (!sameOrigin(req)) fail(403, 'არასწორი წყარო');
         if (!req.headers.get('content-type')?.includes('application/json')) fail(415, 'საჭიროა JSON');
         const text = await req.text();
-        if (text.length > 4000) fail(413, 'ძალიან დიდი მოთხოვნა');
+        if (text.length > limit) fail(413, 'ძალიან დიდი მოთხოვნა');
         try { body = JSON.parse(text || '{}') ?? {}; } catch { fail(400, 'არასწორი JSON'); }
       }
       const params = ctx?.params ? await ctx.params : {};

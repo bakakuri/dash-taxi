@@ -28,6 +28,9 @@ if ! grep -q '^COMPOSE_PROFILES=' .env; then
   printf 'APP_PORT=%s\nCOMPOSE_PROFILES=%s\n' "$PORT" "$PROFILE" >> .env
 fi
 
+# განახლებამდე ვინახავთ ბაზის ასლს.
+if [ -n "$(docker compose ps -q db 2>/dev/null)" ]; then ./scripts/backup.sh; fi
+
 docker compose up -d --build
 docker compose ps
 
@@ -48,4 +51,12 @@ server {
 }
 CONF
   echo "80/443 დაკავებულია: საიტი ჩართულია 127.0.0.1:$PORT-ზე. არსებულ ვებსერვერს დაამატე nginx-dashtaxi.conf (იხ. README)."
+fi
+
+# ყოველდღიური ასლი და საიტის მეთვალყურე.
+if [ -d /etc/cron.d ] && [ -w /etc/cron.d ]; then
+  command -v crontab >/dev/null || apt-get install -y cron
+  printf '17 3 * * * root %s/scripts/backup.sh >>/var/log/dashtaxi.log 2>&1\n*/5 * * * * root %s/scripts/watchdog.sh >>/var/log/dashtaxi.log 2>&1\n' "$PWD" "$PWD" > /etc/cron.d/dashtaxi
+  chmod 644 /etc/cron.d/dashtaxi
+  echo "ბაზის ასლი ყოველდღე: /root/dashtaxi-backups"
 fi

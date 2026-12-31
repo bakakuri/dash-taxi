@@ -76,3 +76,18 @@ npm ci
 DATABASE_URL=postgres://... ADMIN_PASSWORD=... COOKIE_SECURE=false npm run dev
 npm run build && DATABASE_URL=postgres://.../empty_db npm test
 ```
+
+## ასლები და აღდგენა
+
+`deploy.sh` აყენებს ყოველდღიურ ასლს (`/root/dashtaxi-backups`, ბოლო 14) და მეთვალყურეს (ყოველ 5 წუთში).
+ასლი იმავე სერვერზეა, ამიტომ დროდადრო ჩამოტვირთე: `scp 'root@სერვერი:dashtaxi-backups/*' .`
+
+აღდგენა: `gunzip -c ასლი.sql.gz | docker compose exec -T db psql -U postgres -d dash`
+
+საიტის გათიშვაზე შეტყობინებისთვის დაამატე `https://dashtaxi.online/api/config` უფასო გარე მონიტორში (მაგ. UptimeRobot).
+
+## ადმინ პანელი
+
+შეკვეთები (რუკა, ხელით შექმნა, მძღოლზე მიბმა), მძღოლები (დოკუმენტები, პაროლი, ბალანსი), ადგილები (სოფლების ფიქსირებული ფასები,
+ორიენტირები), პრომო კოდები, კომპანიები, ანგარიშები (CSV), პარამეტრები (დისპეტჩერის ნომერი, საკომისიო, ტარიფები, დაბლოკილი ნომრები).
+

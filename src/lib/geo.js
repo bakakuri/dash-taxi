@@ -34,16 +34,17 @@ export function straightKm(a, b) {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
-// მარშრუტი OSRM-დან; თუ სერვისი არ პასუხობს, მიახლოებითი მანძილი.
-export async function directions(a, b) {
+// მარშრუტი OSRM-დან რამდენიმე წერტილზე; თუ სერვისი არ პასუხობს, მიახლოებითი მანძილი.
+export async function directions(...points) {
   try {
-    const data = await getJson(`${OSRM()}/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=simplified&geometries=geojson`);
+    const coords = points.map((p) => `${p.lon},${p.lat}`).join(';');
+    const data = await getJson(`${OSRM()}/route/v1/driving/${coords}?overview=simplified&geometries=geojson`);
     const r = data.routes[0];
     return { distanceM: Math.round(r.distance), durationS: Math.round(r.duration),
       path: r.geometry.coordinates.map(([lon, lat]) => [lat, lon]), estimated: false };
   } catch {
-    const km = straightKm(a, b) * 1.35;
+    const km = points.slice(1).reduce((sum, p, i) => sum + straightKm(points[i], p), 0) * 1.35;
     return { distanceM: Math.round(km * 1000), durationS: Math.round((km / 25) * 3600),
-      path: [[a.lat, a.lon], [b.lat, b.lon]], estimated: true };
+      path: points.map((p) => [p.lat, p.lon]), estimated: true };
   }
 }
