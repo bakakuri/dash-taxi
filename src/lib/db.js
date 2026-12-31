@@ -189,6 +189,12 @@ CREATE INDEX IF NOT EXISTS addresses_own ON addresses(id) WHERE source <> 'osm';
 CREATE TABLE IF NOT EXISTS probes (cell bigint NOT NULL, dir smallint NOT NULL, speed real NOT NULL, driver_id int NOT NULL, at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS probes_cell ON probes(cell, at);
 CREATE INDEX IF NOT EXISTS probes_at ON probes(at);
+
+-- განაწილება: VIP, გამოტოვებული შეთავაზებები ზედიზედ, ხაზზე გამოსვლის დრო (თანაბარ პირობებში რიგისთვის).
+ALTER TABLE drivers
+  ADD COLUMN IF NOT EXISTS vip boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS missed int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS online_since timestamptz;
 `;
 
 async function init() {

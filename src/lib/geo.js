@@ -9,22 +9,29 @@ function remember(key, data, ms) {
   if (cache.size >= 5000) cache.delete(cache.keys().next().value);
   cache.set(key, { data, until: Date.now() + ms });
 }
-async function getJson(url) {
+async function getJson(url, ms = 5000) {
   const hit = cache.get(url);
   if (hit && hit.until > Date.now()) return hit.data;
-  const res = await fetch(url, { headers: { 'User-Agent': 'DashTaxi/0.1' }, signal: AbortSignal.timeout(5000) });
+  const res = await fetch(url, { headers: { 'User-Agent': 'DashTaxi/0.1' }, signal: AbortSignal.timeout(ms) });
   if (!res.ok) throw new Error(`geo ${res.status}`);
   const data = await res.json();
   remember(url, data, 3600_000);
   return data;
 }
 
-async function osrm(path) {
+async function osrm(path, ms) {
   let last;
   for (const base of ENGINES()) {
-    try { return await getJson(base + path); } catch (e) { last = e; }
+    try { return await getJson(base + path, ms); } catch (e) { last = e; }
   }
   throw last;
+}
+
+// რამდენიმე წერტილიდან ერთამდე გზით მანძილი, კმ. null = გზა ვერ მოიძებნა.
+export async function roadKm(origins, to) {
+  const coords = [...origins, to].map((p) => `${p.lon.toFixed(4)},${p.lat.toFixed(4)}`).join(';');
+  const data = await osrm(`/table/v1/driving/${coords}?sources=${origins.map((_, i) => i).join(';')}&destinations=${origins.length}&annotations=distance`, 1500);
+  return data.distances.map(([m]) => (m == null ? null : m / 1000));
 }
 
 // უახლოესი სამანქანო გზა: ქუჩის სახელი და მანძილი მეტრებში.

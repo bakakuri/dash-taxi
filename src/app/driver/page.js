@@ -392,7 +392,9 @@ function DriverApp({ data, offline, reload }) {
           ) : (
             <div className="center-text">
               <h2>ხაზგარეშე ხარ</h2>
-              <p className="meta">ჩაირთე, რომ შეკვეთები მიიღო</p>
+              {me.paused
+                ? <p className="note" role="alert">{me.paused} შეთავაზება ზედიზედ უპასუხოდ დარჩა, ამიტომ ხაზიდან გამოხვედი. ჩაირთე, როცა მზად იქნები.</p>
+                : <p className="meta">ჩაირთე, რომ შეკვეთები მიიღო</p>}
               <button className="btn go cta" onClick={toggle}>ხაზზე ჩართვა</button>
             </div>
           )}
@@ -415,7 +417,7 @@ function DriverApp({ data, offline, reload }) {
         <div className="drawer" onClick={() => setMenu(false)}>
           <aside onClick={(e) => e.stopPropagation()}>
             <button className="round" onClick={() => setMenu(false)} aria-label="დახურვა">✕</button>
-            <h2>{me.name}</h2>
+            <h2>{me.name}{me.vip && <> <span className="tag vip">VIP</span></>}</h2>
             <p className="meta">{me.car} · {me.plate} · {CLASSES.find(([v]) => v === me.class)?.[1]}</p>
             <div className="tiles">
               <div><small>დღეს</small><b>{gel(today.sum)}</b></div>

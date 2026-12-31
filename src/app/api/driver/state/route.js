@@ -3,7 +3,7 @@ import { route } from '@/lib/http';
 import { requireDriver } from '@/lib/auth';
 import { straightKm } from '@/lib/geo';
 import { getSettings } from '@/lib/settings';
-import { tick, offerSeconds } from '@/lib/dispatch';
+import { tick, offerSeconds, missedLimit } from '@/lib/dispatch';
 import { overdueSql, balanceSql, payHour } from '@/lib/money';
 
 const FIELDS = `id,status,kind,tariff,price,distance_m,stops,comment,details,scheduled_at,arrived_at,wait_fee,debt,surge,
@@ -15,7 +15,8 @@ export const GET = route(async ({ req }) => {
   await tick();
   const d = await requireDriver(req);
   const s = await getSettings();
-  const me = { name: d.name, car: d.car, plate: d.plate, class: d.class, status: d.status, online: d.online, located: d.lat != null };
+  const me = { name: d.name, car: d.car, plate: d.plate, class: d.class, status: d.status, online: d.online, located: d.lat != null,
+    vip: d.vip, paused: !d.online && missedLimit(s) > 0 && d.missed >= missedLimit(s) ? d.missed : 0 };
   const docs = (await q('SELECT kind FROM driver_docs WHERE driver_id=$1', [d.id])).map((r) => r.kind);
   if (d.status !== 'approved') return { me, docs, order: null, next: null, available: [], trips: [], rating: null };
 

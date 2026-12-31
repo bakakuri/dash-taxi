@@ -89,5 +89,7 @@ export const POST = route(async ({ req, params, body }) => {
       ) SELECT id FROM done`, [id, d.id, Number(s.commission_percent) || 0]);
   } else fail(400, 'უცნობი მოქმედება');
   if (!rows.length) fail(409, 'ეს მოქმედება ახლა შეუძლებელია');
+  // პასუხი გასცა: გამოტოვებულების მთვლელი ნულდება.
+  if (body.action === 'accept' || body.action === 'decline') await q('UPDATE drivers SET missed=0 WHERE id=$1 AND missed > 0', [d.id]);
   if (['release', 'decline', 'complete', 'noshow'].includes(body.action)) await dispatch(true);
 });

@@ -8,6 +8,7 @@ export const DEFAULTS = {
   // თანხები თეთრებში. 0 = გამორთულია, სანამ ადმინი არ ჩაწერს.
   wait_free_min: '3', wait_per_min: '0', cancel_fee: '0', cancel_free_min: '5',
   surge_now: '1', surge_windows: '', pay_hour: '4',
+  vip_radius_km: '5', vip_min_price: '0', missed_limit: '3',
 };
 
 export async function getSettings() {

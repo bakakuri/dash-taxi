@@ -34,6 +34,8 @@ const ACTIONS = {
       if (key === 'surge_windows' && !parseWindows(v)) fail(400, 'პიკის საათები ჩაწერე ასე: 08:00-10:00=1.3, 17:00-19:00=1.5');
       if (key === 'surge_now' && (Number(v) < 1 || Number(v) > 3)) fail(400, 'კოეფიციენტი 1-დან 3-მდე');
       if (key === 'pay_hour' && !(Number.isInteger(Number(v)) && Number(v) <= 23)) fail(400, 'საათი 0-დან 23-მდე');
+      if (key === 'vip_radius_km' && Number(v) > 5) fail(400, 'VIP რადიუსი მაქსიმუმ 5 კმ');
+      if (key === 'missed_limit' && !(Number.isInteger(Number(v)) && Number(v) <= 20)) fail(400, 'გამოტოვებული შეთავაზებები: 0-დან 20-მდე');
       if (key === 'commission_percent' && Number(v) > 50) fail(400, 'საკომისიო მაქსიმუმ 50%');
       await q('INSERT INTO settings VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', [key, v]);
     }
@@ -81,6 +83,10 @@ const ACTIONS = {
       if (e.code === '23505') fail(409, 'მძღოლს უკვე აქვს შეკვეთა');
       throw e;
     }
+  },
+  async 'driver.vip'(b) {
+    const rows = await q('UPDATE drivers SET vip=$2 WHERE id=$1 RETURNING id', [int(b.id, 'id'), !!b.vip]);
+    if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
   },
   async 'driver.reset'(b) {
     const password = randomBytes(6).toString('base64url') + '1a';

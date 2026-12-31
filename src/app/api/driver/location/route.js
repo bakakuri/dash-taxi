@@ -10,15 +10,18 @@ import { record } from '@/lib/traffic';
 export const POST = route(async ({ req, body }) => {
   const d = await requireDriver(req);
   if (d.status !== 'approved') fail(403, 'ანგარიში ჯერ არ არის დადასტურებული');
-  const online = typeof body.online === 'boolean' ? body.online : d.online;
+  // მდებარეობის განახლება ხაზზე ყოფნას არ ცვლის: გამორთული მძღოლი ძველმა მოთხოვნამ არ ჩართოს.
+  const set = typeof body.online === 'boolean' ? body.online : null;
   if (body.online === true) {
     const [{ overdue }] = await q(`SELECT ${overdueSql('$1', payHour(await getSettings()))} AS overdue`, [d.id]);
     if (overdue) fail(403, UNPAID);
   }
   const p = body.lat == null ? null : point(body, 'მდებარეობა');
-  await q(`UPDATE drivers SET online=$2, lat=COALESCE($3,lat), lon=COALESCE($4,lon), seen_at=now() WHERE id=$1`,
-    [d.id, online, p?.lat ?? null, p?.lon ?? null]);
-  if (p && online) await record(d.id, { ...p, speed: body.speed, heading: body.heading });
+  await q(`UPDATE drivers SET online=COALESCE($2::boolean, online),
+      online_since = CASE WHEN $2::boolean AND NOT online THEN now() ELSE online_since END,
+      missed = CASE WHEN $2::boolean THEN 0 ELSE missed END, lat=COALESCE($3,lat), lon=COALESCE($4,lon), seen_at=now() WHERE id=$1`,
+    [d.id, set, p?.lat ?? null, p?.lon ?? null]);
+  if (p && (set ?? d.online)) await record(d.id, { ...p, speed: body.speed, heading: body.heading });
   if (body.online === false) {
     await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [d.id]);
   }

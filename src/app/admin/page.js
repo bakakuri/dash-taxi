@@ -161,7 +161,7 @@ function Drivers({ drivers, run, filter, setFilter }) {
         <tbody>{drivers.map((d) => (
           <tr key={d.id}>
             <td>{d.id}</td>
-            <td>{d.online && <span className="live" title="ხაზზეა" />}{d.name}</td><td>{d.phone}</td><td>{d.car} · {d.plate}<br />{CLASSES[d.class]}</td>
+            <td>{d.online && <span className="live" title="ხაზზეა" />}{d.name}{d.vip && <> <span className="tag vip">VIP</span></>}</td><td>{d.phone}</td><td>{d.car} · {d.plate}<br />{CLASSES[d.class]}</td>
             <td>{DOCS.map(([k, label]) => d.docs.includes(k)
               ? <a key={k} href={`/api/admin/drivers/${d.id}/docs/${k}`} target="_blank" rel="noreferrer">✓ {label}<br /></a>
               : <span key={k} className="meta">— {label}<br /></span>)}</td>
@@ -173,6 +173,7 @@ function Drivers({ drivers, run, filter, setFilter }) {
               {d.status !== 'approved'
                 ? <button onClick={() => (d.docs.length === 4 || confirm('დოკუმენტები არასრულია. მაინც დავადასტუროთ?')) && run(`/api/admin/drivers/${d.id}`, { status: 'approved' })}>დადასტურება</button>
                 : <button onClick={() => confirm(`დავბლოკოთ ${d.name}?`) && run(`/api/admin/drivers/${d.id}`, { status: 'blocked' })}>დაბლოკვა</button>}
+              <button onClick={() => confirm(d.vip ? `მოვხსნათ VIP: ${d.name}?` : `მივანიჭოთ VIP: ${d.name}?`) && run('/api/admin/manage', { action: 'driver.vip', id: d.id, vip: !d.vip })}>{d.vip ? 'VIP მოხსნა' : 'VIP მინიჭება'}</button>
               <button onClick={() => setHistory(d)}>ნამუშევარი</button>
               <button onClick={() => pay(d, '', `${d.name}: ბალანსის ცვლილება ₾ (მინუსით ჩამოწერა)`)}>ბალანსი</button><button onClick={() => reset(d)}>პაროლი</button></td>
           </tr>
@@ -302,7 +303,7 @@ function Tariff({ t, run }) {
   );
 }
 
-const MONEY = ['debt_limit', 'wait_per_min', 'cancel_fee']; // ბაზაში თეთრებში ინახება
+const MONEY = ['debt_limit', 'wait_per_min', 'cancel_fee', 'vip_min_price']; // ბაზაში თეთრებში ინახება
 function Settings({ settings, blocked, fees, addresses, tariffs, run }) {
   const submit = async (e) => {
     const f = formData(e);
@@ -348,6 +349,11 @@ function Settings({ settings, blocked, fees, addresses, tariffs, run }) {
         {field('dispatch_radius_km', 'მძღოლის მაქსიმალური მანძილი მგზავრამდე, კმ (0 = ულიმიტო)')}
         {field('next_order_km', 'შემდეგი შეკვეთა, როცა დანიშნულებამდე დარჩა, კმ (0 = გამორთული)')}
         {field('max_active_orders', 'ერთი ნომრიდან ერთდროული მანქანები (1-5)')}
+        {field('missed_limit', 'ზედიზედ რამდენი გამოტოვებული შეთავაზების შემდეგ ითიშება მძღოლი (0 = არ ითიშება)')}
+        <p className="meta">შეკვეთა ერგება ყველაზე ახლო მძღოლს. რეიტინგი (ბოლო 100 შეფასება) მანძილს მაქსიმუმ 20%-ით „ამოკლებს“. უარის ან დროის გასვლის შემდეგ გადადის შემდეგზე.</p>
+        <h3>VIP მძღოლები</h3>
+        {field('vip_radius_km', 'VIP-ს უპირატესობა აქვს ამ მანძილის ფარგლებში, კმ (მაქს. 5; 0 = გამორთული)')}
+        {field('vip_min_price', 'უპირატესობა მოქმედებს ამ ფასიდან, ₾ (0 = ყველა შეკვეთაზე)', String(tariffUnit(settings.vip_min_price)))}
         <button className="btn">შენახვა</button>
       </form>
       <h2>გადაუხდელი გაუქმების საფასურები</h2>

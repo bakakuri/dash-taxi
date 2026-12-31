@@ -151,3 +151,4 @@ td button{min-height:36px;border:0;border-radius:10px;background:var(--soft);pad
 .error.sticky{position:sticky;top:0;z-index:600;background:#ffd9cc;border-radius:12px;padding:10px}
 .tariffrow>input{width:auto;flex:1 1 140px}
 td select{min-height:36px;width:auto}
+.tag.vip{background:var(--yellow);color:var(--ink)}

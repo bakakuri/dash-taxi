@@ -458,3 +458,131 @@ test('ლოდინი, გაუქმების საფასური, 
     await db.end();
   }
 });
+
+test('განაწილება: მანძილი, რეიტინგი 20%, უარი, VIP, გამოტოვებები, ცუდი წყვილი', { skip }, async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const sql = (text, params) => db.query(text, params).then((r) => r.rows);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+    const manage = async (body, status = 200) => {
+      const r = await call('/api/admin/manage', { body, cookie: admin });
+      assert.equal(r.status, status, JSON.stringify(r.data));
+      return r.data;
+    };
+    await manage({ action: 'settings', auto_assign: '0', dispatch_radius_km: '50', surge_now: '1', surge_windows: '',
+      vip_radius_km: '5', vip_min_price: '0', missed_limit: '2', max_active_orders: '5' });
+    await manage({ action: 'settings', vip_radius_km: '9' }, 400);
+
+    const base = { lat: 42.5, lon: 43.5, label: 'ცენტრი' };
+    const at = (km) => base.lat + km / 111.2;
+    const clear = async () => {
+      await sql(`UPDATE orders SET status='cancelled' WHERE status IN ('scheduled','searching','assigned','arrived','ongoing')`);
+      await sql('UPDATE drivers SET online=false, missed=0');
+    };
+    let phones = 0;
+    const create = async (customer = `5558800${String(++phones).padStart(2, '0')}`, km = 1) => {
+      const r = await call('/api/orders', { body: { from: base, to: { lat: at(km), lon: base.lon, label: 'მიზანი' }, tariff: 'eco', name: 'ეკა', phone: customer } });
+      assert.equal(r.status, 200, JSON.stringify(r.data));
+      return r.data;
+    };
+    const driver = async (phone) => {
+      const r = { name: 'მძღოლი', phone, password: 'long-password', car: 'Ford', plate: 'dd-1', class: 'eco' };
+      await call('/api/driver/register', { body: r });
+      const cookie = (await call('/api/driver/login', { body: r })).cookie;
+      const [{ id }] = await sql('SELECT id FROM drivers WHERE phone=$1', [`+995${phone}`]);
+      await call(`/api/admin/drivers/${id}`, { body: { status: 'approved' }, cookie: admin });
+      return {
+        id,
+        go: (km) => call('/api/driver/location', { body: { online: true, lat: at(km), lon: base.lon }, cookie }),
+        off: () => call('/api/driver/location', { body: { online: false }, cookie }),
+        state: async () => (await call('/api/driver/state', { cookie })).data,
+        offer: async () => (await call('/api/driver/state', { cookie })).data.available[0],
+        act: (order, action) => call(`/api/driver/orders/${order}`, { body: { action }, cookie }),
+      };
+    };
+    const rated = (d, stars, customer = '+995500000000', count = 20) => sql(
+      `INSERT INTO orders (token,status,tariff,from_label,from_lat,from_lon,to_label,to_lat,to_lon,distance_m,duration_s,price,customer_name,customer_phone,driver_id,rating,finished_at)
+       SELECT 'rt' || $1::int || '-' || $2::int || '-' || $3::text || g, 'completed','eco','ა',42.5,43.5,'ბ',42.5,43.5,1,1,100,'ი',$3,$1,$2, now() - interval '40 days'
+       FROM generate_series(1,$4::int) g`, [d.id, stars, customer, count]);
+    const A = await driver('555660001'), B = await driver('555660002'), C = await driver('555660003');
+    await rated(A, 3); await rated(B, 5); await rated(C, 5);
+
+    // ოდნავ შორს მყოფი მაღალრეიტინგიანი იგებს; უარის შემდეგ სიახლოვით გადადის
+    await clear();
+    await A.go(1); await B.go(1.15); await C.go(5);
+    await create();
+    let offer = await B.offer();
+    assert.ok(offer, 'რეიტინგი 20%');
+    await B.act(offer.id, 'decline');
+    assert.equal((await A.offer())?.id, offer.id, 'შემდეგი სიახლოვით');
+    assert.equal(await C.offer(), undefined);
+    await A.act(offer.id, 'decline');
+    assert.equal((await C.offer())?.id, offer.id);
+
+    // რეიტინგი შორეულს ვერ აჯობებინებს 20%-ზე მეტით
+    await clear();
+    await A.go(1); await C.go(1.4);
+    await create();
+    assert.ok(await A.offer(), 'ახლო რჩება პირველი');
+
+    // VIP: 5 კმ-ში უპირატესობა აქვს, მის გარეთ არა
+    await manage({ action: 'driver.vip', id: C.id, vip: true });
+    assert.equal((await C.state()).me.vip, true);
+    await clear();
+    await A.go(0.5); await C.go(4);
+    await create();
+    assert.ok(await C.offer(), 'VIP');
+    assert.equal(await A.offer(), undefined);
+    await clear();
+    await A.go(0.5); await C.go(6);
+    await create();
+    assert.ok(await A.offer(), 'VIP ძალიან შორსაა');
+    // რამდენიმე მომლოდინე შეკვეთიდან VIP-ს ყველაზე ძვირი ხვდება
+    await clear();
+    await create(undefined, 1); await create(undefined, 12);
+    await C.go(2);
+    const dear = await C.offer();
+    assert.equal(dear.price, (await sql(`SELECT max(price) AS p FROM orders WHERE status='searching'`))[0].p);
+    // ფასის ზღვარი
+    await manage({ action: 'settings', vip_min_price: '100000' });
+    await clear();
+    await A.go(0.5); await C.go(4);
+    await create();
+    assert.ok(await A.offer(), 'იაფ შეკვეთაზე VIP უპირატესობა არ აქვს');
+    await manage({ action: 'settings', vip_min_price: '0' });
+    await manage({ action: 'driver.vip', id: C.id, vip: false });
+
+    // ზედიზედ გამოტოვებული შეთავაზებები ხაზიდან აგდებს
+    await clear();
+    await A.go(0.5);
+    for (let i = 0; i < 2; i++) {
+      await create();
+      assert.ok(await A.offer());
+      await sql(`UPDATE orders SET offered_at = now() - interval '2 minutes' WHERE offered_to=$1`, [A.id]);
+      await sleep(1100);
+      await A.state();
+    }
+    let me = (await A.state()).me;
+    assert.deepEqual([me.online, me.paused], [false, 2]);
+    await A.go(0.5);
+    me = (await A.state()).me;
+    assert.deepEqual([me.online, me.paused], [true, 0]);
+
+    // 1-2 ვარსკვლავის წყვილი ერთად აღარ ხვდება, თუ სხვა არის
+    const unhappy = '555880099';
+    await rated(A, 1, `+995${unhappy}`, 1);
+    await clear();
+    await A.go(0.5); await B.go(2);
+    await create(unhappy);
+    assert.ok(await B.offer(), 'სხვა მძღოლი');
+    await clear();
+    await A.go(0.5);
+    await create(unhappy);
+    assert.ok(await A.offer(), 'სხვა არავინაა');
+    await clear();
+  } finally {
+    await db.end();
+  }
+});

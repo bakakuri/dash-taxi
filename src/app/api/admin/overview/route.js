@@ -18,7 +18,8 @@ const ORDER_TEXT = `concat_ws(' ', o.id, '№' || o.id, o.customer_name, o.custo
   (SELECT concat_ws(' ', x.name, x.phone, x.plate, x.car) FROM drivers x WHERE x.id = o.driver_id))`;
 const DRIVER_TEXT = `concat_ws(' ', d.name, d.phone, d.plate, replace(replace(d.plate,'-',''),' ',''), d.car, '#' || d.id,
   CASE d.class WHEN 'eco' THEN 'ეკონომი' WHEN 'comfort' THEN 'კომფორტი' WHEN 'business' THEN 'ბიზნესი' ELSE 'მინივენი' END,
-  CASE d.status WHEN 'pending' THEN 'ახალი დაუდასტურებელი' WHEN 'approved' THEN 'აქტიური' ELSE 'დაბლოკილი' END)`;
+  CASE d.status WHEN 'pending' THEN 'ახალი დაუდასტურებელი' WHEN 'approved' THEN 'აქტიური' ELSE 'დაბლოკილი' END,
+  CASE WHEN d.vip THEN 'VIP ვიპ ვიაიპი' END)`;
 const ONLINE = `d.online AND d.seen_at > now() - interval '2 minutes'`;
 
 // რეიტინგები წუთში ერთხელ ითვლება: პანელი ყოველ 5 წამში ახლდება.
@@ -66,7 +67,7 @@ export const GET = route(async ({ req, query }) => {
     where.push(`d.id IN (SELECT id FROM drivers WHERE status='pending' OR (online AND seen_at > now() - interval '2 minutes')
       UNION (SELECT id FROM drivers ORDER BY id DESC LIMIT 200))`);
   }
-  const drivers = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.lat,d.lon,
+  const drivers = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.vip,d.lat,d.lon,
       (${ONLINE}) AS online,
       ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs,
       d.balance, ${overdueSql('d.id', hour)} AS overdue,
