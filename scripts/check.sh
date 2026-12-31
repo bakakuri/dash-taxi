@@ -25,8 +25,18 @@ SELECT 'დისპეტჩერის ნომერი: ' || CASE WHEN EXI
 SQL
 
 echo "== მარშრუტის სერვერი"
-[ -f /root/dashtaxi-osrm/current/georgia.osrm.mldgr ] && echo "რუკა აგებულია" || echo "რუკა არ არის აგებული"
-docker compose exec -T app wget -qO- -T 5 'http://osrm:5000/nearest/v1/driving/44.0914,41.5953' 2>/dev/null | grep -q '"Ok"' && echo "პასუხობს" || echo "არ პასუხობს (მარშრუტი საჯარო სერვისიდან მოდის)"
+OSRM=${OSRM_DATA:-/root/dashtaxi-osrm}
+LOG=${ROUTING_LOG:-/root/dashtaxi-routing.log}
+last_log() { [ -f "$LOG" ] && tail -n 4 "$LOG" | cut -c1-100; }
+if [ -f "$OSRM.lock" ] && ! flock -n "$OSRM.lock" true; then
+  echo "აგება მიმდინარეობს, დაელოდე:"; last_log
+elif [ ! -f "$OSRM/current/georgia.osrm.mldgr" ]; then
+  echo "რუკა არ არის აგებული"; last_log
+elif docker compose exec -T app wget -qO- -T 5 'http://osrm:5000/nearest/v1/driving/44.0914,41.5953' 2>/dev/null | grep -q '"Ok"'; then
+  echo "მუშაობს"
+else
+  echo "რუკა აგებულია, მაგრამ სერვერი არ პასუხობს:"; docker compose --profile routing logs --tail 4 osrm 2>&1 | cut -c1-100
+fi
 
 echo "== ავტომატური დავალებები"
 if [ -f /etc/cron.d/dashtaxi ]; then
@@ -43,5 +53,5 @@ echo "ბოლო ასლი: ${F:-არ არის}"
 echo "== სერვერი"
 echo "ჩართვისას თავისით ეშვება: docker $(systemctl is-enabled docker 2>/dev/null), caddy $(systemctl is-enabled caddy 2>/dev/null)"
 df -h / | awk 'NR==2 {print "დისკი: " $3 " / " $2}'
-free -m | awk '/^Mem:/ {print "მეხსიერება: " $3 " / " $2 " MB"}'
+free -m | awk '/^Mem:/ {print "მეხსიერება: " $3 " / " $2 " MB"} /^Swap:/ {print "swap: " $3 " / " $2 " MB"}'
 [ -f /var/run/reboot-required ] && echo "reboot: საჭიროა" || echo "reboot: არ სჭირდება"

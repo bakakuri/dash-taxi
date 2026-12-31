@@ -32,7 +32,7 @@ services:
   osrm:
     profiles: [routing]   # მონაცემებს აგებს scripts/setup-routing.sh
     logging: *logging
-    image: ghcr.io/project-osrm/osrm-backend:26.11.0
+    image: ghcr.io/project-osrm/osrm-backend:v26.11.0-debian
     restart: unless-stopped
     command: osrm-routed --algorithm mld --mmap 1 /data/georgia.osrm
     volumes: ["${OSRM_DATA:-/root/dashtaxi-osrm}/current:/data:ro"]
