@@ -18,5 +18,5 @@
 .vx span{flex:1;text-align:center;white-space:nowrap;overflow:visible;display:flex;justify-content:center}
 .vtip{position:absolute;top:-8px;transform:translate(-50%,-100%);background:#fff;border:1px solid #e8e7e3;border-radius:10px;box-shadow:0 8px 20px rgba(23,23,26,.16);padding:8px 12px;font-size:12px;white-space:nowrap;pointer-events:none;z-index:5}
 .vtip b,.vtip span{display:block}.vtip span{color:var(--muted)}
-.viz details{margin-top:8px;font-size:13px}.viz summary{cursor:pointer;color:var(--muted)}
+.viz details{margin-top:8px;font-size:13px}.viz summary{cursor:pointer;color:var(--muted);padding:8px 0}
 .viz table{min-width:0}

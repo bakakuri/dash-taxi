@@ -186,7 +186,7 @@ export default function AdminPage() {
       <main className="center"><Logo />
         <form className="box" onSubmit={(e) => { run('/api/admin/login', formData(e)); }}>
           <h1>ადმინ პანელი</h1>
-          <input name="name" placeholder="სახელი (მხოლოდ დისპეტჩერისთვის)" aria-label="სახელი" autoComplete="username" maxLength={40} />
+          <input name="name" placeholder="სახელი (დისპეტჩერისთვის)" aria-label="სახელი" autoComplete="username" maxLength={40} />
           <input name="password" id="password" type="password" placeholder="პაროლი" aria-label="პაროლი" autoComplete="current-password" required />
           {problem && <p className="error" role="alert">{problem}</p>}
           <button className="btn">შესვლა</button>

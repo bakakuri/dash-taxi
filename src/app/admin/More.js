@@ -66,7 +66,7 @@ export function Promos({ promos, companies, run }) {
         <input name="code" placeholder="კოდი (ლათინური)" aria-label="კოდი" required />
         <input name="percent" type="number" min="0" max="100" placeholder="%" aria-label="პროცენტი" />
         <input name="amount" type="number" min="0" step="0.5" placeholder="ან თანხა ₾" aria-label="თანხა" />
-        <input name="max_uses" type="number" min="0" placeholder="რამდენჯერ (0=∞)" aria-label="რაოდენობა" />
+        <input name="max_uses" type="number" min="0" placeholder="ლიმიტი (0=∞)" aria-label="რაოდენობა" />
         <input name="expires_on" type="date" aria-label="ვადა" />
         <button className="btn">დამატება</button>
       </form>

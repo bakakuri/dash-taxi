@@ -84,7 +84,7 @@ button.atile:hover,button.alert:hover{outline:2px solid var(--yellow)}
 .who{margin:0 0 10px}
 .anote{margin:8px 0;padding:10px 12px;border-radius:12px;background:#fff6c2;overflow-wrap:anywhere}
 .akv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
-.akv>:first-child{color:var(--muted)}.akv>:last-child{text-align:end;font-weight:700;overflow-wrap:anywhere}
+.akv>:first-child{color:var(--muted);flex:none}.akv>:last-child{min-width:0}.akv>:last-child{text-align:end;font-weight:700;overflow-wrap:anywhere}
 .akv>button:first-child{color:var(--ink);padding:0}
 .atime{list-style:none;margin:0;padding:0}
 .atime li{position:relative;padding:0 0 12px 24px}
@@ -257,3 +257,13 @@ button.aunsaved{width:100%;border:0;background:#fff3d6;color:#7a5200;font-weight
 .aper .link{padding:0;text-align:start;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
 .aper small{color:var(--muted);font-size:12px}
 .aper>b,.aper>small:nth-child(4){text-align:end;white-space:nowrap}
+
+/* ტელეფონი და დასაჭერი ზომები */
+.adm summary{padding-block:9px}.adm .link{min-height:32px}
+.adm .row:has(>h3){flex-wrap:wrap}.adm .acard .row>h3+.link{flex:none;white-space:nowrap}.adm label.acheck{min-height:36px}
+@media(max-width:699px){
+  .adm input:not([type=checkbox]),.adm select,.adm textarea,.adm .afields input{font-size:16px}
+  .adm .atabs button{font-size:12px;letter-spacing:-.2px}
+  .adm form.tariffrow>input[name=code],.adm form.tariffrow>input[name=name],.adm form.tariffrow>input[name=monthly_limit]{flex-basis:100%}
+  .adm .afee{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:'name name act' 'plate plate act' 'sum fee act'}
+}
