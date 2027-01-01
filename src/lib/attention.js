@@ -39,5 +39,10 @@ export async function attention(role) {
   for (const r of await q('SELECT id,kind,body FROM reports WHERE resolved_at IS NULL ORDER BY id DESC LIMIT 20')) {
     add('report', r.id, `report-${r.id}`, KINDS[r.kind] || 'შეტყობინება', r.body.slice(0, 120));
   }
+  // ჩათში ახალი მიწერა: ყოველ ახალ შეტყობინებაზე ახალი გასაღები, რომ აპმა თავიდან შეატყობინოს.
+  for (const m of await q(`SELECT DISTINCT ON (report_id) id, report_id, side, body FROM report_messages
+      WHERE NOT from_staff AND read_at IS NULL ORDER BY report_id, id DESC LIMIT 20`)) {
+    add('report', m.report_id, `support-${m.id}`, `ჩათი: ${m.side === 'driver' ? 'მძღოლი' : 'მგზავრი'} მოგწერა`, m.body.slice(0, 120));
+  }
   return items;
 }

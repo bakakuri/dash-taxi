@@ -77,6 +77,8 @@ async function compose(e) {
     case 'expired': return toPassenger('მძღოლი ვერ მოიძებნა');
     case 'cancelled': return toPassenger('შეკვეთა გაუქმდა');
     case 'chat_passenger': return { ...toPassenger('შეტყობინება მძღოლისგან'), tag: `chat-${e.order_id}` };
+    case 'support_passenger': return { ...toPassenger('პასუხი დისპეტჩერისგან'), tag: `support-${e.order_id}` };
+    case 'support_driver': return toDriver('პასუხი დისპეტჩერისგან', '', { tag: `support-${e.order_id}` });
     default: return null;
   }
 }

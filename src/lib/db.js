@@ -232,6 +232,18 @@ CREATE TABLE IF NOT EXISTS reports (
 );
 CREATE INDEX IF NOT EXISTS reports_order ON reports(order_id);
 CREATE INDEX IF NOT EXISTS reports_open ON reports(id) WHERE resolved_at IS NULL;
+-- ვინ დაწერა და რომელ მძღოლს ეხება.
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS author text NOT NULL DEFAULT 'passenger' CHECK (author IN ('passenger','driver'));
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS driver_id int REFERENCES drivers(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS reports_driver ON reports(driver_id) WHERE driver_id IS NOT NULL;
+-- საჩივრის ჩათი. მგზავრსა და მძღოლს ადმინთან ცალ-ცალკე საუბარი აქვთ (side) და ერთმანეთისას ვერ ხედავენ.
+CREATE TABLE IF NOT EXISTS report_messages (
+  id serial PRIMARY KEY, report_id int NOT NULL REFERENCES reports(id) ON DELETE CASCADE,
+  side text NOT NULL CHECK (side IN ('passenger','driver')), from_staff boolean NOT NULL,
+  body text NOT NULL, read_at timestamptz, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS report_messages_report ON report_messages(report_id, side, id);
+CREATE INDEX IF NOT EXISTS report_messages_unread ON report_messages(report_id) WHERE read_at IS NULL;
 
 -- ქალაქთაშორისი რეისი ადგილებით: მძღოლი აცხადებს, მგზავრი ადგილს ჯავშნის.
 CREATE TABLE IF NOT EXISTS rides (
@@ -328,6 +340,17 @@ BEGIN
 END $$;
 CREATE OR REPLACE TRIGGER bookings_push AFTER INSERT OR UPDATE OF cancelled_at ON ride_bookings
   FOR EACH ROW EXECUTE FUNCTION push_booking();
+CREATE OR REPLACE FUNCTION push_support() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE r reports%ROWTYPE;
+BEGIN
+  IF NOT NEW.from_staff THEN RETURN NEW; END IF;
+  SELECT * INTO r FROM reports WHERE id = NEW.report_id;
+  IF NEW.side = 'passenger' THEN PERFORM queue_order('support_passenger', r.order_id);
+  ELSE PERFORM queue_driver('support_driver', r.driver_id, r.order_id, NULL);
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER report_messages_push AFTER INSERT ON report_messages FOR EACH ROW EXECUTE FUNCTION push_support();
 CREATE OR REPLACE FUNCTION push_ride() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   INSERT INTO push_queue (event, booking_id)

@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import Swipe from '@/components/Swipe';
 import Chat from '@/components/Chat';
+import DriverSupport from '@/components/DriverSupport';
 import DriverDocs from '@/components/DriverDocs';
 import Earnings from '@/components/Earnings';
 import NavSearch from '@/components/NavSearch';
@@ -165,6 +166,7 @@ function DriverApp({ data, offline, reload }) {
   const [tick, setTick] = useState(0);
   const [adding, setAdding] = useState(false);
   const [rides, setRides] = useState(false);
+  const [help, setHelp] = useState(false);
   const [pushed, setPushed] = useState(false);
   const [guide, setGuide] = useState(null); // 'order' | 'search' | {lat,lon,label}
   const sheet = useRef(null), sent = useRef(0), audio = useRef(null);
@@ -319,6 +321,7 @@ function DriverApp({ data, offline, reload }) {
   useEffect(() => { setChat(false); setSeen(0); }, [order?.id]);
   useEffect(() => { if (chat && order) setSeen(order.messages); }, [chat, order?.messages]);
   useEffect(() => { if (unread && !chat) navigator.vibrate?.(200); }, [order?.messages]);
+  useEffect(() => { if (data.support) navigator.vibrate?.([200, 100, 200]); }, [data.support]);
   const logout = async () => {
     window.DashDriver?.setOnline(false);
     if (online) await run('/api/driver/location', { online: false });
@@ -341,7 +344,7 @@ function DriverApp({ data, offline, reload }) {
       </div>
 
       <div className="drive-top">
-        <button className="round" onClick={() => setMenu(true)} aria-label="მენიუ">☰</button>
+        <button className="round" onClick={() => setMenu(true)} aria-label="მენიუ">☰{data.support > 0 && <em className="unread">{data.support}</em>}</button>
         <button className="earn" onClick={() => setMenu(true)}><b>{gel(today.sum)}</b><small>დღეს · {today.count} მგზავრობა</small></button>
         <span className={`round state ${online ? 'on' : ''}`} title={online ? 'ხაზზე' : 'ხაზგარეშე'}>★ {rating?.toFixed(1) ?? '—'}</span>
       </div>
@@ -471,6 +474,7 @@ function DriverApp({ data, offline, reload }) {
               {overdue > 0 ? ' · ვადა გასულია' : ` · ვადა: ${dueText(payDay, payHour)}`}</p>}
             <details><summary>ნამუშევარი</summary><Earnings url="/api/driver/earnings" /></details>
             <details onToggle={(e) => setRides(e.target.open)}><summary>ქალაქთაშორისი რეისები</summary>{rides && <DriverRides />}</details>
+            <details onToggle={(e) => setHelp(e.target.open)}><summary>საჩივრები და დისპეტჩერი{data.support > 0 && <em className="badge">{data.support}</em>}</summary>{help && <DriverSupport version={data.support} />}</details>
             <details><summary>დოკუმენტები ({docs.length}/4)</summary><DriverDocs docs={docs} reload={reload} /></details>
             <details><summary>პაროლის შეცვლა</summary>
               <form className="box" onSubmit={changePassword}>

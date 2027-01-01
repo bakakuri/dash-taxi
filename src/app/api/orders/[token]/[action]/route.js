@@ -22,11 +22,12 @@ export const POST = route(async ({ req, params, body }) => {
       ) SELECT id FROM done`, [params.token, Number(settings.cancel_fee) || 0, Number(settings.cancel_free_min) || 0]);
     if (rows.length) await dispatch(true);
   } else if (params.action === 'report') {
-    // საჩივარი ან დარჩენილი ნივთი: ერთ შეკვეთაზე მაქსიმუმ 3.
+    // საჩივარი ან დარჩენილი ნივთი: მგზავრისგან ერთ შეკვეთაზე მაქსიმუმ 3.
     rateLimit(`report:${clientIp(req)}`, 10, 60 * 60_000);
     if (!['lost', 'complaint', 'other'].includes(body.kind)) fail(400, 'აირჩიე ტიპი');
-    rows = await q(`INSERT INTO reports (order_id,kind,body)
-      SELECT o.id, $2, $3 FROM orders o WHERE o.token=$1 AND (SELECT count(*) FROM reports r WHERE r.order_id=o.id) < 3 RETURNING id`,
+    rows = await q(`INSERT INTO reports (order_id,driver_id,kind,body)
+      SELECT o.id, o.driver_id, $2, $3 FROM orders o WHERE o.token=$1
+        AND (SELECT count(*) FROM reports r WHERE r.order_id=o.id AND r.author='passenger') < 3 RETURNING id`,
       [params.token, body.kind, text(body.body, 'შეტყობინება', 1000, 5)]);
   } else if (params.action === 'rate') {
     const stars = Number(body.stars);

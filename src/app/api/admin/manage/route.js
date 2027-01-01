@@ -228,6 +228,7 @@ const ACTIONS = {
   async 'report.resolve'(b) {
     await q('UPDATE reports SET resolved_at=now() WHERE id=$1 AND resolved_at IS NULL', [int(b.id, 'id')]);
   },
+  async 'report.reopen'(b) { await q('UPDATE reports SET resolved_at=NULL WHERE id=$1', [int(b.id, 'id')]); },
   async 'ride.cancel'(b) { await cancelRide(b.id); },
   async 'staff.save'(b) {
     const name = text(b.name, 'სახელი', 40);
@@ -241,7 +242,7 @@ const ACTIONS = {
 };
 // დისპეტჩერს შეუძლია მხოლოდ შეკვეთებთან მუშაობა.
 const DISPATCHER = new Set(['order.create', 'order.assign', 'order.release', 'block.add', 'passenger.note', 'driver.offline',
-  'report.resolve', 'ride.cancel']);
+  'report.resolve', 'report.reopen', 'ride.cancel']);
 
 export const POST = route(async ({ req, body }) => {
   const staff = await requireStaff(req);

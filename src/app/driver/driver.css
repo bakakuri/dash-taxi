@@ -53,3 +53,7 @@
 .search-bar input{flex:1;min-width:0;height:52px;border-radius:26px;border:2px solid var(--yellow);padding:0 18px;font-size:17px}
 .search-screen ul,.search-screen p{max-width:520px;margin:8px auto}
 .search-screen li button{width:100%;text-align:left;border:0;background:none;padding:8px 0;font-size:16px}
+
+/* დისპეტჩერის წაუკითხავი პასუხები მენიუს ღილაკზე */
+.drive-top .round:first-child{position:relative}
+.round .unread{position:absolute;top:-2px;right:-2px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;font-weight:700;font-style:normal;line-height:20px;text-align:center}

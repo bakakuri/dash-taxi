@@ -3,7 +3,7 @@ import { gel, usePoll } from '@/lib/client';
 import StatChart from '@/components/StatChart';
 import { Ico, Tiles, Loading } from './ui';
 
-const GO = { nodriver: (i) => `orders/${i.id}`, driver: (i) => `drivers/${i.id}`, report: () => 'complaints' };
+const GO = { nodriver: (i) => `orders/${i.id}`, driver: (i) => `drivers/${i.id}`, report: (i) => `complaints/${i.id}` };
 const ICON = { nodriver: 'orders', driver: 'car', report: 'chat' };
 
 export default function Dashboard({ data, admin, go }) {

@@ -1,25 +1,56 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { dueText } from '@/lib/due';
 import { gel, usePoll } from '@/lib/client';
-import { LEDGER, Tiles, Empty, Loading, Money, download } from './ui';
+import { LEDGER, Chips, Empty, Loading, Money, download } from './ui';
+
+const PERIODS = [['today', 'დღეს'], ['yesterday', 'გუშინ'], ['week', '7 დღე'], ['month', 'ამ თვეში']];
 
 export default function Finance({ go, version }) {
   const { data: f, reload } = usePoll('/api/admin/finance', 30_000);
+  const [period, setPeriod] = useState('today');
   useEffect(() => { reload(); }, [version]);
   if (!f) return <Loading />;
-  const s = f.sums;
-  const owedTo = f.drivers.filter((d) => d.balance > 0);
+  const of = (row, key) => row[`${key}_${period}`] ?? 0;
+  const drivers = f.byDriver.filter((d) => of(d, 'trips') || of(d, 'fee'))
+    .sort((a, b) => of(b, 'turnover') - of(a, 'turnover'));
   return (
     <>
-      <h2>მოსაკრებელი (შემოსავალი)</h2>
-      <Tiles items={[['დღეს', gel(s.commission_today)], ['გუშინ', gel(s.commission_yesterday)], ['ბოლო 7 დღე', gel(s.commission_week)], ['ამ თვეში', gel(s.commission_month)]]} />
-      <h2>მიღებული გადახდები</h2>
-      <Tiles items={[['დღეს', gel(s.paid_today)], ['გუშინ', gel(s.paid_yesterday)], ['ბოლო 7 დღე', gel(s.paid_week)], ['ამ თვეში', gel(s.paid_month)]]} />
-      <div className="row"><h2>მძღოლების ვალი: {gel(f.owed)}</h2><button className="abtn primary" onClick={() => go('fees')}>მოსაკრებელი →</button></div>
-      {owedTo.length > 0 && (
+      <Chips label="პერიოდი" value={period} onChange={setPeriod} options={PERIODS} />
+      <div className="amoney">
+        <span>შენი შემოსავალი (მოსაკრებელი)</span>
+        <b>{gel(of(f.sums, 'fee'))}</b>
+        <div>
+          <span>მგზავრობა<b>{of(f.sums, 'trips')}</b></span>
+          <span>მძღოლების ბრუნვა<b>{gel(of(f.sums, 'turnover'))}</b></span>
+          <span>შენ მიიღე<b>{gel(of(f.sums, 'paid'))}</b></span>
+        </div>
+      </div>
+      <div className={`acard arule ${f.percent ? '' : 'warn'}`}>
+        <span>{f.percent
+          ? <>მოსაკრებელი <b>{f.percent}%</b><small>გადახდის ვადა: {dueText(f.payDay, f.payHour)}</small></>
+          : <>მოსაკრებელი <b>0%</b>-ია<small>ამიტომ შემოსავალი არ ირიცხება. მიუთითე პროცენტი.</small></>}</span>
+        <button className="abtn primary" onClick={() => go('fees')}>{f.percent ? 'შეცვლა' : 'მითითება'} →</button>
+      </div>
+      <div className="acard arule">
+        <span>მძღოლების ვალი<b className="abig">{gel(f.owed)}</b></span>
+        <button className="abtn" onClick={() => go('fees')}>ვინ არ გადაიხადა →</button>
+      </div>
+
+      <h2>მძღოლები: {PERIODS.find(([v]) => v === period)[1].toLowerCase()}</h2>
+      <div className="acard">
+        {drivers.length === 0 && <Empty>ამ პერიოდში დასრულებული მგზავრობა არ არის. ციფრები თვითონ ივსება, როცა მძღოლი მგზავრობას დაასრულებს.</Empty>}
+        {drivers.map((d) => (
+          <div className="aper" key={d.id}>
+            <button className="link" onClick={() => go(`drivers/${d.id}`)}>{d.name}</button><b>{gel(of(d, 'turnover'))}</b>
+            <small>{d.plate} · {of(d, 'trips')} მგზავრობა</small><small>მოსაკრებელი {gel(of(d, 'fee'))}</small>
+          </div>
+        ))}
+      </div>
+      {f.drivers.length > 0 && (
         <>
           <h2>გადასარიცხი მძღოლებისთვის: {gel(f.credit)}</h2>
-          <div className="acard">{owedTo.map((d) => <div className="akv" key={d.id}><button className="link" onClick={() => go(`drivers/${d.id}`)}>{d.name}</button><span>{gel(d.balance)}</span></div>)}</div>
+          <div className="acard">{f.drivers.map((d) => <div className="akv" key={d.id}><button className="link" onClick={() => go(`drivers/${d.id}`)}>{d.name}</button><span>{gel(d.balance)}</span></div>)}</div>
         </>
       )}
       <div className="row"><h2>ბოლო ოპერაციები</h2>

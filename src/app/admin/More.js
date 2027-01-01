@@ -7,10 +7,8 @@ import { Empty, Loading, Tiles, formData, tetri } from './ui';
 import { AdminMap } from './Orders';
 
 const PLACE_KINDS = { village: 'სოფელი (ფიქსირებული ფასი)', city: 'ქალაქი', airport: 'აეროპორტი', landmark: 'ორიენტირი' };
-const REPORT_KINDS = { lost: 'დარჩენილი ნივთი', complaint: 'საჩივარი', other: 'სხვა' };
 const RIDE_STATUS = { open: 'აქტიური', done: 'დასრულდა', cancelled: 'გაუქმდა' };
 const WEEKDAYS = [['ორშ', 'ორშაბათი'], ['სამ', 'სამშაბათი'], ['ოთხ', 'ოთხშაბათი'], ['ხუთ', 'ხუთშაბათი'], ['პარ', 'პარასკევი'], ['შაბ', 'შაბათი'], ['კვ', 'კვირა']];
-const tariffUnit = (v) => Number(v || 0) / 100;
 
 const Fold = ({ title, open, children }) => <details className="acard fold" open={open}><summary>{title}</summary><div>{children}</div></details>;
 
@@ -98,21 +96,6 @@ export function Promos({ promos, companies, run }) {
   );
 }
 
-export function Complaints({ reports, run, go }) {
-  if (!reports.length) return <Empty>შეტყობინება არ არის.</Empty>;
-  return <div className="alist">{reports.map((r) => (
-    <div className="acard" key={r.id}>
-      <div className="row"><button className="link" onClick={() => go(`orders/${r.order_id}`)}><b>{REPORT_KINDS[r.kind]} · შეკვეთა №{r.order_id}</b></button>
-        <span className={`tag ${r.resolved_at ? 'completed' : 'pending'}`}>{r.resolved_at ? 'მოგვარებული' : 'ახალი'}</span></div>
-      <p className="note">{r.body}</p>
-      <p className="meta">{stamp(r.created_at)} · {r.from_label} → {r.to_label}</p>
-      <p className="meta">მგზავრი: {r.customer_name} <a href={`tel:${r.customer_phone}`}>{r.customer_phone}</a>
-        {r.driver && <> · მძღოლი: {r.driver} <a href={`tel:${r.driver_phone}`}>{r.driver_phone}</a></>}</p>
-      {!r.resolved_at && <button className="abtn" onClick={() => run('/api/admin/manage', { action: 'report.resolve', id: r.id })}>მოგვარებულია</button>}
-    </div>
-  ))}</div>;
-}
-
 export function Rides({ rides, run }) {
   if (!rides.length) return <Empty>რეისი არ არის. რეისს მძღოლი აცხადებს თავისი კაბინეტის მენიუდან.</Empty>;
   return <div className="alist">{rides.map((r) => (
@@ -142,100 +125,6 @@ export function Stats() {
       <p className="meta">უპასუხო: მძღოლი ვერ მოიძებნა ({s.expired}) ან მგზავრმა აღებამდე გააუქმა ({s.left_waiting}).</p>
       <div className="acard"><StatChart title="შეკვეთები საათების მიხედვით" rows={hours} every={3} /></div>
       <div className="acard"><StatChart title="შეკვეთები კვირის დღეების მიხედვით" rows={week} /></div>
-    </>
-  );
-}
-
-const MONEY = ['debt_limit', 'vip_min_price']; // ბაზაში თეთრებში ინახება
-export function Settings({ settings, blocked, fees, addresses, staff, run, go }) {
-  const submit = async (e) => {
-    const f = formData(e);
-    const money = Object.fromEntries(MONEY.map((k) => [k, tetri(f[k].replace(',', '.'))]));
-    if (await run('/api/admin/manage', { action: 'settings', ...f, ...money })) alert('შენახულია');
-  };
-  const block = async (e) => {
-    const f = formData(e), form = e.target;
-    if (await run('/api/admin/manage', { action: 'block.add', ...f })) form.reset();
-  };
-  const addStaff = async (e) => {
-    const f = formData(e), form = e.target;
-    if (await run('/api/admin/manage', { action: 'staff.save', ...f })) form.reset();
-  };
-  const field = (name, label, value = settings[name]) => (
-    <label className="labelled">{label}<input name={name} defaultValue={value} /></label>
-  );
-  return (
-    <>
-      <p className="actions"><button className="abtn primary" onClick={() => go('prices')}>ტარიფები და ფასები →</button>
-        <a className="abtn" href="/poster" target="_blank" rel="noreferrer">🖨 დასაბეჭდი პოსტერები QR კოდით</a></p>
-      <form className="aform" onSubmit={submit}>
-        <Fold title="კომპანიის მონაცემები" open>
-        {field('dispatcher_phone', 'დისპეტჩერის ნომერი (საიტზე გამოჩნდება)')}
-        {field('company_name', 'ორგანიზაციის სახელი')}{field('company_id', 'საიდენტიფიკაციო კოდი')}
-        {field('company_address', 'მისამართი')}{field('company_email', 'ელფოსტა')}
-        </Fold>
-        <Fold title="მძღოლის გადახდა">
-        <button type="button" className="abtn" onClick={() => go('fees')}>პროცენტი და ვადა: „მოსაკრებელი“ →</button>
-        {field('debt_limit', 'დამატებით: დაუყოვნებლივი ლიმიტი, ₾ (0 = არ არის)', String(tariffUnit(settings.debt_limit)))}
-        </Fold>
-        <Fold title="შეკვეთის მიბმა">
-        <label className="labelled">მძღოლზე მიბმა
-          <select name="auto_assign" defaultValue={settings.auto_assign}>
-            <option value="0">შეთავაზება ერთ მძღოლს, ის ადასტურებს</option>
-            <option value="1">ავტომატურად მიბმა, დადასტურების გარეშე</option>
-          </select>
-        </label>
-        {field('offer_seconds', 'რამდენი წამი აქვს მძღოლს მისაღებად')}
-        {field('dispatch_radius_km', 'მძღოლის მაქსიმალური მანძილი მგზავრამდე, კმ (0 = ულიმიტო)')}
-        {field('next_order_km', 'შემდეგი შეკვეთა, როცა დანიშნულებამდე დარჩა, კმ (0 = გამორთული)')}
-        {field('max_active_orders', 'ერთი ნომრიდან ერთდროული მანქანები (1-5)')}
-        {field('missed_limit', 'ზედიზედ რამდენი გამოტოვებული შეთავაზების შემდეგ ითიშება მძღოლი (0 = არ ითიშება)')}
-        {field('push_minutes', 'შეტყობინებებჩართული მძღოლი საიტის დახურვის შემდეგ რამდენ წუთს რჩება ხაზზე (0-60; 0 = არ რჩება)')}
-        <p className="meta">შეკვეთა ერგება ყველაზე ახლო მძღოლს. რეიტინგი (ბოლო 100 შეფასება) მანძილს მაქსიმუმ 20%-ით „ამოკლებს“. უარის ან დროის გასვლის შემდეგ გადადის შემდეგზე.</p>
-        </Fold>
-        <Fold title="VIP მძღოლები">
-        {field('vip_radius_km', 'VIP-ს უპირატესობა აქვს ამ მანძილის ფარგლებში, კმ (მაქს. 5; 0 = გამორთული)')}
-        {field('vip_min_price', 'უპირატესობა მოქმედებს ამ ფასიდან, ₾ (0 = ყველა შეკვეთაზე)', String(tariffUnit(settings.vip_min_price)))}
-        </Fold>
-        <button className="btn">შენახვა</button>
-      </form>
-      <Fold title="გადაუხდელი გაუქმების საფასურები">
-      {fees.length === 0 && <p className="meta">არ არის.</p>}
-      {fees.map((f) => (
-        <div className="tariffrow" key={f.id}><b>{f.phone}</b><span>{gel(f.amount)} · {f.at}{f.added ? ' · დამატებულია მიმდინარე შეკვეთას' : ''}</span>
-          {!f.added && <button className="link" onClick={() => confirm('ჩამოვწეროთ?') && run('/api/admin/manage', { action: 'fee.forgive', id: f.id })}>ჩამოწერა</button>}</div>
-      ))}
-      </Fold>
-      <Fold title="მძღოლების ჩაწერილი მისამართები">
-      {addresses.length === 0 && <p className="meta">არ არის.</p>}
-      {addresses.map((a) => (
-        <div className="tariffrow" key={a.id}><b>{a.name}</b>
-          <span>{a.city} · {a.driver} · <a href={`https://www.openstreetmap.org/?mlat=${a.lat}&mlon=${a.lon}#map=18/${a.lat}/${a.lon}`} target="_blank" rel="noreferrer">რუკაზე</a></span>
-          <button className="link" onClick={() => confirm('წავშალოთ?') && run('/api/admin/manage', { action: 'address.delete', id: a.id })}>წაშლა</button></div>
-      ))}
-      </Fold>
-      <Fold title="დისპეტჩერები">
-      <p className="meta">შედის ამავე გვერდზე სახელით და პაროლით: იღებს შეკვეთებს, აბამს მძღოლს, აუქმებს, ხედავს საჩივრებსა და რეისებს. პარამეტრები, ფული და დოკუმენტები მისთვის დახურულია. იგივე სახელით დამატება ცვლის პაროლს.</p>
-      <form className="tariffrow" onSubmit={addStaff}>
-        <input name="name" placeholder="სახელი" aria-label="დისპეტჩერის სახელი" required minLength={2} maxLength={40} />
-        <input name="password" type="password" placeholder="პაროლი (მინ. 8)" aria-label="დისპეტჩერის პაროლი" autoComplete="new-password" required minLength={8} />
-        <button className="btn">დამატება</button>
-      </form>
-      {staff.map((x) => (
-        <div className="tariffrow" key={x.id}><b>{x.name}</b>
-          <button className="link" onClick={() => confirm(`წავშალოთ ${x.name}?`) && run('/api/admin/manage', { action: 'staff.delete', id: x.id })}>წაშლა</button></div>
-      ))}
-      </Fold>
-      <Fold title="დაბლოკილი ნომრები">
-      <form className="tariffrow" onSubmit={block}>
-        <input name="phone" placeholder="5XX XX XX XX" aria-label="ნომერი" required /><input name="reason" placeholder="მიზეზი" aria-label="მიზეზი" />
-        <button className="btn">დაბლოკვა</button>
-      </form>
-      {blocked.map((b) => (
-        <div className="tariffrow" key={b.phone}><b>{b.phone}</b><span>{b.reason}</span>
-          <button className="link" onClick={() => run('/api/admin/manage', { action: 'block.remove', phone: b.phone })}>განბლოკვა</button></div>
-      ))}
-      </Fold>
     </>
   );
 }

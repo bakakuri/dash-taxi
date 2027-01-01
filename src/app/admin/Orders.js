@@ -203,8 +203,8 @@ export function OrderSheet({ id, data, config, admin, save, go, close, notify, r
         </div>
       )}
       {d.reports.map((r) => (
-        <div className="acard" key={r.id}><h3>შეტყობინება მგზავრისგან</h3><p className="note">{r.body}</p>
-          {r.resolved_at ? <p className="meta">მოგვარებულია</p> : <button className="abtn" onClick={() => save('/api/admin/manage', { action: 'report.resolve', id: r.id })}>მოგვარებულია</button>}</div>
+        <div className="acard" key={r.id}><h3>საჩივარი {r.author === 'driver' ? 'მძღოლისგან' : 'მგზავრისგან'}</h3><p className="note">{r.body}</p>
+          {r.resolved_at && <p className="meta">მოგვარებულია</p>}<button className="abtn" onClick={() => go(`complaints/${r.id}`)}>ჩათის გახსნა →</button></div>
       ))}
 
       <div className="actions">

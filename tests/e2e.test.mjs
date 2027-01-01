@@ -1102,8 +1102,11 @@ test('ადმინ პანელი: ბარათები, მოხს
 
     // ფინანსები და მთავარი გვერდი.
     const money = await get('/api/admin/finance');
-    assert.ok(money.sums.commission_today >= Math.round(full.order.price / 10));
-    assert.ok(money.drivers.some((d) => d.id === added.id && d.balance < 0));
+    assert.ok(money.sums.fee_today >= Math.round(full.order.price / 10));
+    assert.ok(money.sums.trips_today >= 1 && money.sums.turnover_today >= full.order.price);
+    assert.equal(money.percent, 10);
+    const row = money.byDriver.find((d) => d.id === added.id);
+    assert.deepEqual([row.trips_today, row.turnover_today, row.fee_today], [1, full.order.price, Math.round(full.order.price / 10)]);
     const board = await get('/api/admin/dashboard');
     assert.equal(board.series.length, 14);
     assert.ok(board.today.completed >= 1 && board.today.turnover >= full.order.price && board.today.commission > 0);
@@ -1275,6 +1278,93 @@ test('მოსაკრებელი: პროცენტი, კვირ�
     assert.equal((await manage({ action: 'driver.settle', id: worker.id, amount: due }, desk)).status, 403);
   } finally {
     await manage({ action: 'settings', commission_percent: '0', pay_day: '1' });
+    await db.end();
+  }
+});
+
+test('საჩივრის ჩათი: მგზავრი და მძღოლი ადმინს ცალ-ცალკე ესაუბრებიან', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const manage = (body, cookie = admin) => call('/api/admin/manage', { body, cookie });
+  const inbox = async (id) => (await call('/api/admin/inbox', { cookie: admin })).data.reports.find((r) => r.id === id);
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query("UPDATE orders SET status='cancelled' WHERE status IN ('scheduled','searching')");
+    await db.query('UPDATE drivers SET online=false');
+    const make = async (phone, plate) => {
+      const added = (await manage({ action: 'driver.add', name: `მძღოლი ${plate}`, phone, car: 'Opel', plate, class: 'eco' })).data;
+      return { id: added.id, cookie: (await call('/api/driver/login', { body: { phone, password: added.password } })).cookie };
+    };
+    const driver = await make('555860001', 'CH-1'), other = await make('555860002', 'CH-2');
+    await call('/api/driver/location', { body: { online: true, lat: from.lat, lon: from.lon }, cookie: driver.cookie });
+    const token = (await order('555860009')).data.token;
+    await new Promise((r) => setTimeout(r, 1100));
+    const [offer] = (await call('/api/driver/state', { cookie: driver.cookie })).data.available;
+    assert.equal((await call(`/api/driver/orders/${offer.id}`, { body: { action: 'accept' }, cookie: driver.cookie })).status, 200);
+
+    // მგზავრი წერს: ადმინს მოსდის სახელი, ნომერი, შეკვეთა, მძღოლი და მანქანის ნომერი.
+    assert.equal((await call(`/api/orders/${token}/report`, { body: { kind: 'complaint', body: 'მძღოლი აგვიანებს' } })).status, 200);
+    const passenger = async () => (await call(`/api/orders/${token}`)).data;
+    const seen = await passenger();
+    assert.deepEqual([seen.support.length, seen.support[0].body, seen.support[0].unread, seen.id], [1, 'მძღოლი აგვიანებს', 0, undefined]);
+    const id = seen.support[0].id;
+    let row = await inbox(id);
+    assert.deepEqual([row.author, row.customer_name, row.customer_phone, row.order_id, row.driver, row.car, row.plate],
+      ['passenger', 'ნინო', '+995555860009', offer.id, 'მძღოლი CH-1', 'Opel', 'CH-1']);
+
+    // მძღოლი მგზავრის საჩივარს ვერ ხედავს, სანამ ადმინი არ მისწერს.
+    const mine = async (who = driver) => (await call('/api/driver/support', { cookie: who.cookie })).data;
+    assert.equal((await mine()).threads.length, 0);
+    assert.equal((await call(`/api/driver/support/${id}`, { cookie: driver.cookie })).status, 404);
+
+    const chat = `/api/orders/${token}/support/${id}`;
+    const staffChat = (side) => `/api/admin/support/${id}?side=${side}`;
+    assert.equal((await call(chat, { body: { body: 'სად ხართ?' } })).status, 200);
+    assert.equal((await inbox(id)).unread_passenger, 1);
+    const alerts = (await call('/api/admin/alerts', { cookie: admin })).data.items;
+    assert.ok(alerts.some((i) => i.key.startsWith('support-') && i.id === id && i.title === 'ჩათი: მგზავრი მოგწერა'));
+    assert.equal((await call(staffChat('passenger'))).status, 401);
+    assert.equal((await call(`/api/admin/support/${id}`, { cookie: admin })).status, 400);
+    assert.equal((await call(staffChat('passenger'), { cookie: admin })).data.messages.length, 1);
+    assert.equal((await inbox(id)).unread_passenger, 0, 'გახსნისას წაკითხულია');
+
+    assert.equal((await call(staffChat('passenger'), { body: { body: 'ვამოწმებთ' }, cookie: admin })).status, 200);
+    assert.equal((await passenger()).support[0].unread, 1);
+    assert.deepEqual((await call(chat)).data.messages.map((m) => [m.sender, m.body]), [['passenger', 'სად ხართ?'], ['staff', 'ვამოწმებთ']]);
+    assert.equal((await passenger()).support[0].unread, 0);
+
+    // ადმინი მძღოლს წერს: მძღოლი მხოლოდ თავის საუბარს ხედავს.
+    assert.equal((await call(staffChat('driver'), { body: { body: 'რა მოხდა?' }, cookie: admin })).status, 200);
+    assert.equal((await call('/api/driver/state', { cookie: driver.cookie })).data.support, 1);
+    const [thread] = (await mine()).threads;
+    assert.deepEqual([thread.id, thread.body, thread.unread], [id, null, 1]);
+    assert.deepEqual((await call(`/api/driver/support/${id}`, { cookie: driver.cookie })).data.messages.map((m) => m.body), ['რა მოხდა?']);
+    assert.equal((await call('/api/driver/state', { cookie: driver.cookie })).data.support, 0);
+    assert.equal((await call(`/api/driver/support/${id}`, { body: { body: 'საცობი იყო' }, cookie: driver.cookie })).status, 200);
+    assert.equal((await inbox(id)).unread_driver, 1);
+    assert.equal((await call(chat)).data.messages.length, 2, 'მგზავრი მძღოლის საუბარს ვერ ხედავს');
+
+    // დახურულ საკითხში მხარე ვერ წერს; ხელახლა გახსნის შემდეგ წერს.
+    await manage({ action: 'report.resolve', id });
+    assert.equal((await call(chat, { body: { body: 'კიდევ' } })).status, 409);
+    assert.equal((await call(`/api/driver/support/${id}`, { body: { body: 'კიდევ' }, cookie: driver.cookie })).status, 409);
+    await manage({ action: 'report.reopen', id });
+    assert.equal((await call(chat, { body: { body: 'მადლობა' } })).status, 200);
+
+    // მძღოლის საჩივარი: მგზავრი ვერ ხედავს; სხვა მძღოლი ვერც ხედავს, ვერც წერს.
+    const complain = (who) => call('/api/driver/support', { body: { order_id: offer.id, kind: 'complaint', body: 'მგზავრმა არ გადაიხადა' }, cookie: who.cookie });
+    const made = await complain(driver);
+    assert.equal(made.status, 200);
+    assert.equal((await inbox(made.data.id)).author, 'driver');
+    assert.equal((await passenger()).support.length, 1);
+    assert.equal((await call(`/api/orders/${token}/support/${made.data.id}`)).status, 404);
+    assert.equal((await call(`/api/orders/nope/support/${id}`)).status, 404);
+    assert.equal((await complain(other)).status, 409);
+    assert.equal((await mine(other)).threads.length, 0);
+    assert.equal((await call(`/api/driver/support/${made.data.id}`, { cookie: other.cookie })).status, 404);
+    assert.equal((await call('/api/driver/support')).status, 401);
+    await call(`/api/orders/${token}/cancel`, { body: {} });
+  } finally {
     await db.end();
   }
 });

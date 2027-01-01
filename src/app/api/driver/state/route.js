@@ -11,6 +11,10 @@ const FIELDS = `id,status,kind,tariff,price,distance_m,stops,comment,details,sch
 // მგზავრის საშუალო შეფასება მძღოლებისგან
 const PASSENGER = `(SELECT round(avg(p.passenger_rating),1)::float FROM orders p WHERE p.customer_phone=o.customer_phone)`;
 
+// დისპეტჩერის წაუკითხავი პასუხები საჩივრებზე.
+const unread = async (driver) => (await q(`SELECT count(*)::int AS n FROM report_messages m JOIN reports r ON r.id=m.report_id
+  WHERE r.driver_id=$1 AND m.side='driver' AND m.from_staff AND m.read_at IS NULL`, [driver]))[0].n;
+
 export const GET = route(async ({ req }) => {
   await tick();
   const d = await requireDriver(req);
@@ -25,7 +29,7 @@ export const GET = route(async ({ req }) => {
      FROM orders o WHERE driver_id=$1 AND status IN ('assigned','arrived','ongoing')`, [d.id]);
   // დაუდასტურებელს შეკვეთები არ ეჩვენება; დაბლოკილს — მხოლოდ უკვე დაწყებული მგზავრობა.
   if (d.status !== 'approved' && !mine.some((o) => d.status === 'blocked' && o.status === 'ongoing')) {
-    return { me, docs, order: null, next: null, available: [], trips: [], rating: null, dispatcher: s.dispatcher_phone };
+    return { me, docs, order: null, next: null, available: [], trips: [], rating: null, dispatcher: s.dispatcher_phone, support: await unread(d.id) };
   }
   const order = mine.find((o) => !o.queued) ?? null;
   const next = mine.find((o) => o.queued) ?? null;
@@ -56,5 +60,6 @@ export const GET = route(async ({ req }) => {
   const due = dueOf(s);
   const [{ balance, overdue }] = await q(`SELECT ${balanceSql('$1')} AS balance, ${overdueSql('$1', due)} AS overdue`, [d.id]);
   return { me, docs, order, next, available, today: sums, trips, rating, balance, overdue, payDay: due.day, payHour: due.hour,
+    support: await unread(d.id),
     wait: { free: Number(s.wait_free_min) || 0, perMin: Number(s.wait_per_min) || 0 }, dispatcher: s.dispatcher_phone };
 });

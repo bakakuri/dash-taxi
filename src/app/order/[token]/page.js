@@ -1,5 +1,5 @@
 'use client';
-import { use, useEffect, useState } from 'react';
+import { use, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
@@ -14,6 +14,7 @@ const TITLES = {
   ongoing: 'მგზავრობა მიმდინარეობს', completed: 'მგზავრობა დასრულდა', cancelled: 'შეკვეთა გაუქმდა',
   expired: 'მძღოლი ვერ მოიძებნა',
 };
+const REPORTS = { lost: 'დარჩენილი ნივთი', complaint: 'საჩივარი', other: 'სხვა' };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export default function OrderPage({ params }) {
@@ -26,6 +27,10 @@ export default function OrderPage({ params }) {
   const [chat, setChat] = useState(false);
   const [seen, setSeen] = useState(0);
   const [report, setReport] = useState('');
+  const [thread, setThread] = useState(null);
+  const help = useRef(null);
+  const answers = (o?.support ?? []).reduce((n, r) => n + r.unread, 0);
+  useEffect(() => { if (answers) navigator.vibrate?.(200); }, [answers]);
   const unread = Math.max(0, (o?.messages ?? 0) - seen);
   useEffect(() => { if (chat) setSeen(o?.messages ?? 0); }, [chat, o?.messages]);
   useEffect(() => { if (o?.messages > seen && !chat) navigator.vibrate?.(200); }, [o?.messages]);
@@ -47,7 +52,7 @@ export default function OrderPage({ params }) {
     try {
       await api(`/api/orders/${token}/report`, Object.fromEntries(new FormData(form)));
       form.reset();
-      setReport('შეტყობინება გაიგზავნა. დაგიკავშირდებით.');
+      setReport('შეტყობინება გაიგზავნა. პასუხი აქვე მოგივა.');
     } catch (err) { setReport(err.message); }
     reload();
   };
@@ -65,6 +70,11 @@ export default function OrderPage({ params }) {
       <div className="sheet rise" key={o.status}>
         <div className="row"><Logo /><LangSwitch /></div>
         <h1 role="status">{t(TITLES[o.status])}</h1>
+        {answers > 0 && <button type="button" className="btn" onClick={() => {
+          setThread(o.support.find((r) => r.unread).id);
+          help.current.open = true;
+          help.current.scrollIntoView({ behavior: 'smooth' });
+        }}>✉ {t('დისპეტჩერმა გიპასუხა')}</button>}
         {o.status === 'assigned' && o.queued && <p>{t('მძღოლი ასრულებს წინა მგზავრობას და მოვა შენთან.')}</p>}
         {o.cancelled_by === 'noshow' && <p>{t('მძღოლი მოვიდა, მაგრამ მგზავრი არ გამოცხადდა.')}</p>}
         {o.wait && <p><b>⏱ {mmss(o.wait.waited)}</b> · {t('უფასო ლოდინი')} {o.wait.free} {t('წთ')} · {t('შემდეგ')} {gel(o.wait.perMin)}/{t('წთ')}
@@ -110,9 +120,22 @@ export default function OrderPage({ params }) {
               {[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => act('rate', { stars: n })} aria-label={`${n}★`}>★</button>)}
             </div>)}
         {['completed', 'cancelled', 'expired'].includes(o.status) && <a className="btn" href={`/?repeat=${token}#order`}>↻ {t('გაიმეორე შეკვეთა')}</a>}
-        {(o.driver_name || ['cancelled', 'expired'].includes(o.status)) && <details className="report">
-          <summary>{t('საჩივარი ან დარჩენილი ნივთი')}</summary>
-          {o.reports < 3 ? <form onSubmit={sendReport}>
+        {(o.driver_name || o.support.length > 0 || ['cancelled', 'expired'].includes(o.status)) && <details className="report" ref={help}>
+          <summary>{t('საჩივარი ან დარჩენილი ნივთი')}{answers > 0 && <em className="badge">{answers}</em>}</summary>
+          {o.support.map((r) => (
+            <div className="thread" key={r.id}>
+              <button type="button" className="btn grey" aria-expanded={thread === r.id} onClick={() => setThread(thread === r.id ? null : r.id)}>
+                <span>{t(REPORTS[r.kind])} №{r.id}{r.closed && ` · ${t('დახურულია')}`}</span>
+                {r.unread > 0 && thread !== r.id && <em className="badge">{r.unread}</em>}
+              </button>
+              {thread === r.id && <>
+                {r.body && <p className="note">{r.body}</p>}
+                <Chat url={`/api/orders/${token}/support/${r.id}`} me="passenger" max={1000} placeholder={t('შეტყობინება')} send={t('გაგზავნა')}
+                  closed={r.closed ? t('საკითხი დახურულია') : ''} />
+              </>}
+            </div>
+          ))}
+          {o.reports < 3 && <form onSubmit={sendReport}>
             <select name="kind" aria-label={t('ტიპი')}>
               <option value="lost">{t('მანქანაში ნივთი დამრჩა')}</option>
               <option value="complaint">{t('საჩივარი')}</option>
@@ -120,7 +143,7 @@ export default function OrderPage({ params }) {
             </select>
             <textarea name="body" rows={3} required minLength={5} maxLength={1000} placeholder={t('რა მოხდა?')} aria-label={t('რა მოხდა?')} />
             <button className="btn grey">{t('გაგზავნა')}</button>
-          </form> : <p className="meta">{t('შეტყობინება გაიგზავნა. დაგიკავშირდებით.')}</p>}
+          </form>}
           {report && <p role="status" className="meta">{t(report)}</p>}
         </details>}
         {!['searching', 'assigned', 'arrived', 'ongoing'].includes(o.status)

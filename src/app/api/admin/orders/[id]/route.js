@@ -27,7 +27,7 @@ export const GET = route(async ({ req, params }) => {
   if (!o) fail(404, 'შეკვეთა ვერ მოიძებნა');
   delete o.declined;
   const messages = await q('SELECT sender, body, created_at FROM messages WHERE order_id=$1 ORDER BY id', [id]);
-  const reports = await q('SELECT id,kind,body,resolved_at,created_at FROM reports WHERE order_id=$1 ORDER BY id', [id]);
+  const reports = await q('SELECT id,kind,body,author,resolved_at,created_at FROM reports WHERE order_id=$1 ORDER BY id', [id]);
   // ფული მხოლოდ ადმინს.
   const money = staff.role === 'admin' ? await q('SELECT amount, kind, note FROM ledger WHERE order_id=$1 ORDER BY id', [id]) : [];
   const points = [{ lat: o.from_lat, lon: o.from_lon }, ...o.stops, { lat: o.to_lat, lon: o.to_lon }];

@@ -12,7 +12,9 @@ import Passengers, { PassengerSheet } from './Passengers';
 import Finance, { Reports } from './Finance';
 import Prices from './Prices';
 import Fees from './Fees';
-import { Places, Promos, Complaints, Rides, Stats, Settings } from './More';
+import Complaints, { ComplaintSheet } from './Complaints';
+import { Places, Promos, Rides, Stats } from './More';
+import Settings from './Settings';
 
 const SECTIONS = [['home', 'მთავარი', 'home'], ['orders', 'შეკვეთები', 'orders'], ['new', 'ახალი შეკვეთა', 'plus'], ['map', 'რუკა', 'map'],
   ['drivers', 'მძღოლები', 'car'], ['passengers', 'მგზავრები', 'users'], ['fees', 'მოსაკრებელი', 'coins'], ['finance', 'ფინანსები', 'wallet'], ['prices', 'ფასები', 'tag'], ['complaints', 'საჩივრები', 'chat'],
@@ -116,7 +118,7 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
           <h1>{title}</h1>
           {!inApp && <button className="aicon" aria-pressed={beep.on} onClick={beep.toggle} title="ახალი შეკვეთის ხმა"
             aria-label={beep.on ? 'ხმის გამორთვა' : 'ხმის ჩართვა'}><Ico name={beep.on ? 'bell' : 'mute'} /></button>}
-          {current !== 'new' && <button className="abtn primary" onClick={() => open('new')}><Ico name="plus" /><span><span className="wideonly">ახალი </span>შეკვეთა</span></button>}
+          {['home', 'orders', 'map', 'passengers'].includes(current) && <button className="abtn primary" onClick={() => open('new')}><Ico name="plus" /><span><span className="wideonly">ახალი </span>შეკვეთა</span></button>}
         </header>
         {problem && <p className="error sticky" role="alert">{problem}</p>}
         {priceDraft && current !== 'prices' && <button className="acard aunsaved" onClick={() => open('prices')}>ფასების ცვლილება არ შენახულა: საიტზე ძველი ფასია. გადასვლა →</button>}
@@ -129,13 +131,13 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
         {current === 'fees' && <Fees {...ctx} />}
         {current === 'finance' && <Finance {...ctx} />}
         {current === 'prices' && <Prices tariffs={tariffs} extra={x} draft={priceDraft} setDraft={setPriceDraft} save={save} notify={setToast} go={open} />}
-        {current === 'complaints' && (inbox.data ? <Complaints reports={inbox.data.reports} run={save} go={go} /> : <Loading />)}
+        {current === 'complaints' && (inbox.data ? <Complaints reports={inbox.data.reports} go={go} /> : <Loading />)}
         {current === 'rides' && (inbox.data ? <Rides rides={inbox.data.rides} run={save} /> : <Loading />)}
         {current === 'places' && (x ? <Places config={config} places={x.places} tariffs={tariffs} run={save} /> : <Loading />)}
         {current === 'promos' && (x ? <Promos promos={x.promos} companies={x.companies} run={save} /> : <Loading />)}
         {current === 'stats' && <Stats />}
         {current === 'reports' && <Reports />}
-        {current === 'settings' && (x ? <Settings settings={x.settings} blocked={x.blocked} fees={x.fees} addresses={x.addresses} staff={x.staff} run={save} go={open} /> : <Loading />)}
+        {current === 'settings' && (x ? <Settings settings={x.settings} blocked={x.blocked} fees={x.fees} addresses={x.addresses} staff={x.staff} run={save} go={open} notify={setToast} /> : <Loading />)}
       </main>
       <nav className="abottom" aria-label="მთავარი მენიუ">
         {BOTTOM.map((v) => link(allowed.find((s) => s[0] === v), true))}
@@ -156,6 +158,7 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
       {id === 'new' && current === 'drivers' && admin && <AddDriver {...ctx} swap={swap} close={() => back('drivers')} />}
       {id && id !== 'new' && current === 'drivers' && <DriverSheet key={`d${id}`} id={id} {...ctx} close={() => back('drivers')} />}
       {id && current === 'passengers' && <PassengerSheet key={`p${id}`} phone={id} {...ctx} newOrder={newOrder} close={() => back('passengers')} />}
+      {id && current === 'complaints' && <ComplaintSheet key={`c${id}`} r={inbox.data?.reports.find((x) => String(x.id) === id)} loaded={!!inbox.data} save={save} go={go} close={() => back('complaints')} />}
       {toast && <p className="atoast" role="status">{toast}</p>}
     </div>
   );
