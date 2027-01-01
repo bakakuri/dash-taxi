@@ -51,7 +51,7 @@ function checkSettings(b) {
     if (key === 'push_minutes' && !(Number.isInteger(Number(v)) && Number(v) <= 60)) fail(400, 'წუთები: 0-დან 60-მდე');
     if (['night_from', 'night_to'].includes(key) && clockMinutes(v) == null) fail(400, 'ღამის საათი ჩაწერე ასე: 23:00');
     if (key === 'night_percent' && Number(v) > 200) fail(400, 'ღამის ნამატი მაქსიმუმ 200%');
-    if (['night_fixed', 'surge_fixed'].includes(key) && !['0', '1'].includes(v)) fail(400, 'არასწორი მნიშვნელობა');
+    if (['night_fixed', 'surge_fixed', 'fixed_on'].includes(key) && !['0', '1'].includes(v)) fail(400, 'არასწორი მნიშვნელობა');
     if (key === 'price_round' && !['10', '50', '100'].includes(v)) fail(400, 'დამრგვალება: 0.10, 0.50 ან 1 ₾');
     save.push([key, v]);
   }

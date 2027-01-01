@@ -260,7 +260,8 @@ export default function OrderSection() {
             <button type="button" key={x.id} aria-pressed={x.id === current?.id} onClick={() => setTariff(x.id)}>
               <img src={CARS[x.id] || CARS.eco} alt="" />
               <b>{t(x.name)}</b>
-              <span>{x.price != null ? gel(x.price) : hourly && x.hourly ? gel(x.hourly * hours) : '—'}</span>
+              <span>{x.price != null ? gel(x.price) : hourly ? (x.hourly ? gel(x.hourly * hours) : '—')
+                : x.min_price != null ? t('{x}-დან').replace('{x}', gel(Math.max(x.base, x.min_price))) : '—'}</span>
               {x.discount > 0 && <s>{gel(x.full)}</s>}
             </button>
           ))}

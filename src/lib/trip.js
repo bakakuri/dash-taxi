@@ -12,6 +12,7 @@ const PLACE_RADIUS = { village: 1.5, airport: 1.5, city: 4 };
 // ფიქსირებული ფასი მოქმედებს ცენტრსა და სიაში მყოფ სოფელს/ქალაქს/აეროპორტს შორის, ორივე მიმართულებით.
 async function fixedPrices(from, to) {
   const s = await getSettings();
+  if (s.fixed_on === '0') return {};
   const center = { lat: Number(s.center_lat), lon: Number(s.center_lon) }, radius = Number(s.center_radius_km);
   const places = await q(`SELECT kind,lat,lon,prices FROM places WHERE kind <> 'landmark' AND prices <> '{}'`);
   for (const [home, away] of [[from, to], [to, from]]) {

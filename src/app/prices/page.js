@@ -11,8 +11,8 @@ export const metadata = {
 
 export default async function PricesPage() {
   const tariffs = await q('SELECT id,name,base,per_km,per_min,min_price,hourly,free_m,far_from_m,far_per_km,night_fee,stop_fee FROM tariffs WHERE active ORDER BY sort');
-  const places = await q(`SELECT id,kind,name,prices FROM places WHERE kind <> 'landmark' AND prices <> '{}' ORDER BY name`);
   const s = await getSettings();
+  const places = s.fixed_on === '0' ? [] : await q(`SELECT id,kind,name,prices FROM places WHERE kind <> 'landmark' AND prices <> '{}' ORDER BY name`);
   const pick = ['night_from', 'night_to', 'night_percent', 'fee_airport', 'fee_delivery', 'wait_free_min', 'wait_per_min', 'cancel_free_min', 'cancel_fee'];
   return <PricesView tariffs={tariffs} places={places} extra={Object.fromEntries(pick.map((k) => [k, s[k]]))} />;
 }

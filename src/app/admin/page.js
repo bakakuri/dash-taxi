@@ -119,6 +119,7 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
           {current !== 'new' && <button className="abtn primary" onClick={() => open('new')}><Ico name="plus" /><span><span className="wideonly">ახალი </span>შეკვეთა</span></button>}
         </header>
         {problem && <p className="error sticky" role="alert">{problem}</p>}
+        {priceDraft && current !== 'prices' && <button className="acard aunsaved" onClick={() => open('prices')}>ფასების ცვლილება არ შენახულა: საიტზე ძველი ფასია. გადასვლა →</button>}
         {current === 'home' && <Dashboard data={data} admin={admin} go={open} />}
         {current === 'orders' && <Orders {...ctx} find={find} setFind={setFind} />}
         {current === 'new' && <NewOrder key={prefill?.key ?? 'new'} {...ctx} prefill={prefill} />}

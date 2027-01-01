@@ -7,7 +7,7 @@ export const DEFAULTS = {
   dispatch_radius_km: '50', offer_seconds: '20', auto_assign: '0', next_order_km: '3', max_active_orders: '2',
   // თანხები თეთრებში. 0 = გამორთულია, სანამ ადმინი არ ჩაწერს.
   wait_free_min: '3', wait_per_min: '0', cancel_fee: '0', cancel_free_min: '5',
-  surge_now: '1', surge_windows: '', surge_fixed: '0', pay_day: '1', pay_hour: '4',
+  surge_now: '1', surge_windows: '', surge_fixed: '0', fixed_on: '1', pay_day: '1', pay_hour: '4',
   // ღამის ნამატი (პროცენტი აქ, თანხა ტარიფში), დამატებითი საფასურები და დამრგვალების ბიჯი.
   night_from: '23:00', night_to: '06:00', night_percent: '0', night_fixed: '1', fee_airport: '0', fee_delivery: '0', price_round: '10',
   vip_radius_km: '5', vip_min_price: '0', missed_limit: '3',

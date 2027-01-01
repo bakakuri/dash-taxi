@@ -133,10 +133,7 @@ button.atile:hover,button.alert:hover{outline:2px solid var(--yellow)}
 @media(min-width:900px){.amenu{display:none}.atoast{bottom:24px}}
 
 /* ფასების გვერდი */
-.atariffs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;align-items:start}
-.atariffs .row h3{margin:0}
 .afields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}
-.afields.four{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
 .afields label,.fold label{display:flex;flex-direction:column;justify-content:flex-end;gap:3px;font-size:12px;color:var(--muted);line-height:1.3}
 .afields input,.afields select,.fold input:not([type=checkbox]){min-height:44px;padding:6px 10px;border-radius:12px;background:#f4f3ef;color:var(--ink);font-size:15px;font-weight:700}
 .adm label.acheck,.fold label.acheck{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;font-size:13px;color:var(--ink);margin-top:6px}
@@ -145,7 +142,6 @@ button.atile:hover,button.alert:hover{outline:2px solid var(--yellow)}
 .acalcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-top:10px}
 .acalcs>div{padding:10px 12px;border-radius:14px;background:#f4f3ef}
 .acalcs .akv{padding:4px 0;font-size:13px;border-color:#e2e0d9}
-.aplace{padding:8px 0;border-top:1px solid #e9e7e1}
 .asave{position:sticky;bottom:12px;z-index:700;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:16px;background:var(--ink);color:#fff}
 .asave span{flex:1;font-size:13px;font-weight:700}
 @media(max-width:899px){.asave{bottom:calc(70px + env(safe-area-inset-bottom))}}
@@ -178,3 +174,35 @@ button.atile:hover,button.alert:hover{outline:2px solid var(--yellow)}
   .afee em{display:block}
   .afee .done{width:72px}
 }
+
+/* ფასები */
+.astatus{margin:0;padding:10px 12px;border-radius:12px;background:#e3f3e9;color:#14633a;font-weight:700;font-size:13px}
+.astatus.wait{background:#fff3d6;color:#7a5200}
+.astatus a{color:inherit;text-decoration:underline;white-space:nowrap}
+.atabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;border-radius:14px;background:#e9e7e1}
+.atabs button{min-height:40px;padding:0 2px;border:0;border-radius:11px;background:none;color:var(--ink);font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.aplaces .atabs{gap:2px;padding:3px}.aplaces .atabs button{font-size:12px;letter-spacing:-.2px}
+.atabs button[aria-pressed=true]{background:var(--ink);color:#fff}
+.atabs button.off{text-decoration:line-through;opacity:.55}
+.atariff .row h3{margin:0;font-size:18px}
+.amain4{margin-top:10px}
+.amain4 input{font-size:22px!important;min-height:52px!important}
+.afields small,.aplaces small{font-size:11px;color:var(--muted)}
+.afields label.changed input,.aprow label.changed input,.fold label.changed input{background:#fff3a6;box-shadow:inset 0 0 0 2px #e0b800}
+.afields small.was,.aprow small.was{color:#7a5200;font-weight:700}
+.asamples{margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--ink);color:#fff}
+.asamples>b{font-size:12px;color:#c9cad1}
+.asamples>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.asamples span{display:flex;flex-direction:column;align-items:center;padding:6px 2px;border-radius:10px;background:rgba(255,255,255,.09)}
+.asamples span small{font-size:11px;color:#c9cad1}
+.asamples span b{font-size:15px;color:var(--yellow);white-space:nowrap}
+.asamples em{font-style:normal;font-size:9px;color:#c9cad1}
+.asamples p{margin:8px 0 0;font-size:12px;line-height:1.5;color:#c9cad1}.asamples p b{color:#fff}
+.amore{margin-top:12px}.amore summary{cursor:pointer;font-weight:700;font-size:13px}.amore .afields{margin-top:8px}
+.aplaces{display:flex;flex-direction:column;gap:8px}
+.aplaces>label:not(.acheck),.aprow label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.aplaces select,.aprow input{min-height:44px;padding:6px 10px;border-radius:12px;background:#f4f3ef;color:var(--ink);font-size:15px;font-weight:700;width:100%}
+.aprow{display:grid;grid-template-columns:minmax(0,1fr) 120px auto;gap:8px;align-items:center;padding-top:8px;border-top:1px solid var(--line,#e9e7e1)}
+.aprow>span{display:flex;flex-direction:column;overflow-wrap:anywhere}
+.acalc .acalcs{margin-top:10px}
+button.aunsaved{width:100%;border:0;background:#fff3d6;color:#7a5200;font-weight:700;text-align:start}

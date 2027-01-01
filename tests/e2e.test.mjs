@@ -1180,8 +1180,18 @@ test('ფასები: ერთი შენახვა, შემავა
     assert.equal((await price()).price, 900);
     assert.equal((await save({ places: { [id]: { eco: 1250 } } })).status, 200);
     assert.equal((await price()).price, 1250);
+    // ზუსტი ფასების გამორთვა: ფასი რჩება შენახული, მაგრამ მოქმედებს ტარიფი.
+    assert.equal((await save({ settings: { fixed_on: '0' } })).status, 200);
+    assert.equal((await price()).fixed, false);
+    assert.equal((await save({ settings: { fixed_on: '1' } })).status, 200);
+    assert.equal((await price()).price, 1250);
+    assert.equal((await save({ settings: { fixed_on: '2' } })).status, 400);
     assert.equal((await save({ places: { [id]: {} } })).status, 200);
     assert.equal((await price()).fixed, false, 'ცარიელი ფასი = მანძილით');
+
+    // მთავარ გვერდს „-დან“ ფასი კონფიგიდან მოაქვს: ადმინში შენახული მაშინვე ჩანს.
+    await set({ min_price: 850 });
+    assert.equal((await call('/api/config')).data.tariffs.find((x) => x.id === 'eco').min_price, 850);
     await db.query('DELETE FROM places WHERE id=$1', [id]);
 
     // არასწორი მნიშვნელობა არაფერს ცვლის; დისპეტჩერს და სტუმარს არ შეუძლია.

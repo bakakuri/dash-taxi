@@ -1,31 +1,35 @@
 'use client';
-// ფასების გვერდი: ყველა თანხა ერთ ადგილას, ერთი შენახვით და კალკულატორით.
-import { useState } from 'react';
+// ფასების გვერდი: ერთი ტარიფი ერთ ჯერზე, მაგალითები ადგილზე, ერთი „შენახვა“. რაც აქ შენახულია, ის მოქმედებს მთელ საიტზე.
+import { useEffect, useState } from 'react';
 import { gel } from '@/lib/client';
 import { fare, PARTS } from '@/lib/pricing';
 import { Kv, Loading } from './ui';
 
 // [ველი, წარწერა, ერთეული, აუცილებელი]
-const TARIFF = [
-  ['base', 'ჩაჯდომა, ₾', 'money', true],
-  ['per_km', '1 კმ, ₾', 'money', true],
-  ['per_min', '1 წუთი, ₾', 'money', true],
-  ['min_price', 'მინიმალური ფასი, ₾', 'money', true],
-  ['hourly', 'საათობრივი, 1 სთ, ₾', 'money', true],
-  ['night_fee', 'ღამის ნამატი, ₾', 'money'],
-  ['free_m', 'ჩაჯდომაში შედის, კმ', 'km'],
+const MAIN = [
+  ['base', 'ჩაჯდომა, ₾', 'money', true, 'ემატება ყოველ მგზავრობას'],
+  ['per_km', '1 კილომეტრი, ₾', 'money', true, 'გავლილ გზაზე'],
+  ['per_min', '1 წუთი, ₾', 'money', true, 'მგზავრობის დროზე'],
+  ['min_price', 'მინიმალური ფასი, ₾', 'money', true, 'ამაზე ნაკლები არ იქნება'],
+];
+const MORE = [
+  ['hourly', 'საათობრივი ქირაობა, 1 საათი, ₾', 'money', true],
   ['stop_fee', 'ერთი გაჩერება, ₾', 'money'],
+  ['free_m', 'ჩაჯდომაში შედის, კმ', 'km'],
   ['far_from_m', 'შორი მანძილი იწყება, კმ', 'km'],
   ['far_per_km', 'შორ მანძილზე 1 კმ, ₾', 'money'],
 ];
+const TARIFF = [...MAIN, ...MORE, ['night_fee', 'ღამის ნამატი, ₾', 'money']];
 const SETTINGS = {
   night_from: 'text', night_to: 'text', night_percent: 'int', night_fixed: 'text',
   surge_now: 'number', surge_windows: 'text', surge_fixed: 'text',
-  fee_airport: 'money', fee_delivery: 'money', price_round: 'text',
+  fee_airport: 'money', fee_delivery: 'money', price_round: 'text', fixed_on: 'text',
   wait_free_min: 'int', wait_per_min: 'money', cancel_free_min: 'int', cancel_fee: 'money',
 };
 const NAMES = { night_percent: 'ღამის პროცენტი', surge_now: 'კოეფიციენტი ახლა', fee_airport: 'აეროპორტის საფასური', fee_delivery: 'მიწოდების საფასური',
   wait_free_min: 'უფასო ლოდინი', wait_per_min: 'ლოდინის ფასი', cancel_free_min: 'უფასო გაუქმება', cancel_fee: 'გაუქმების საფასური' };
+const KIND = { village: 'სოფელი', city: 'ქალაქი', airport: 'აეროპორტი' };
+const SAMPLES = [2, 5, 10, 20]; // კმ; დრო საშუალოდ 2 წუთი კილომეტრზე
 
 const show = (v, unit) => (unit === 'money' ? (Number(v || 0) / 100).toFixed(2) : unit === 'km' ? String(Number(v || 0) / 1000) : String(v ?? ''));
 // ცარიელი = 0; არასწორი = null. მძიმე და წერტილი ორივე მიიღება.
@@ -75,10 +79,37 @@ function read(form, tariffs) {
   return { ...out, errors };
 }
 
-const Num = ({ label, value, onChange, ...rest }) => (
-  <label>{label}<input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} {...rest} /></label>
+const Num = ({ label, value, was, hint, onChange, ...rest }) => (
+  <label className={was !== undefined && was !== value ? 'changed' : undefined}>{label}
+    <input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} onFocus={(e) => e.target.select()} {...rest} />
+    {was !== undefined && was !== value ? <small className="was">საიტზე ახლა: {was || 'ცარიელი'}</small> : hint && <small>{hint}</small>}
+  </label>
 );
 const Fold = ({ title, children, open }) => <details className="acard fold" open={open}><summary>{title}</summary><div>{children}</div></details>;
+
+const Tabs = ({ tariffs, form, value, onChange }) => (
+  <div className="atabs" role="group" aria-label="ტარიფი">
+    {tariffs.map((t) => (
+      <button type="button" key={t.id} data-tab={t.id} aria-pressed={t.id === value} className={form.tariffs[t.id].active ? undefined : 'off'}
+        onClick={() => onChange(t.id)}>{t.name}</button>
+    ))}
+  </div>
+);
+
+// რამდენს გადაიხდის მგზავრი: იმავე ფუნქციით, რომლითაც სერვერი ითვლის.
+function Samples({ tariff, settings }) {
+  const list = SAMPLES.map((km) => [km, fare(tariff, settings, { distanceM: km * 1000, durationS: km * 120 })]);
+  const [, five] = list[1];
+  return (
+    <div className="asamples">
+      <b>ასე გამოვა მგზავრს</b>
+      <div>{list.map(([km, f]) => (
+        <span key={km} data-km={km}><small>{km} კმ</small><b>{gel(f.total)}</b>{f.parts.some(([k]) => k === 'minimum') && <em>მინიმალური</em>}</span>
+      ))}</div>
+      <p>5 კმ, 10 წთ: {five.parts.map(([k, v], i) => `${v < 0 ? '− ' : i ? '+ ' : ''}${(Math.abs(v) / 100).toFixed(2)} ${PARTS[k].toLowerCase()}`).join(' ')} = <b>{gel(five.total)}</b></p>
+    </div>
+  );
+}
 
 function Calculator({ tariffs, values, places }) {
   const [c, setC] = useState({ kind: 'taxi', km: '3', min: '8', stops: '0', hours: '2', time: '', place: '' });
@@ -88,8 +119,7 @@ function Calculator({ tariffs, values, places }) {
   const scheduledAt = c.time ? new Date(`${today}T${c.time}:00+04:00`).toISOString() : null;
   const hourly = c.kind === 'hourly';
   return (
-    <div className="acard acalc">
-      <h3>კალკულატორი: რამდენი გამოვა</h3>
+    <div className="acalc">
       <div className="afields">
         <label>სერვისი
           <select value={c.kind} onChange={(e) => set('kind')(e.target.value)}>
@@ -112,7 +142,7 @@ function Calculator({ tariffs, values, places }) {
       <div className="acalcs">
         {tariffs.filter((t) => values.tariffs[t.id].active).map((t) => {
           const stops = Math.min(3, parse(c.stops, 'int') ?? 0);
-          const fixed = !hourly && !stops && c.place ? values.places[c.place]?.[t.id] : 0;
+          const fixed = values.settings.fixed_on !== '0' && !hourly && !stops && c.place ? values.places[c.place]?.[t.id] : 0;
           const f = fare(values.tariffs[t.id], values.settings, { kind: c.kind, distanceM: (parse(c.km, 'km') ?? 0), durationS: (parse(c.min, 'number') ?? 0) * 60,
             hours: parse(c.hours, 'int') ?? 0, stops, scheduledAt, fixed });
           return (
@@ -129,9 +159,14 @@ function Calculator({ tariffs, values, places }) {
   );
 }
 
-export default function Prices({ tariffs, extra, draft, setDraft, save, notify, go }) {
+export default function Prices(props) {
+  return props.extra ? <Editor {...props} /> : <Loading />;
+}
+
+function Editor({ tariffs, extra, draft, setDraft, save, notify, go }) {
   const [busy, setBusy] = useState(false);
-  if (!extra) return <Loading />;
+  const [cls, setCls] = useState(tariffs[0]?.id);
+  const [added, setAdded] = useState([]); // ახლახან დამატებული ადგილები, ფასის ჩაწერამდე
   // სოფლები თავში: ყველაზე ხშირად მათი ფასი იცვლება.
   const ORDER = { village: 0, city: 1, airport: 2 };
   const places = extra.places.filter((p) => p.kind !== 'landmark').sort((x, y) => ORDER[x.kind] - ORDER[y.kind]);
@@ -142,10 +177,12 @@ export default function Prices({ tariffs, extra, draft, setDraft, save, notify, 
   const form = { tariffs: merge(server.tariffs, over.tariffs), settings: { ...server.settings, ...over.settings }, places: merge(server.places, over.places) };
   const dirty = JSON.stringify(form) !== JSON.stringify(server);
   const values = read(form, tariffs);
+  // უკან დაბრუნებული მნიშვნელობა შეუნახავ ცვლილებად აღარ ითვლება.
+  useEffect(() => { if (draft && !dirty) setDraft(null); }, [draft, dirty]);
 
   const edit = (group, id, key, value) => setDraft({ ...over, [group]: { ...over[group], [id]: { ...over[group][id], [key]: value } } });
   const setting = (key, value) => setDraft({ ...over, settings: { ...over.settings, [key]: value } });
-  const field = (key, label, rest) => <Num label={label} value={form.settings[key]} onChange={(v) => setting(key, v)} {...rest} />;
+  const field = (key, label, rest) => <Num label={label} value={form.settings[key]} was={server.settings[key]} onChange={(v) => setting(key, v)} {...rest} />;
   const check = (key, label) => (
     <label className="acheck"><input type="checkbox" checked={form.settings[key] === '1'} onChange={(e) => setting(key, e.target.checked ? '1' : '0')} />{label}</label>
   );
@@ -158,41 +195,98 @@ export default function Prices({ tariffs, extra, draft, setDraft, save, notify, 
       .filter(([id]) => JSON.stringify(form[group][id]) !== JSON.stringify(server[group][id])));
     const ok = await save('/api/admin/manage', { action: 'prices.save', tariffs: changed('tariffs'), settings: changed('settings'), places: changed('places') });
     setBusy(false);
-    if (ok) { setDraft(null); notify('ფასები შენახულია'); }
+    if (ok) { setDraft(null); setAdded([]); notify('შენახულია, საიტზე მოქმედებს'); }
   };
+
+  const t = tariffs.find((x) => x.id === cls) ?? tariffs[0];
+  const row = (k, label, hint) => (
+    <Num key={`${t.id}-${k}`} name={k} label={label} hint={hint} value={form.tariffs[t.id][k]} was={server.tariffs[t.id][k]} onChange={(v) => edit('tariffs', t.id, k, v)} />
+  );
+  const listed = places.filter((p) => added.includes(p.id) || over.places[p.id] || Object.values(server.places[p.id]).some(Boolean));
+  const others = places.filter((p) => !listed.includes(p));
+  const fixedOn = form.settings.fixed_on !== '0';
+
+  const percent = Number(form.settings.night_percent) || 0;
+  const nightOn = percent > 0 || tariffs.some((x) => values.tariffs[x.id].night_fee);
+  const surgeOn = [Number(form.settings.surge_now) > 1 && `ახლა ×${form.settings.surge_now}`, form.settings.surge_windows].filter(Boolean).join(', ');
+  const waiting = [Number(form.settings.wait_per_min) > 0 && `ლოდინი ${form.settings.wait_per_min} ₾/წთ`,
+    Number(form.settings.cancel_fee) > 0 && `გაუქმება ${form.settings.cancel_fee} ₾`].filter(Boolean).join(', ');
 
   return (
     <>
-      <div className="atariffs">
-        {tariffs.map((t) => (
-          <div className="acard" key={t.id} data-card={t.id}>
-            <div className="row"><h3>{t.name}</h3>
-              <label className="acheck"><input type="checkbox" checked={form.tariffs[t.id].active} onChange={(e) => edit('tariffs', t.id, 'active', e.target.checked)} />ჩართული</label></div>
-            <div className="afields">
-              {TARIFF.map(([k, label]) => <Num key={k} name={k} label={label} value={form.tariffs[t.id][k]} onChange={(v) => edit('tariffs', t.id, k, v)} />)}
-            </div>
-          </div>
-        ))}
+      <p className={`astatus ${dirty ? 'wait' : ''}`} role="status">
+        {dirty ? 'საიტზე ჯერ ძველი ფასია. დააჭირე „შენახვა“-ს.' : <>✓ ეს ფასები ახლა მოქმედებს საიტზე. <a href="/prices">ნახე საიტზე</a></>}
+      </p>
+
+      <Tabs tariffs={tariffs} form={form} value={t.id} onChange={setCls} />
+      <div className="acard atariff" data-card={t.id}>
+        <div className="row"><h3>{t.name}</h3>
+          <label className="acheck"><input type="checkbox" checked={form.tariffs[t.id].active} onChange={(e) => edit('tariffs', t.id, 'active', e.target.checked)} />საიტზე ჩანს</label></div>
+        <div className="afields amain4">{MAIN.map(([k, label, , , hint]) => row(k, label, hint))}</div>
+        <Samples tariff={values.tariffs[t.id]} settings={values.settings} />
+        <details className="amore"><summary>დამატებით: საათობრივი, გაჩერება, შორი მანძილი</summary>
+          <div className="afields">{MORE.map(([k, label]) => row(k, label))}</div>
+          <p className="ahint">0 = გამორთული. „შორი მანძილის“ ფასი მოქმედებს მითითებული კილომეტრის შემდეგ.</p>
+        </details>
       </div>
-      <p className="ahint">ფასი = ჩაჯდომა + კმ + წუთი, მაგრამ არანაკლებ მინიმალურისა. „შორი მანძილი“ 0 = გამორთული.</p>
 
-      <Calculator tariffs={tariffs} values={values} places={places} />
+      <h2>სოფლები და ქალაქები: ზუსტი ფასი</h2>
+      <div className="acard aplaces">
+        {check('fixed_on', 'ჩართულია')}
+        <p className="ahint">აქ ჩაწერილი ფასი ცვლის ტარიფს: ცენტრიდან ამ ადგილამდე და უკან. სადაც ფასი არ წერია, ითვლება მანძილით.</p>
+        {fixedOn && <>
+          <Tabs tariffs={tariffs} form={form} value={t.id} onChange={setCls} />
+          {listed.length === 0 && <p className="ahint">ზუსტი ფასი ჯერ არცერთ ადგილს არ აქვს.</p>}
+          {listed.map((p) => {
+            const rest = tariffs.filter((x) => x.id !== t.id && form.places[p.id][x.id]);
+            return (
+              <div className="aprow" key={p.id} data-place={p.id}>
+                <span><b>{p.name}</b><small>{rest.length ? rest.map((x) => `${x.name} ${form.places[p.id][x.id]}`).join(' · ') : KIND[p.kind]}</small></span>
+                <Num label={`${t.name}, ₾`} value={form.places[p.id][t.id] ?? ''} was={server.places[p.id][t.id] ?? ''} placeholder="—" onChange={(v) => edit('places', p.id, t.id, v)} />
+                <button type="button" className="aicon" aria-label={`${p.name}: ზუსტი ფასის წაშლა`} title="ზუსტი ფასის წაშლა"
+                  onClick={() => { setAdded(added.filter((x) => x !== p.id)); setDraft({ ...over, places: { ...over.places, [p.id]: Object.fromEntries(tariffs.map((x) => [x.id, ''])) } }); }}>✕</button>
+              </div>
+            );
+          })}
+          {others.length > 0 && (
+            <label>ფასის დამატება ადგილისთვის
+              <select value="" onChange={(e) => e.target.value && setAdded([...added, Number(e.target.value)])}>
+                <option value="">აირჩიე ადგილი…</option>
+                {others.map((p) => <option key={p.id} value={p.id}>{p.name} ({KIND[p.kind]})</option>)}
+              </select>
+            </label>
+          )}
+          <button type="button" className="abtn" onClick={() => go('places')}>ახალი სოფელი რუკიდან →</button>
+        </>}
+      </div>
 
-      <Fold title="ღამის ნამატი" open>
+      <h2>ნამატები</h2>
+      <Fold title={`ღამის ნამატი: ${nightOn ? `${form.settings.night_from}–${form.settings.night_to}${percent ? `, +${percent}%` : ''}` : 'გამორთული'}`}>
         <div className="afields">
           <label>ღამე იწყება<input type="time" value={form.settings.night_from} onChange={(e) => setting('night_from', e.target.value)} /></label>
           <label>ღამე მთავრდება<input type="time" value={form.settings.night_to} onChange={(e) => setting('night_to', e.target.value)} /></label>
-          {field('night_percent', 'ნამატი პროცენტით, % (0 = არ არის)')}
+          {field('night_percent', 'ნამატი პროცენტით, %')}
         </div>
-        <p className="ahint">ნამატი თანხით ₾ იწერება თითოეულ ტარიფში ზემოთ. ორივე ერთად იკრიბება.</p>
-        {check('night_fixed', 'დაემატოს სოფლების ფიქსირებულ ფასსაც')}
+        <p className="ahint">ან თანხით, თითო ტარიფზე (ორივე ერთად იკრიბება):</p>
+        <div className="afields">
+          {tariffs.map((x) => <Num key={x.id} name={`night_fee_${x.id}`} label={`${x.name}, ₾`} value={form.tariffs[x.id].night_fee} was={server.tariffs[x.id].night_fee} onChange={(v) => edit('tariffs', x.id, 'night_fee', v)} />)}
+        </div>
+        {check('night_fixed', 'დაემატოს სოფლების ზუსტ ფასსაც')}
       </Fold>
-      <Fold title="პიკის საათი">
+      <Fold title={`პიკის საათი: ${surgeOn || 'გამორთული'}`}>
         {field('surge_windows', 'საათები და კოეფიციენტი, მაგ.: 08:00-10:00=1.3, 17:00-19:00=1.5', { inputMode: 'text' })}
         <div className="afields">{field('surge_now', 'კოეფიციენტი ახლა, ხელით (1 = არ არის, მაქს. 3)')}</div>
-        {check('surge_fixed', 'მოქმედებდეს სოფლების ფიქსირებულ ფასზეც')}
+        {check('surge_fixed', 'მოქმედებდეს სოფლების ზუსტ ფასზეც')}
       </Fold>
-      <Fold title="დამატებითი საფასურები და დამრგვალება">
+      <Fold title={`ლოდინი და გაუქმება: ${waiting || 'უფასო'}`}>
+        <div className="afields">
+          {field('wait_free_min', 'უფასო ლოდინი, წუთი')}
+          {field('wait_per_min', 'ლოდინის ფასი წუთში, ₾')}
+          {field('cancel_free_min', 'უფასო გაუქმება აღებიდან, წუთი')}
+          {field('cancel_fee', 'გაუქმების საფასური, ₾')}
+        </div>
+      </Fold>
+      <Fold title="აეროპორტი, მიწოდება, დამრგვალება">
         <div className="afields">
           {field('fee_airport', 'აეროპორტის საფასური, ₾')}
           {field('fee_delivery', 'მიწოდების საფასური, ₾')}
@@ -203,30 +297,14 @@ export default function Prices({ tariffs, extra, draft, setDraft, save, notify, 
           </label>
         </div>
       </Fold>
-      <Fold title="ფასიანი ლოდინი და გაუქმება">
-        <div className="afields">
-          {field('wait_free_min', 'უფასო ლოდინი, წუთი')}
-          {field('wait_per_min', 'ლოდინის ფასი წუთში, ₾ (0 = გამორთული)')}
-          {field('cancel_free_min', 'უფასო გაუქმება აღებიდან, წუთი')}
-          {field('cancel_fee', 'გაუქმების საფასური, ₾ (0 = გამორთული)')}
-        </div>
-      </Fold>
-      <Fold title={`სოფლებისა და ქალაქების ფიქსირებული ფასები (${places.length})`}>
-        <p className="ahint">ფასი მოქმედებს ცენტრიდან ამ ადგილამდე და უკან. ცარიელი = ითვლება მანძილით. ახალი ადგილი ემატება <button className="link" onClick={() => go('places')}>„ადგილებში“</button>.</p>
-        {places.map((p) => (
-          <div className="aplace" key={p.id}>
-            <b>{p.name}</b>
-            <div className="afields four">
-              {tariffs.map((t) => <Num key={t.id} label={t.name} value={form.places[p.id][t.id] ?? ''} placeholder="—" onChange={(v) => edit('places', p.id, t.id, v)} />)}
-            </div>
-          </div>
-        ))}
+      <Fold title="კალკულატორი: შეამოწმე ნებისმიერი მგზავრობა">
+        <Calculator tariffs={tariffs} values={values} places={places} />
       </Fold>
 
       {dirty && (
         <div className="asave">
-          <span>შეუნახავი ცვლილებაა</span>
-          <button className="abtn" onClick={() => setDraft(null)}>გაუქმება</button>
+          <span>საიტზე ჯერ ძველი ფასია</span>
+          <button className="abtn" onClick={() => { setDraft(null); setAdded([]); }}>გაუქმება</button>
           <button className="abtn primary" onClick={submit} disabled={busy}>{busy ? 'ინახება…' : 'შენახვა'}</button>
         </div>
       )}
