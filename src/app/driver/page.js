@@ -10,6 +10,7 @@ import NavSearch from '@/components/NavSearch';
 import DriverRides from '@/components/DriverRides';
 import PushButton from '@/components/PushButton';
 import InstallPrompt from '@/components/InstallPrompt';
+import AppLink from '@/components/AppLink';
 import { api, gel, usePoll, stamp } from '@/lib/client';
 import { meters, ARRIVE_M, inGeorgia } from '@/lib/nav';
 import './driver.css';
@@ -71,17 +72,10 @@ function Auth({ onDone }) {
   );
 }
 
-// Android-ის ბრაუზერში აპის ჩამოტვირთვა; თავად აპში არ ჩანს.
-function AppLink() {
-  const [show, setShow] = useState(false);
-  useEffect(() => setShow(/Android/.test(navigator.userAgent) && !window.DashDriver), []);
-  return show && <a className="btn grey" href="/dashtaxi-driver.apk" download>📱 ჩამოტვირთე Android აპი</a>;
-}
-
 export default function DriverPage() {
   const { data, error, reload } = usePoll('/api/driver/state');
   if (!data) {
-    if (error?.status === 401) return <main className="center"><Logo /><Auth onDone={reload} /><AppLink /><InstallPrompt /></main>;
+    if (error?.status === 401) return <main className="center"><Logo /><Auth onDone={reload} /><AppLink href="/dashtaxi-driver.apk" /><InstallPrompt /></main>;
     return <main className="center"><Logo /><p>{error ? error.message : 'იტვირთება…'}</p></main>;
   }
   if (data.me.status !== 'approved' && !data.order) {
@@ -491,7 +485,7 @@ function DriverApp({ data, offline, reload }) {
                 <li key={t.id}><div><b>{t.from_label} → {t.to_label}</b><small>{t.at}</small></div><span>{gel(t.price)}</span></li>
               ))}</ul>
             )}
-            <AppLink />
+            <AppLink href="/dashtaxi-driver.apk" />
             <button className="link" onClick={logout} disabled={!!order}>ანგარიშიდან გასვლა</button>
           </aside>
         </div>

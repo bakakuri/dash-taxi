@@ -1006,6 +1006,40 @@ test('აუდიტი: წილადი პარამეტრი, და
   }
 });
 
+test('ადმინის აპის შეტყობინებები', { skip }, async () => {
+  assert.equal((await call('/api/admin/alerts')).status, 401);
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const keys = async () => (await call('/api/admin/alerts', { cookie: admin })).data.items.map((i) => i.key);
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query("UPDATE orders SET status='cancelled' WHERE status IN ('scheduled','searching')");
+    const { token } = (await order('555880001')).data;
+    const { rows: [{ id }] } = await db.query('SELECT id FROM orders WHERE token=$1', [token]);
+    assert.ok((await keys()).includes(`order-${id}`));
+    assert.ok(!(await keys()).includes(`stuck-${id}`), 'ახალი შეკვეთა ჯერ არ არის გაჭედილი');
+
+    await db.query("UPDATE orders SET created_at = now() - interval '3 minutes' WHERE id=$1", [id]);
+    assert.ok((await keys()).includes(`stuck-${id}`));
+    await db.query("UPDATE orders SET status='expired', finished_at=now() WHERE id=$1", [id]);
+    const now = await keys();
+    assert.ok(now.includes(`lost-${id}`) && !now.includes(`stuck-${id}`) && !now.includes(`order-${id}`));
+
+    const reg = { name: 'ახალი', phone: '555880002', password: 'long-password', car: 'Prius', plate: 'al-1', class: 'eco' };
+    assert.equal((await call('/api/driver/register', { body: reg })).status, 200);
+    const { rows: [{ id: driver }] } = await db.query("SELECT id FROM drivers WHERE phone='+995555880002'");
+    assert.ok((await keys()).includes(`driver-${driver}`));
+    await call(`/api/admin/drivers/${driver}`, { body: { status: 'approved' }, cookie: admin });
+    assert.ok(!(await keys()).includes(`driver-${driver}`));
+
+    const { rows: [report] } = await db.query("INSERT INTO reports (order_id,kind,body) VALUES ($1,'lost','ჩანთა დამრჩა') RETURNING id", [id]);
+    const item = (await call('/api/admin/alerts', { cookie: admin })).data.items.find((i) => i.key === `report-${report.id}`);
+    assert.deepEqual([item.type, item.title, item.text], ['report', 'დარჩენილი ნივთი', 'ჩანთა დამრჩა']);
+  } finally {
+    await db.end();
+  }
+});
+
 test('საკუთარი რუკის ფილები: აგებამდე გარე რუკა, შემდეგ საკუთარი', { skip }, async () => {
   assert.equal((await call('/api/tiles')).status, 404);
   assert.match((await call('/api/config')).data.vectorTiles, /openfreemap/);

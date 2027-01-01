@@ -1,6 +1,8 @@
-# Dash მძღოლი (Android)
+# Dash აპები (Android)
 
-მძღოლის კაბინეტი `https://dashtaxi.online/driver` აპში, ფონური GPS-ით და ახალი შეკვეთის ზარით.
+- `app/` — **Dash მძღოლი**: კაბინეტი `/driver`, ფონური GPS და ახალი შეკვეთის ზარი.
+- `admin/` — **Dash ადმინი**: პანელი `/admin` და ფონური შეტყობინებები (`/api/admin/alerts`).
+
 ინტერფეისი საიტიდან მოდის, ამიტომ მისი ცვლილება აპის თავიდან დაყენებას არ ითხოვს.
 
 ## აწყობა
@@ -9,6 +11,7 @@
 
     DASH_KEYSTORE=/path/dashtaxi.keystore DASH_KEYPASS=... gradle assembleRelease
     cp app/build/outputs/apk/release/app-release.apk ../public/dashtaxi-driver.apk
+    cp admin/build/outputs/apk/release/admin-release.apk ../public/dashtaxi-admin.apk
 
 ხელმოწერის გასაღები რეპოზიტორიაში არ ინახება. იმავე გასაღების გარეშე ახალი ვერსია
 ძველზე არ დაყენდება.

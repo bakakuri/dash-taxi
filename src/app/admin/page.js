@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
+import AppLink from '@/components/AppLink';
 import { DOCS } from '@/components/DriverDocs';
 import { api, gel, usePoll, stamp } from '@/lib/client';
 import { CAN_SERVE } from '@/lib/pricing';
@@ -28,6 +29,8 @@ const formData = (e) => { e.preventDefault(); return Object.fromEntries(new Form
 function download(name, head, rows) {
   const cell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replaceAll('"', '""')}"`; };
   const csv = [head, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+  // Android აპში blob-ის ჩამოტვირთვა არ მუშაობს; ფაილს აპი ინახავს.
+  if (window.DashAdmin) return window.DashAdmin.save(name, `\ufeff${csv}`);
   const url = URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' }));
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
   URL.revokeObjectURL(url);
@@ -534,6 +537,11 @@ export default function AdminPage() {
     setProblem('');
     try { const r = await api(url, body); reload(); return r; } catch (e) { setProblem(e.message); reload(); return null; }
   };
+  // Android აპმა უნდა იცოდეს, შესულია თუ არა ადმინი, რომ ფონში შეტყობინებები მოიტანოს.
+  useEffect(() => {
+    if (data) window.DashAdmin?.setAlerts(true);
+    else if (error?.status === 401) window.DashAdmin?.setAlerts(false);
+  }, [!!data, error?.status]);
   if (!data) {
     if (error?.status !== 401) return <main className="center"><Logo /><p>{error ? error.message : 'იტვირთება…'}</p></main>;
     return (
@@ -545,6 +553,7 @@ export default function AdminPage() {
           {problem && <p className="error" role="alert">{problem}</p>}
           <button className="btn">შესვლა</button>
         </form>
+        <AppLink href="/dashtaxi-admin.apk" />
       </main>
     );
   }
