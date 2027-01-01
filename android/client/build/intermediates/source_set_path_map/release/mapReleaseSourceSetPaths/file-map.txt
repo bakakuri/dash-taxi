@@ -1,7 +1,0 @@
-online.dashtaxi.client-pngs-0 /home/user/dash-taxi/android/client/build/generated/res/pngs/release
-online.dashtaxi.client-resValues-1 /home/user/dash-taxi/android/client/build/generated/res/resValues/release
-online.dashtaxi.client-packageReleaseResources-2 /home/user/dash-taxi/android/client/build/intermediates/incremental/release/packageReleaseResources/merged.dir
-online.dashtaxi.client-packageReleaseResources-3 /home/user/dash-taxi/android/client/build/intermediates/incremental/release/packageReleaseResources/stripped.dir
-online.dashtaxi.client-release-4 /home/user/dash-taxi/android/client/build/intermediates/merged_res/release/mergeReleaseResources
-online.dashtaxi.client-main-5 /home/user/dash-taxi/android/client/src/main/res
-online.dashtaxi.client-release-6 /home/user/dash-taxi/android/client/src/release/res
