@@ -36,7 +36,12 @@ export async function dispatch(force = false) {
   await globalThis.__dtNext;
 }
 
+// მძღოლმა მგზავრობა დაასრულა ზუსტად მაშინ, როცა „შემდეგი“ ენიშნებოდა: ის მიმდინარე ხდება, თორემ გაიჭედება.
+const UNSTICK = `UPDATE orders o SET queued=false, accepted_at=now() WHERE o.queued AND o.status='assigned'
+  AND NOT EXISTS (SELECT 1 FROM orders c WHERE c.driver_id=o.driver_id AND c.status IN ('assigned','arrived','ongoing') AND NOT c.queued)`;
+
 async function run() {
+  await q(UNSTICK);
   const s = await getSettings();
   // პასუხგაუცემელი შეთავაზება შემდეგ მძღოლზე გადადის. ზედიზედ რამდენიმეს გამომტოვებელი ხაზიდან ვარდება.
   await q(`WITH late AS (
@@ -84,8 +89,10 @@ async function run() {
       await q(`UPDATE orders SET offered_to=$2, offered_at=now() + make_interval(secs => $3) WHERE id=$1 AND status='searching'`,
         [o.id, d.id, d.asleep ? 20 : 0]);
     } else {
-      await q(`UPDATE orders SET status='assigned', driver_id=$2, queued=$3, accepted_at=now() WHERE id=$1 AND status='searching'`,
-        [o.id, d.id, d.busy]).catch((e) => { if (e.code !== '23505') throw e; });
+      // „შემდეგია“ თუ არა, ჩაწერის მომენტში დგინდება: სანამ ვარჩევდით, მძღოლს შეიძლება დაესრულებინა.
+      await q(`UPDATE orders SET status='assigned', driver_id=$2, accepted_at=now(), queued = EXISTS (SELECT 1 FROM orders c
+          WHERE c.driver_id=$2 AND c.status IN ('assigned','arrived','ongoing') AND NOT c.queued)
+        WHERE id=$1 AND status='searching'`, [o.id, d.id]).catch((e) => { if (e.code !== '23505') throw e; });
     }
   };
 

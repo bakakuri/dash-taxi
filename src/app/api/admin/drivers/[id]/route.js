@@ -17,7 +17,7 @@ export const POST = route(async ({ req, params, body }) => {
     await q('DELETE FROM push_subs WHERE driver_id=$1', [id]);
     await q(`UPDATE rides SET status='cancelled' WHERE driver_id=$1 AND status='open' AND departs_at > now()`, [id]);
     await q(`DELETE FROM messages WHERE order_id IN (SELECT id FROM orders WHERE driver_id=$1 AND status IN ('assigned','arrived'))`, [id]);
-    await q(`UPDATE orders SET status='searching', driver_id=NULL, queued=false, created_at=now()
+    await q(`UPDATE orders SET status='searching', driver_id=NULL, queued=false, accepted_at=NULL, arrived_at=NULL, arrived_far=false, created_at=now()
       WHERE driver_id=$1 AND status IN ('assigned','arrived')`, [id]);
     await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [id]);
     // მიმდინარე მგზავრობა რჩება, რომ დაასრულოს; სხვა შემთხვევაში სესიები იხურება.

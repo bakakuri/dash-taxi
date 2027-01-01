@@ -68,10 +68,10 @@ export const POST = route(async ({ req, params, body }) => {
     rows = await q(`WITH done AS (
         UPDATE orders SET status='cancelled', cancelled_by='noshow', finished_at=now()
         WHERE ${mine} AND status='arrived' AND NOT arrived_far AND ${SINCE} < now() - make_interval(mins => $3::int)
-        RETURNING id, customer_phone, driver_id, company_id
+        RETURNING id, COALESCE((SELECT p.phone FROM passengers p WHERE p.uid=account_uid), customer_phone) AS payer, driver_id, company_id
       ), fee AS (
         INSERT INTO fees (phone,amount,from_order,driver_id)
-        SELECT customer_phone, $4::int, id, driver_id FROM done WHERE $4::int > 0 AND company_id IS NULL
+        SELECT payer, $4::int, id, driver_id FROM done WHERE $4::int > 0 AND company_id IS NULL
         ON CONFLICT (from_order) DO NOTHING
       ) SELECT id FROM done`, [id, d.id, wait, Number(s.cancel_fee) || 0]);
   } else if (body.action === 'complete') {

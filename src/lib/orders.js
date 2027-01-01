@@ -14,7 +14,8 @@ export async function createOrder(body, { admin = false, account = null } = {}) 
   const tel = phone(body.phone);
   const code = optional(body.companyCode, 40)?.toUpperCase();
   // ერთი ნომრის (და ერთი კომპანიის) შეკვეთები რიგრიგობით ითვლება, რომ ლიმიტები არ დაირღვეს.
-  const made = await inTurn(`tel:${tel}`, () => (code ? inTurn(`co:${code}`, () => place(body, code, admin, account)) : place(body, null, admin, account)));
+  const locked = () => inTurn(`tel:${tel}`, () => (code ? inTurn(`co:${code}`, () => place(body, code, admin, account)) : place(body, null, admin, account)));
+  const made = await (account ? inTurn(`acct:${account}`, locked) : locked());
   await dispatch(true);
   return made;
 }
@@ -68,14 +69,15 @@ async function place(body, code, admin, account) {
   await expireOrders();
   const settings = await getSettings();
   const max = Math.min(5, Math.max(1, Number(settings.max_active_orders) || 2));
-  const [{ active }] = await q(`SELECT count(*)::int AS active FROM orders WHERE customer_phone=$1
-    AND status IN ('searching','assigned','arrived','ongoing')`, [tel]);
+  // ლიმიტი ნომერზეც მოქმედებს და ანგარიშზეც, რომ სხვადასხვა ნომრის ჩაწერით ბევრი მანქანა არ გაიძახონ.
+  const [{ active }] = await q(`SELECT GREATEST(count(*) FILTER (WHERE customer_phone=$1), count(*) FILTER (WHERE account_uid=$2))::int AS active
+    FROM orders WHERE (customer_phone=$1 OR account_uid=$2) AND status IN ('searching','assigned','arrived','ongoing')`, [tel, account]);
   if (!scheduled && active >= max) fail(409, 'ამ ნომერზე აქტიური შეკვეთების ლიმიტი შევსებულია');
   // გადაუხდელი გაუქმების საფასური ემატება ნაღდ შეკვეთას; მგზავრმა უნდა დაადასტუროს.
   let debt = 0, owed = null;
   if (!company) {
     [{ debt, owed }] = await q(`SELECT COALESCE(sum(amount),0)::int AS debt, array_agg(id) AS owed FROM fees
-      WHERE phone=$1 AND paid_at IS NULL AND paid_order IS NULL`, [tel]);
+      WHERE (phone=$1 OR phone=(SELECT phone FROM passengers WHERE uid=$2)) AND paid_at IS NULL AND paid_order IS NULL`, [tel, account]);
     if (debt && !admin && Number(body.acceptDebt) !== debt) {
       fail(409, 'ამ ნომერზე გადაუხდელი გაუქმების საფასურია. ის ფასს დაემატება, დაადასტურე თავიდან.', { debt });
     }

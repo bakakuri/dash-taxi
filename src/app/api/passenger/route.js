@@ -21,6 +21,7 @@ export const POST = route(async ({ req, body }) => {
   // კოდის გამოცნობა იზღუდება.
   rateLimit(`pass:${clientIp(req)}`, 60, 15 * 60_000);
   rateLimit(`pass:${tel}`, 10, 3600_000);
+  rateLimit(`pass-day:${tel}`, 30, 86_400_000);
   const [p] = await q('SELECT uid, pin FROM passengers WHERE phone=$1', [tel]);
   if (p?.pin) {
     if (!(await checkPassword(pin, p.pin))) fail(401, 'ეს ნომერი უკვე რეგისტრირებულია და კოდი არასწორია. დაგავიწყდა? დარეკე დისპეტჩერს.');

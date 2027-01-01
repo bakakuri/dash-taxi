@@ -10,13 +10,13 @@ export const POST = route(async ({ req, params, body }) => {
     // თუ მძღოლი უკვე მოვიდა ან დიდი ხანია გზაშია, გაუქმების საფასური ჩაიწერება (ნაღდ შეკვეთაზე).
     const settings = await getSettings();
     rows = await q(`WITH was AS (
-        SELECT id,customer_phone,driver_id,status,queued,accepted_at,company_id,arrived_far FROM orders
+        SELECT id,COALESCE((SELECT p.phone FROM passengers p WHERE p.uid=account_uid), customer_phone) AS payer,driver_id,status,queued,accepted_at,company_id,arrived_far FROM orders
         WHERE token=$1 AND status IN ('scheduled','searching','assigned','arrived') FOR UPDATE
       ), done AS (
         UPDATE orders SET status='cancelled', cancelled_by='passenger', finished_at=now() FROM was WHERE orders.id=was.id RETURNING orders.id
       ), fee AS (
         INSERT INTO fees (phone,amount,from_order,driver_id)
-        SELECT customer_phone, $2::int, id, driver_id FROM was WHERE $2::int > 0 AND company_id IS NULL
+        SELECT payer, $2::int, id, driver_id FROM was WHERE $2::int > 0 AND company_id IS NULL
           AND ((status='arrived' AND NOT arrived_far) OR (status='assigned' AND NOT queued AND accepted_at < now() - make_interval(mins => $3::int)))
         ON CONFLICT (from_order) DO NOTHING
       ) SELECT id FROM done`, [params.token, Number(settings.cancel_fee) || 0, Number(settings.cancel_free_min) || 0]);

@@ -14,7 +14,8 @@ const PAGE = 50;
 // შეკვეთების ისტორია: სტატუსით, თარიღებით (თბილისის დროით) და ძებნით. before = წინა გვერდის ბოლო №.
 export const GET = route(async ({ req, query }) => {
   const staff = await requireStaff(req);
-  const where = [STATES[query.get('state')] ?? STATES.all], args = [];
+  const state = query.get('state');
+  const where = [Object.hasOwn(STATES, state) ? STATES[state] : STATES.all], args = [];
   const add = (value, sql) => { args.push(value); where.push(sql(`$${args.length}`)); };
   const day = `(o.created_at AT TIME ZONE 'Asia/Tbilisi')::date`;
   const date = (key, op) => {

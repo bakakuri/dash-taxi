@@ -1491,3 +1491,63 @@ test('მგზავრის რეგისტრაცია, ID ადმ�
     assert.equal((await call('/api/passenger', { cookie: fresh.cookie })).data.me, null);
   } finally { await db.end(); }
 });
+
+test('აუდიტი 2: გაჭედილი რიგი, ანგარიშის ლიმიტი და საფასური, დაბლოკვა, უცხო ფილტრი', { skip }, async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const sql = (text, params) => db.query(text, params).then((r) => r.rows);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+    const manage = (body) => call('/api/admin/manage', { body, cookie: admin });
+    await sql(`UPDATE orders SET status='cancelled' WHERE status IN ('scheduled','searching','assigned','arrived','ongoing')`);
+    await sql('UPDATE drivers SET online=false');
+    await manage({ action: 'settings', cancel_fee: '200', cancel_free_min: '0', max_active_orders: '2', auto_assign: '0', debt_limit: '0', wait_per_min: '0' });
+
+    for (const state of ['constructor', '__proto__', 'toString'])
+      assert.equal((await call(`/api/admin/orders?state=${state}`, { cookie: admin })).status, 200, state);
+
+    // ერთი ანგარიში სხვადასხვა ნომრით: აქტიური შეკვეთების ლიმიტი ანგარიშზეც მოქმედებს.
+    const me = await account({ phone: '555920001' });
+    const make = (phone, extra) => call('/api/orders', { body: { from, to, tariff: 'eco', name: 'ნანა', phone, ...extra }, cookie: me });
+    const first = await make('555920002');
+    assert.equal(first.status, 200);
+    const second = await make('555920003');
+    assert.equal(second.status, 200);
+    assert.equal((await make('555920004')).status, 409, 'მესამე მანქანა ანგარიშიდან');
+    await call(`/api/orders/${second.data.token}/cancel`, { body: {} });
+
+    // საფასური შემკვეთს ერიცხება და არა ჩაწერილ ნომერს.
+    const reg = { name: 'მძღოლი', phone: '555920100', password: 'long-password', car: 'Ford', plate: 'dd-1', class: 'eco' };
+    await call('/api/driver/register', { body: reg });
+    const cookie = (await call('/api/driver/login', { body: reg })).cookie;
+    const [{ id: driver }] = await sql(`SELECT id FROM drivers WHERE phone='+995555920100'`);
+    await call(`/api/admin/drivers/${driver}`, { body: { status: 'approved' }, cookie: admin });
+    await call('/api/driver/location', { body: { online: true, lat: from.lat, lon: from.lon }, cookie });
+    await sleep(1100);
+    const offer = (await call('/api/driver/state', { cookie })).data.available[0];
+    assert.equal((await call(`/api/driver/orders/${offer.id}`, { body: { action: 'accept' }, cookie })).status, 200);
+    await sql(`UPDATE orders SET accepted_at = now() - interval '1 minute' WHERE id=$1`, [offer.id]);
+    await call(`/api/orders/${first.data.token}/cancel`, { body: {} });
+    const fees = await sql('SELECT phone FROM fees WHERE from_order=$1', [offer.id]);
+    assert.deepEqual(fees, [{ phone: '+995555920001' }], 'საფასური ანგარიშის ნომერზე');
+    // იმავე ანგარიშის შემდეგი შეკვეთა (სხვა ნომრითაც) ითხოვს ვალის დადასტურებას.
+    const owing = await make('555920005');
+    assert.deepEqual([owing.status, owing.data.debt], [409, 200]);
+
+    // „შემდეგად“ ჩარჩენილი შეკვეთა, როცა მიმდინარე აღარ არის, თვითონ ხდება მიმდინარე.
+    const next = await make('555920006', { acceptDebt: 200 });
+    await sql(`UPDATE orders SET status='assigned', driver_id=$2, queued=true, offered_to=NULL WHERE token=$1`, [next.data.token, driver]);
+    await sleep(1100);
+    await call('/api/driver/state', { cookie });
+    assert.deepEqual(await sql('SELECT queued FROM orders WHERE token=$1', [next.data.token]), [{ queued: false }]);
+
+    // დაბლოკვისას შეკვეთა სუფთად ბრუნდება ძებნაში.
+    await call(`/api/admin/drivers/${driver}`, { body: { status: 'blocked' }, cookie: admin });
+    assert.deepEqual(await sql('SELECT status, driver_id, accepted_at, arrived_at FROM orders WHERE token=$1', [next.data.token]),
+      [{ status: 'searching', driver_id: null, accepted_at: null, arrived_at: null }]);
+    await manage({ action: 'settings', cancel_fee: '0' });
+  } finally {
+    await db.end();
+  }
+});
