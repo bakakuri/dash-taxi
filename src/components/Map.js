@@ -35,8 +35,7 @@ export default function Map({ config, from, to, car, path, stops, cars, onPick, 
     view.current = key;
     const points = path?.length ? path.map(([lat, lon]) => [lon, lat]) : [from, to].filter(Boolean).map(lngLat);
     if (car) points.push(lngLat(car));
-    const wide = box.current.clientWidth > 900;
-    if (points.length > 1) map.fitBounds(boundsOf(points), { padding: { top: 60, bottom: wide ? 40 : 70, left: wide ? 540 : 40, right: 60 }, maxZoom: 15, duration: 600 });
+    if (points.length > 1) map.fitBounds(boundsOf(points), { padding: { top: 60, bottom: 70, left: 40, right: 60 }, maxZoom: 15, duration: 600 });
     else if (points.length === 1) map.jumpTo({ center: points[0], zoom: 14 });
   }, [map, from, to, car, path]);
 

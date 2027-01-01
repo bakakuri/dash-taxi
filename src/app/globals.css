@@ -52,11 +52,13 @@ button{cursor:pointer}
 .trips li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #e8e7e3;padding:10px 0;font-size:14px}
 .trips small{display:block;color:var(--muted)}.trips span{flex:none;font-weight:700;white-space:nowrap}
 .btn.sos{background:#b3261e;color:#fff}
-.chatbox .btn{margin-bottom:8px}.badge{font-style:normal;font-size:12px;background:#b3261e;color:#fff;border-radius:10px;padding:0 7px;margin-left:8px}
+.badge{font-style:normal;font-size:12px;background:#b3261e;color:#fff;border-radius:10px;padding:0 7px;margin-left:8px}
 .chat ul{list-style:none;margin:0 0 8px;padding:0;max-height:220px;overflow:auto;display:flex;flex-direction:column;gap:6px}
-.chat li{align-self:flex-start;max-width:85%;background:var(--soft);border-radius:14px;padding:6px 12px;overflow-wrap:anywhere}
-.chat li.mine{align-self:flex-end;background:#fff0a3}.chat li small{display:block;font-size:11px;color:var(--muted)}
-.chat form{display:flex;gap:8px}.chat form .btn{width:52px;flex:none;padding:0;margin:0}
+.chat li{align-self:flex-start;max-width:82%;background:#fff;border:1px solid #e6e4de;border-radius:18px 18px 18px 6px;padding:8px 13px 5px;line-height:1.4;overflow-wrap:anywhere}
+.chat li.mine{align-self:flex-end;background:#ffe45c;border-color:#ffe45c;border-radius:18px 18px 6px 18px}
+.chat li small{display:block;font-size:11px;color:var(--muted);text-align:end}
+.chat li.empty{align-self:center;background:none;border:0;color:var(--muted);font-size:14px}
+.chat form{display:flex;gap:8px;align-items:center}.chat form input{border-radius:24px}.chat form .btn{width:48px;min-height:48px;height:48px;border-radius:50%;flex:none;padding:0;margin:0}
 .link-card{display:block;text-decoration:none}
 .legal li{margin-bottom:6px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -82,7 +84,6 @@ footer{background:var(--ink);color:#fff;display:flex;flex-wrap:wrap;gap:20px;jus
 .sheet{position:relative;z-index:500;background:#fff;border-radius:28px 28px 0 0;margin-top:-24px;padding:20px 16px;max-height:68dvh;overflow:auto;box-shadow:0 -10px 30px rgba(23,23,26,.14)}
 .sheet h1{font-size:24px;margin-top:12px}
 @media(min-width:900px){.trip{flex-direction:row-reverse}.sheet{width:420px;margin:0;border-radius:0;max-height:none}}
-.driver{display:flex;gap:14px;align-items:center;background:var(--soft);border-radius:18px;padding:14px}.driver img{width:110px}.driver span{display:block;color:var(--muted)}
 dl{margin:14px 0}dt{color:var(--muted);font-size:14px}dd{margin:0 0 8px}
 .radar{display:grid;place-items:center;height:130px;position:relative}
 .radar::before,.radar::after{content:'';position:absolute;width:90px;height:90px;border-radius:50%;border:4px solid #e0b800;animation:radar 1.5s ease-out infinite}
@@ -151,9 +152,6 @@ td select{min-height:36px;width:auto}
 .book{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .nowrap{white-space:nowrap;flex:none}
 .fares{min-width:0}.fares th,.fares td{padding:8px 3px;font-size:12px}.fares td{white-space:nowrap}
-.thread{margin-bottom:8px}.thread>.btn{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 6px}
-details.report{margin:8px 0}details.report summary{cursor:pointer;font-weight:700;padding:8px 0}
-details.report>form{display:flex;flex-direction:column;gap:8px}
 textarea{width:100%;border:2px solid transparent;border-radius:14px;background:var(--soft);padding:10px 14px;font:inherit;color:inherit;resize:vertical}
 textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .install{position:fixed;z-index:1000;left:12px;right:12px;bottom:12px;max-width:520px;margin:0 auto;display:flex;gap:12px;align-items:center;background:var(--ink);color:#fff;border-radius:18px;padding:12px;box-shadow:0 12px 30px rgba(0,0,0,.35);animation:rise .5s ease-out both}
@@ -194,10 +192,6 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .appmenu .shut{border:0;background:var(--soft);width:40px;height:40px;border-radius:50%}
 .appmenu .row{margin-bottom:8px}
 /* შეკვეთის გვერდი აპში: ლოგოსა და ენის ზოლი ზედმეტია. */
-.inapp .sheet{padding:14px}.inapp .sheet>.row{display:none}.inapp .sheet h1{margin:0 0 8px;font-size:21px}
-.inapp dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0}.inapp dl>div{display:contents}.inapp dt{line-height:1.7}.inapp dd{margin:0}
-.inapp .maplibregl-ctrl-top-right{display:none}.inapp .driver{padding:10px}.inapp .driver img{width:88px}
-.inapp .btn{min-height:48px;margin-top:6px;font-size:16px}.inapp .radar{height:96px}
 /* მგზავრის ანგარიში. */
 .idcard{display:flex;flex-direction:column;gap:2px;background:var(--soft);border-radius:18px;padding:16px;margin-bottom:6px}
 .idcard strong{font-size:28px;font-weight:900}
@@ -226,3 +220,4 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .optsheet{justify-content:center;align-items:center}.optsheet>div{max-width:440px;border-radius:24px}
 }
 .gate:has(.install){padding-bottom:96px}
+.thread{margin-bottom:8px}.thread>.btn{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 6px}

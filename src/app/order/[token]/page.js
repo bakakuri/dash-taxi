@@ -1,8 +1,9 @@
 'use client';
-import { use, useEffect, useRef, useState } from 'react';
+import { use, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
-import LangSwitch from '@/components/LangSwitch';
+import Icon from '@/components/Icon';
+import { Action, ChatScreen, PersonCard, Progress, RouteCard } from '@/components/trip';
 import Chat from '@/components/Chat';
 import PushButton from '@/components/PushButton';
 import { api, gel, usePoll, stamp } from '@/lib/client';
@@ -28,7 +29,9 @@ export default function OrderPage({ params }) {
   const [seen, setSeen] = useState(0);
   const [report, setReport] = useState('');
   const [thread, setThread] = useState(null);
-  const help = useRef(null);
+  const [help, setHelp] = useState(false);
+  const [path, setPath] = useState(null);
+  useEffect(() => { api(`/api/orders/${token}/path`).then((r) => setPath(r.path)).catch(() => {}); }, [token]);
   const answers = (o?.support ?? []).reduce((n, r) => n + r.unread, 0);
   useEffect(() => { if (answers) navigator.vibrate?.(200); }, [answers]);
   // Android აპში: ფონური შეტყობინებებისთვის ვეუბნებით, რომელ შეკვეთას უყუროს.
@@ -67,94 +70,110 @@ export default function OrderPage({ params }) {
     } catch { /* მომხმარებელმა დახურა */ }
   };
 
+  const done = ['completed', 'cancelled', 'expired'].includes(o.status);
+  const cancellable = ['scheduled', 'searching', 'assigned', 'arrived'].includes(o.status);
+  const canHelp = o.driver_name || o.support.length > 0 || ['cancelled', 'expired'].includes(o.status);
+  const ticket = o.support.find((r) => r.id === thread);
+  const cancel = () => confirm(o.cancel_fee ? `${t('გაუქმების საფასური')}: ${gel(o.cancel_fee)}. ${t('დაემატება შემდეგ შეკვეთას.')} ${t('გავაუქმოთ შეკვეთა?')}` : t('გავაუქმოთ შეკვეთა?')) && act('cancel');
+  const extra = <>
+    {o.discount > 0 && <p className="textra">{t('ფასდაკლება')} {gel(o.discount)}</p>}
+    {o.surge > 1 && <p className="textra">{t('პიკის საათი')} ×{Number(o.surge.toFixed(2))}</p>}
+    {o.night > 0 && <p className="textra">{t('მათ შორის ღამის ნამატი')} {gel(o.night)}</p>}
+    {o.wait_fee > 0 && <p className="textra">{t('მათ შორის ლოდინი')} {gel(o.wait_fee)}</p>}
+    {o.debt > 0 && <p className="textra">{t('მათ შორის წინა გაუქმების საფასური')} {gel(o.debt)}</p>}
+  </>;
+
   return (
-    <main className="trip inapp">
-      <div className="tripmap"><Map config={config} from={from} to={to} stops={o.stops} car={car} /></div>
-      <div className="sheet rise" key={o.status}>
-        <div className="row"><Logo /><LangSwitch /></div>
-        <h1 role="status">{t(TITLES[o.status])}</h1>
-        {answers > 0 && <button type="button" className="btn" onClick={() => {
-          setThread(o.support.find((r) => r.unread).id);
-          help.current.open = true;
-          help.current.scrollIntoView({ behavior: 'smooth' });
-        }}>✉ {t('დისპეტჩერმა გიპასუხა')}</button>}
-        {o.status === 'assigned' && o.queued && <p>{t('მძღოლი ასრულებს წინა მგზავრობას და მოვა შენთან.')}</p>}
-        {o.cancelled_by === 'noshow' && <p>{t('მძღოლი მოვიდა, მაგრამ მგზავრი არ გამოცხადდა.')}</p>}
-        {o.wait && <p><b>⏱ {mmss(o.wait.waited)}</b> · {t('უფასო ლოდინი')} {o.wait.free} {t('წთ')} · {t('შემდეგ')} {gel(o.wait.perMin)}/{t('წთ')}
+    <main className="trip">
+      <div className="tripmap">
+        <Map config={config} from={from} to={to} stops={o.stops} car={car} path={path?.length ? path : null} plain />
+        <a className="burger" href="/" aria-label={t('უკან')}><Icon name="back" /></a>
+      </div>
+      <div className="sheet tsheet rise" key={o.status}>
+        <header>
+          <h1 role="status">{t(TITLES[o.status])}</h1>
+          <Progress status={o.status} />
+        </header>
+        {answers > 0 && <button type="button" className="btn" onClick={() => setThread(o.support.find((r) => r.unread).id)}>✉ {t('დისპეტჩერმა გიპასუხა')}</button>}
+        {o.status === 'assigned' && o.queued && <p className="tnote">{t('მძღოლი ასრულებს წინა მგზავრობას და მოვა შენთან.')}</p>}
+        {o.cancelled_by === 'noshow' && <p className="tnote">{t('მძღოლი მოვიდა, მაგრამ მგზავრი არ გამოცხადდა.')}</p>}
+        {o.wait && <p className="tnote warn"><b>⏱ {mmss(o.wait.waited)}</b> · {t('უფასო ლოდინი')} {o.wait.free} {t('წთ')} · {t('შემდეგ')} {gel(o.wait.perMin)}/{t('წთ')}
           {o.wait.waited > o.wait.free * 60 && <> · <b>+{gel(Math.ceil(o.wait.waited / 60 - o.wait.free) * o.wait.perMin)}</b></>}</p>}
-        {o.scheduled_at && <p><b>🕑 {stamp(o.scheduled_at)}</b></p>}
+        {o.scheduled_at && !done && <p className="tnote"><b>🕑 {stamp(o.scheduled_at)}</b></p>}
         {o.status === 'searching' && <div className="radar" aria-hidden="true"><img src="/img/eco.webp" alt="" /></div>}
+        {o.status === 'completed' && <p className="tfare">{gel(o.price)}</p>}
         {o.driver_name && !['cancelled', 'expired'].includes(o.status) && (
-          <div className="driver">
-            <img src={`/img/${o.tariff}.webp`} alt="" />
-            <div><b>{o.driver_name}</b><span>{o.car} · {o.plate}</span></div>
-          </div>
+          <PersonCard small={done} name={o.driver_name} note={o.driver_rating ? `★ ${o.driver_rating}` : ''}
+            sub={done ? `${o.car} · ${o.plate}` : o.car} plate={done ? '' : o.plate} image={done ? '' : `/img/${o.tariff}.webp`} />
         )}
-        <dl>
-          <dt>{t('საიდან')}</dt><dd>{o.from_label}</dd>
-          {o.stops.map((s, i) => <div key={i}><dt>{t('გაჩერება')} {i + 1}</dt><dd>{s.label}</dd></div>)}
-          <dt>{t('სად')}</dt><dd>{o.to_label}</dd>
-          {o.comment && <><dt>{t('კომენტარი მძღოლს')}</dt><dd>{o.comment}</dd></>}
-          <dt>{t(o.tariff_name)} · {t(o.invoice ? 'ინვოისით' : 'ნაღდი')}</dt>
-          <dd><b>{gel(o.price)}</b>{o.discount > 0 && ` (${t('ფასდაკლება')} ${gel(o.discount)})`}
-            {o.surge > 1 && <><br />{t('პიკის საათი')} ×{Number(o.surge.toFixed(2))}</>}
-            {o.night > 0 && <><br />{t('მათ შორის ღამის ნამატი')} {gel(o.night)}</>}
-            {o.wait_fee > 0 && <><br />{t('მათ შორის ლოდინი')} {gel(o.wait_fee)}</>}
-            {o.debt > 0 && <><br />{t('მათ შორის წინა გაუქმების საფასური')} {gel(o.debt)}</>}</dd>
-        </dl>
-        {o.driver_phone && <a className="btn dark" href={`tel:${o.driver_phone}`}>{t('დარეკვა')}</a>}
-        {['scheduled', 'searching', 'assigned', 'arrived'].includes(o.status) && <PushButton target={{ order: token }} id={`order_${token}`} lang={lang} t={t} />}
-        {live && <div className="chatbox">
-          <button type="button" className="btn grey" aria-expanded={chat} onClick={() => setChat(!chat)}>
-            ✉ {t('ჩატი მძღოლთან')}{unread > 0 && !chat && <em className="badge">{unread}</em>}
-          </button>
-          {chat && <Chat url={`/api/orders/${token}/messages`} me="passenger" placeholder={t('შეტყობინება')} send={t('გაგზავნა')} />}
+        {live && <div className="tactions">
+          <Action icon="phone" tone="call" label={t('დარეკვა')} href={`tel:${o.driver_phone}`} />
+          <Action icon="chat" label={t('ჩატი')} badge={chat ? 0 : unread} onClick={() => setChat(true)} />
+          {o.share_token && <Action icon="share" label={t(copied ? 'ბმული დაკოპირდა' : 'გაზიარება')} onClick={share} />}
+          <Action icon="shield" tone="sos" label="SOS · 112" href="tel:112" />
         </div>}
-        {live && o.share_token && <div className="two">
-          <button className="btn grey" onClick={share}>{t(copied ? 'ბმული დაკოპირდა' : 'მარშრუტის გაზიარება')}</button>
-          <a className="btn sos" href="tel:112">SOS · 112</a>
-        </div>}
-        {['scheduled', 'searching', 'assigned', 'arrived'].includes(o.status) && (
-          <button className="btn grey" onClick={() => confirm(o.cancel_fee ? `${t('გაუქმების საფასური')}: ${gel(o.cancel_fee)}. ${t('დაემატება შემდეგ შეკვეთას.')} ${t('გავაუქმოთ შეკვეთა?')}` : t('გავაუქმოთ შეკვეთა?')) && act('cancel')}>{t('გაუქმება')}</button>
-        )}
         {o.status === 'completed' && (o.rating
-          ? <p>{t('მადლობა შეფასებისთვის')}: {'★'.repeat(o.rating)}</p>
-          : <div className="stars" role="group" aria-label={t('შეაფასე მძღოლი')}>
-              {[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => act('rate', { stars: n })} aria-label={`${n}★`}>★</button>)}
+          ? <div className="trate"><p>{t('მადლობა შეფასებისთვის')}: {'★'.repeat(o.rating)}</p></div>
+          : <div className="trate">
+              <p>{t('შეაფასე მძღოლი')}</p>
+              <div className="stars" role="group" aria-label={t('შეაფასე მძღოლი')}>
+                {[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => act('rate', { stars: n })} aria-label={`${n}★`}>★</button>)}
+              </div>
             </div>)}
-        {['completed', 'cancelled', 'expired'].includes(o.status) && <a className="btn" href={`/?repeat=${token}#order`}>↻ {t('გაიმეორე შეკვეთა')}</a>}
-        {(o.driver_name || o.support.length > 0 || ['cancelled', 'expired'].includes(o.status)) && <details className="report" ref={help}>
-          <summary>{t('საჩივარი ან დარჩენილი ნივთი')}{answers > 0 && <em className="badge">{answers}</em>}</summary>
-          {o.support.map((r) => (
-            <div className="thread" key={r.id}>
-              <button type="button" className="btn grey" aria-expanded={thread === r.id} onClick={() => setThread(thread === r.id ? null : r.id)}>
-                <span>{t(REPORTS[r.kind])} №{r.id}{r.closed && ` · ${t('დახურულია')}`}</span>
-                {r.unread > 0 && thread !== r.id && <em className="badge">{r.unread}</em>}
-              </button>
-              {thread === r.id && <>
-                {r.body && <p className="note">{r.body}</p>}
-                <Chat url={`/api/orders/${token}/support/${r.id}`} me="passenger" max={1000} placeholder={t('შეტყობინება')} send={t('გაგზავნა')}
-                  closed={r.closed ? t('საკითხი დახურულია') : ''} />
-              </>}
-            </div>
-          ))}
-          {o.reports < 3 && <form onSubmit={sendReport}>
-            <select name="kind" aria-label={t('ტიპი')}>
-              <option value="lost">{t('მანქანაში ნივთი დამრჩა')}</option>
-              <option value="complaint">{t('საჩივარი')}</option>
-              <option value="other">{t('სხვა')}</option>
-            </select>
-            <textarea name="body" rows={3} required minLength={5} maxLength={1000} placeholder={t('რა მოხდა?')} aria-label={t('რა მოხდა?')} />
-            <button className="btn grey">{t('გაგზავნა')}</button>
-          </form>}
-          {report && <p role="status" className="meta">{t(report)}</p>}
-        </details>}
-        {!['searching', 'assigned', 'arrived', 'ongoing'].includes(o.status)
-          ? <a className={['completed', 'cancelled', 'expired'].includes(o.status) ? 'btn grey' : 'btn'} href="/">{t('ახალი შეკვეთა')}</a>
-          : <a className="link" href="/">+ {t('კიდევ ერთი მანქანის გამოძახება')}</a>}
-        {config?.dispatcher && <a className="btn grey" href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}
+        <RouteCard t={t} from={o.from_label} stops={o.stops} to={o.to_label} extra={extra}>
+          <span>{t(o.tariff_name)} · {t(o.invoice ? 'ინვოისით' : 'ნაღდი')}</span>
+          <b>{gel(o.price)}</b>
+        </RouteCard>
+        {o.comment && !done && <p className="tnote">💬 {o.comment}</p>}
+        {cancellable && <PushButton target={{ order: token }} id={`order_${token}`} lang={lang} t={t} />}
+        {done && <div className="two">
+          <a className="btn" href={`/?repeat=${token}#order`}>↻ {t('გაიმეორე შეკვეთა')}</a>
+          <a className="btn grey" href="/">{t('ახალი შეკვეთა')}</a>
+        </div>}
+        <div className="tpills">
+          {canHelp && <button type="button" onClick={() => { setReport(''); setHelp(true); }}><Icon name="help" size={18} />{t('საჩივარი / ნივთი')}{answers > 0 && <em className="badge">{answers}</em>}</button>}
+          {config?.dispatcher && <a href={`tel:${config.dispatcher}`}><Icon name="headset" size={18} />{t('დისპეტჩერი')}</a>}
+          {['searching', 'assigned', 'arrived', 'ongoing'].includes(o.status) && <a href="/"><Icon name="plus" size={18} />{t('კიდევ ერთი მანქანა')}</a>}
+          {cancellable && <button type="button" className="danger" onClick={cancel}><Icon name="close" size={18} />{t('გაუქმება')}</button>}
+        </div>
         {(problem || error) && <p className="error" role="alert">{t(problem || error.message)}</p>}
       </div>
+
+      {chat && live && (
+        <ChatScreen title={o.driver_name} sub={`${o.car} · ${o.plate}`} phone={o.driver_phone} back={t('უკან')} call={t('დარეკვა')} onClose={() => setChat(false)}>
+          <Chat url={`/api/orders/${token}/messages`} me="passenger" placeholder={t('შეტყობინება')} send={t('გაგზავნა')} />
+        </ChatScreen>
+      )}
+      {help && (
+        <div className="optsheet" onClick={(e) => e.target === e.currentTarget && setHelp(false)}>
+          <div>
+            <h3>{t('საჩივარი ან დარჩენილი ნივთი')}</h3>
+            {o.support.map((r) => (
+              <button type="button" className="btn grey" key={r.id} onClick={() => { setHelp(false); setThread(r.id); }}>
+                {t(REPORTS[r.kind])} №{r.id}{r.closed && ` · ${t('დახურულია')}`}{r.unread > 0 && <em className="badge">{r.unread}</em>}
+              </button>
+            ))}
+            {o.reports < 3 && <form className="tform" onSubmit={sendReport}>
+              <select name="kind" aria-label={t('ტიპი')}>
+                <option value="lost">{t('მანქანაში ნივთი დამრჩა')}</option>
+                <option value="complaint">{t('საჩივარი')}</option>
+                <option value="other">{t('სხვა')}</option>
+              </select>
+              <textarea name="body" rows={3} required minLength={5} maxLength={1000} placeholder={t('რა მოხდა?')} aria-label={t('რა მოხდა?')} />
+              <button className="btn">{t('გაგზავნა')}</button>
+            </form>}
+            {report && <p role="status" className="meta">{t(report)}</p>}
+            <button type="button" className="btn grey" onClick={() => setHelp(false)}>{t('დახურვა')}</button>
+          </div>
+        </div>
+      )}
+      {ticket && (
+        <ChatScreen title={`${t(REPORTS[ticket.kind])} №${ticket.id}`} sub={ticket.closed ? t('დახურულია') : t('დისპეტჩერი')} back={t('უკან')} onClose={() => setThread(null)}>
+          {ticket.body && <p className="tnote">{ticket.body}</p>}
+          <Chat url={`/api/orders/${token}/support/${ticket.id}`} me="passenger" max={1000} placeholder={t('შეტყობინება')} send={t('გაგზავნა')}
+            closed={ticket.closed ? t('საკითხი დახურულია') : ''} />
+        </ChatScreen>
+      )}
     </main>
   );
 }

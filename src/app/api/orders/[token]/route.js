@@ -19,6 +19,7 @@ export const GET = route(async ({ params }) => {
             o.id, (SELECT count(*)::int FROM reports r WHERE r.order_id=o.id AND r.author='passenger') AS reports,
             o.from_label, o.from_lat, o.from_lon, o.to_label, o.to_lat, o.to_lon,
             d.name AS driver_name, d.phone AS driver_phone, d.car, d.plate,
+            (SELECT round(avg(x.rating),1)::float FROM orders x WHERE x.driver_id=d.id AND x.rating IS NOT NULL) AS driver_rating,
             CASE WHEN o.status IN ('assigned','arrived','ongoing') THEN d.lat END AS driver_lat,
             CASE WHEN o.status IN ('assigned','arrived','ongoing') THEN d.lon END AS driver_lon
      FROM orders o JOIN tariffs t ON t.id=o.tariff LEFT JOIN drivers d ON d.id=o.driver_id

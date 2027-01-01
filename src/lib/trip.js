@@ -34,6 +34,13 @@ export async function findPromo(code) {
 export const discountFor = (promo, full) =>
   !promo ? 0 : Math.min(full, Math.round((full * promo.percent) / 1000) * 10 + promo.amount);
 
+// შეკვეთის მარშრუტი რუკისთვის; როცა მარშრუტის სერვისი არ პასუხობს, სწორ ხაზს არ ვხატავთ.
+export async function tripPath(o) {
+  if (o.kind === 'hourly' || o.to_lat == null) return [];
+  const r = await directions({ lat: o.from_lat, lon: o.from_lon }, ...(o.stops ?? []), { lat: o.to_lat, lon: o.to_lon });
+  return r.estimated ? [] : r.path;
+}
+
 export async function quote(body) {
   const kind = KINDS.includes(body.kind) ? body.kind : 'taxi';
   const from = point(body.from, 'საიდან');

@@ -4,6 +4,8 @@ import dynamic from 'next/dynamic';
 import Logo from '@/components/Logo';
 import Swipe from '@/components/Swipe';
 import Chat from '@/components/Chat';
+import Icon from '@/components/Icon';
+import { ChatScreen, PersonCard } from '@/components/trip';
 import DriverSupport from '@/components/DriverSupport';
 import DriverDocs from '@/components/DriverDocs';
 import Earnings from '@/components/Earnings';
@@ -395,16 +397,15 @@ function DriverApp({ data, offline, reload }) {
               {order.debt > 0 && <p className="note">ფასში შედის წინა გაუქმების საფასური: {gel(order.debt)}</p>}
               {next && <p className="note">⏭ შემდეგი: {next.from_label} · {gel(next.price)} <button className="link" onClick={() => confirm('უარი შემდეგ შეკვეთაზე?') && answer(next.id, 'release')}>უარი</button></p>}
               {guide !== 'order' && offerCard}
-              <p className="note">👤 {order.customer_name} · ID {order.uid}</p>
+              <PersonCard small name={order.customer_name} note={order.passenger ? `★ ${order.passenger}` : ''} sub={`ID ${order.uid}`} />
               {order.details.recipient && <p className="note">📦 {order.details.item} · მიმღები: {order.details.recipient}, <a href={`tel:${order.details.recipientPhone}`}>{order.details.recipientPhone}</a></p>}
               {order.comment && <p className="note">💬 {order.comment}</p>}
               <div className="actions">
-                {target && <button onClick={() => setGuide('order')}><i>➤</i>ნავიგატორი</button>}
-                <a href={`tel:${order.customer_phone}`}><i>✆</i>{order.customer_name}{order.passenger ? ` ★${order.passenger}` : ''}</a>
-                <button onClick={() => setChat(!chat)} aria-expanded={chat}><i>✉</i>ჩატი{unread > 0 && <em>{unread}</em>}</button>
-                {order.status !== 'ongoing' && <button onClick={release}><i>✕</i>უარი</button>}
+                {target && <button onClick={() => setGuide('order')}><i><Icon name="navigate" /></i>ნავიგატორი</button>}
+                <a href={`tel:${order.customer_phone}`}><i><Icon name="phone" /></i>{order.customer_name}{order.passenger ? ` ★${order.passenger}` : ''}</a>
+                <button onClick={() => setChat(true)} aria-expanded={chat}><i><Icon name="chat" /></i>ჩატი{unread > 0 && <em>{unread}</em>}</button>
+                {order.status !== 'ongoing' && <button onClick={release}><i><Icon name="close" /></i>უარი</button>}
               </div>
-              {chat && <Chat url={`/api/driver/orders/${order.id}/messages`} me="driver" placeholder="შეტყობინება" send="გაგზავნა" />}
               <Swipe key={order.status} label={STEPS[order.status][1]} onConfirm={step} />
               {order.status === 'arrived' && !order.arrived_far && order.waited >= Math.max(5, wait.free) * 60 && (
                 <button className="link wide" onClick={() => confirm('მგზავრი არ გამოცხადდა? შეკვეთა გაუქმდება.') && act('noshow')}>მგზავრი არ გამოცხადდა</button>
@@ -495,6 +496,11 @@ function DriverApp({ data, offline, reload }) {
             <button className="link" onClick={logout} disabled={!!order}>ანგარიშიდან გასვლა</button>
           </aside>
         </div>
+      )}
+      {chat && order && (
+        <ChatScreen title={order.customer_name} sub={`ID ${order.uid}`} phone={order.customer_phone} back="უკან" call="დარეკვა" onClose={() => setChat(false)}>
+          <Chat url={`/api/driver/orders/${order.id}/messages`} me="driver" placeholder="შეტყობინება" send="გაგზავნა" />
+        </ChatScreen>
       )}
     </main>
   );

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
 import PushButton from '@/components/PushButton';
+import { Action, PersonCard, RouteCard } from '@/components/trip';
 import { api, gel, stamp, usePoll } from '@/lib/client';
 import { useT } from '@/lib/i18n';
 
@@ -22,22 +23,26 @@ export default function BookingView({ token }) {
   return (
     <main className="panel narrow">
       <header><Logo /><LangSwitch /></header>
-      <h1 role="status">{t(TITLES[b.state])}</h1>
-      <dl>
-        <dt>{t('მარშრუტი')}</dt><dd><b>{b.from_label} → {b.to_label}</b></dd>
-        <dt>{t('გასვლა')}</dt><dd><b>{stamp(b.departs_at)}</b></dd>
-        <dt>{t('ადგილები')} · {t('ნაღდი')}</dt><dd><b>{b.seats} · {gel(b.price * b.seats)}</b></dd>
-        {b.pickup && <><dt>{t('ასაყვანი ადგილი')}</dt><dd>{b.pickup}</dd></>}
-        {b.comment && <><dt>{t('კომენტარი')}</dt><dd>{b.comment}</dd></>}
-        <dt>{t('მძღოლი')}</dt><dd>{b.driver} · {b.car} · {b.plate}</dd>
-      </dl>
-      {b.state === 'booked' && <>
-        <a className="btn dark" href={`tel:${b.driver_phone}`}>{t('დარეკვა')}</a>
-        <PushButton target={{ booking: token }} id={`ride_${token}`} lang={lang} t={t} />
-        <button type="button" className="btn grey" onClick={cancel}>{t('ჯავშნის გაუქმება')}</button>
-      </>}
-      <a className="btn grey" href="/rides">{t('სხვა რეისები')}</a>
-      {(problem || error) && <p className="error" role="alert">{t(problem || error.message)}</p>}
+      <div className="tsheet tplain">
+        <h1 role="status">{t(TITLES[b.state])}</h1>
+        <p className="tnote warn"><b>🕑 {stamp(b.departs_at)}</b></p>
+        <RouteCard t={t} from={b.from_label} to={b.to_label}>
+          <span>{t('ადგილები')}: {b.seats} · {t('ნაღდი')}</span>
+          <b>{gel(b.price * b.seats)}</b>
+        </RouteCard>
+        {b.pickup && <p className="tnote">📍 {t('ასაყვანი ადგილი')}: {b.pickup}</p>}
+        {b.comment && <p className="tnote">💬 {b.comment}</p>}
+        <PersonCard name={b.driver} sub={b.car} plate={b.plate} />
+        {b.state === 'booked' && <>
+          <div className="tactions">
+            <Action icon="phone" tone="call" label={t('დარეკვა')} href={`tel:${b.driver_phone}`} />
+            <Action icon="close" label={t('ჯავშნის გაუქმება')} onClick={cancel} />
+          </div>
+          <PushButton target={{ booking: token }} id={`ride_${token}`} lang={lang} t={t} />
+        </>}
+        <a className="btn grey" href="/rides">{t('სხვა რეისები')}</a>
+        {(problem || error) && <p className="error" role="alert">{t(problem || error.message)}</p>}
+      </div>
     </main>
   );
 }
