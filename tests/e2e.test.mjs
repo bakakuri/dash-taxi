@@ -130,9 +130,14 @@ test('შეკვეთის სრული ციკლი', { skip }, async
   assert.equal(o.driver_name, 'ლევანი');
   assert.equal(o.plate, 'TA-123-XI');
   assert.ok(o.driver_phone && o.driver_lat);
+  // მძღოლი შეკვეთის ადგილიდან შორსაა (საცდელ ადგილებში), ამიტომ მოსვლის დრო წუთებში ჩანს.
+  assert.ok(Number.isInteger(o.eta) && o.eta >= 1, `eta: ${o.eta}`);
+  assert.equal(o.driver_id, undefined);
 
-  for (const action of ['arrived', 'start', 'complete'])
+  for (const action of ['arrived', 'start', 'complete']) {
     assert.equal((await call(`/api/driver/orders/${id}`, { body: { action }, cookie: winner })).status, 200, action);
+    assert.equal((await call(`/api/orders/${token}`)).data.eta, null, `მოსვლის შემდეგ დრო აღარ ჩანს: ${action}`);
+  }
   assert.equal((await call(`/api/orders/${token}/cancel`, { body: {} })).status, 409);
   assert.equal((await call(`/api/orders/${token}/rate`, { body: { stars: 5 } })).status, 200);
   assert.equal((await call(`/api/orders/${token}/rate`, { body: { stars: 1 } })).status, 409);
@@ -393,6 +398,12 @@ test('ლოდინი, გაუქმების საფასური, 
     assert.equal((await get(nextOne.data.token)).queued, true);
     assert.equal((await B.act(offer.id, 'arrived')).status, 409, 'რიგში მყოფი ჯერ არ იწყება');
     const first = state.order.id;
+    // რიგში მყოფის მოსვლის დრო მიმდინარე მგზავრობის დანიშნულების გავლით ითვლება.
+    const near = (await get(nextOne.data.token)).eta;
+    await sql('UPDATE orders SET to_lat=$2 WHERE id=$1', [first, there.lat + 0.1]);
+    const away = (await get(nextOne.data.token)).eta;
+    await sql('UPDATE orders SET to_lat=$2 WHERE id=$1', [first, there.lat]);
+    assert.ok(near >= 1 && away > near + 20, `eta ${near} → ${away}`);
     assert.equal((await B.act(first, 'complete')).status, 200);
     state = await B.state();
     assert.equal(state.order.id, offer.id);

@@ -79,6 +79,17 @@ export async function directions(...points) {
   return route;
 }
 
+// მგზავრობის დრო წამებში წერტილების გავლით. მძღოლი სულ მოძრაობს, ამიტომ პასუხს მეხსიერებაში არ ვინახავთ.
+export async function travelSeconds(points) {
+  const coords = points.map((p) => `${p.lon.toFixed(4)},${p.lat.toFixed(4)}`).join(';');
+  try {
+    return (await osrm(`/route/v1/driving/${coords}?overview=false`, { ms: 1500, keep: false })).routes[0].duration;
+  } catch {
+    const km = points.slice(1).reduce((sum, p, i) => sum + straightKm(points[i], p), 0) * 1.35;
+    return (km / 25) * 3600;
+  }
+}
+
 // მარშრუტი ნავიგაციისთვის: ზუსტი ხაზი და ყველა მანევრი, ალტერნატივებიანად. სერვისის გარეშე მხოლოდ მიმართულება რჩება.
 export async function navigate(points) {
   const coords = points.map((p) => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(';');

@@ -3,6 +3,7 @@ import { tick } from '@/lib/dispatch';
 import { getSettings } from '@/lib/settings';
 import { route, fail } from '@/lib/http';
 import { visibleTo, unreadSql } from '@/lib/support';
+import { arrivalMin } from '@/lib/trip';
 
 export const GET = route(async ({ params }) => {
   await tick();
@@ -20,6 +21,8 @@ export const GET = route(async ({ params }) => {
             o.from_label, o.from_lat, o.from_lon, o.to_label, o.to_lat, o.to_lon,
             d.name AS driver_name, d.phone AS driver_phone, d.car, d.plate,
             (SELECT round(avg(x.rating),1)::float FROM orders x WHERE x.driver_id=d.id AND x.rating IS NOT NULL) AS driver_rating,
+            o.driver_id, (o.status='assigned' AND d.seen_at > now() - interval '2 minutes'
+               AND (o.scheduled_at IS NULL OR o.scheduled_at <= now())) AS located,
             CASE WHEN o.status IN ('assigned','arrived','ongoing') THEN d.lat END AS driver_lat,
             CASE WHEN o.status IN ('assigned','arrived','ongoing') THEN d.lon END AS driver_lon
      FROM orders o JOIN tariffs t ON t.id=o.tariff LEFT JOIN drivers d ON d.id=o.driver_id
@@ -30,7 +33,8 @@ export const GET = route(async ({ params }) => {
   o.cancel_fee = o.charged ? Number(s.cancel_fee) || 0 : 0;
   o.wait = o.status === 'arrived' && !o.arrived_far && o.kind !== 'hourly' && Number(s.wait_per_min)
     ? { waited: Math.max(0, o.waited ?? 0), free: Number(s.wait_free_min) || 0, perMin: Number(s.wait_per_min) } : null;
-  delete o.charged; delete o.waited; delete o.arrived_far;
+  o.eta = o.located && o.driver_lat != null ? await arrivalMin(o) : null;
+  delete o.charged; delete o.waited; delete o.arrived_far; delete o.located; delete o.driver_id;
   o.support = await q(`SELECT r.id, r.kind, r.resolved_at IS NOT NULL AS closed, CASE WHEN r.author='passenger' THEN r.body END AS body,
       ${unreadSql('passenger')} AS unread
     FROM reports r WHERE r.order_id=$1 AND ${visibleTo('passenger')} ORDER BY r.id`, [o.id]);

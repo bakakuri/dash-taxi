@@ -91,7 +91,7 @@ export default function OrderPage({ params }) {
       </div>
       <div className="sheet tsheet rise" key={o.status}>
         <header>
-          <h1 role="status">{t(TITLES[o.status])}</h1>
+          <h1 role="status">{o.eta ? t('მძღოლი მოვა ~{n} წუთში').replace('{n}', o.eta) : t(TITLES[o.status])}</h1>
           <Progress status={o.status} />
         </header>
         {answers > 0 && <button type="button" className="btn" onClick={() => setThread(o.support.find((r) => r.unread).id)}>✉ {t('დისპეტჩერმა გიპასუხა')}</button>}

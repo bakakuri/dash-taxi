@@ -1,5 +1,5 @@
 import { q } from './db.js';
-import { directions, straightKm } from './geo.js';
+import { directions, straightKm, travelSeconds } from './geo.js';
 import { fare } from './pricing.js';
 import { getSettings } from './settings.js';
 import { point, text } from './validate.js';
@@ -39,6 +39,22 @@ export async function tripPath(o) {
   if (o.kind === 'hourly' || o.to_lat == null) return [];
   const r = await directions({ lat: o.from_lat, lon: o.from_lon }, ...(o.stops ?? []), { lat: o.to_lat, lon: o.to_lon });
   return r.estimated ? [] : r.path;
+}
+
+// რამდენ წუთში მოვა მძღოლი. რიგში მყოფ შეკვეთაზე ჯერ მიმდინარე მგზავრობა უნდა დასრულდეს.
+export async function arrivalMin(o) {
+  const points = [{ lat: o.driver_lat, lon: o.driver_lon }];
+  if (o.queued) {
+    const [current] = await q(`SELECT kind, status, stops, from_lat, from_lon, to_lat, to_lon FROM orders
+      WHERE driver_id=$1 AND status IN ('assigned','arrived','ongoing') AND NOT queued`, [o.driver_id]);
+    if (current?.kind === 'hourly') return null; // საათობრივი როდის დასრულდება, უცნობია.
+    if (current) {
+      if (current.status !== 'ongoing') points.push({ lat: current.from_lat, lon: current.from_lon }, ...current.stops);
+      points.push({ lat: current.to_lat, lon: current.to_lon });
+    }
+  }
+  points.push({ lat: o.from_lat, lon: o.from_lon });
+  return Math.max(1, Math.round((await travelSeconds(points)) / 60));
 }
 
 export async function quote(body) {
