@@ -1,7 +1,23 @@
 [
     {
+        "merged": "/root/.gradle/daemon/8.14.9/online.dashtaxi.client-release-4:/drawable_ic_stat.xml.flat",
+        "source": "/root/.gradle/daemon/8.14.9/online.dashtaxi.client-main-5:/drawable/ic_stat.xml"
+    },
+    {
+        "merged": "/root/.gradle/daemon/8.14.9/online.dashtaxi.client-release-4:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "/root/.gradle/daemon/8.14.9/online.dashtaxi.client-main-5:/drawable/ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "online.dashtaxi.client-release-4:/drawable_ic_launcher_background.xml.flat",
+        "source": "online.dashtaxi.client-main-5:/drawable/ic_launcher_background.xml"
+    },
+    {
         "merged": "online.dashtaxi.client-release-4:/mipmap-anydpi-v26_ic_launcher.xml.flat",
         "source": "online.dashtaxi.client-main-5:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "/root/.gradle/daemon/8.14.9/online.dashtaxi.client-release-4:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "/root/.gradle/daemon/8.14.9/online.dashtaxi.client-main-5:/mipmap-anydpi-v26/ic_launcher.xml"
     },
     {
         "merged": "online.dashtaxi.client-release-4:/drawable_ic_launcher_foreground.xml.flat",

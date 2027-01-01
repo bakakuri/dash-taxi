@@ -1,6 +1,7 @@
-online.dashtaxi.client:style/App = 0x7f050000
 online.dashtaxi.client:string/app_name = 0x7f040000
 online.dashtaxi.client:mipmap/ic_launcher = 0x7f030000
-online.dashtaxi.client:drawable/ic_stat = 0x7f020001
-online.dashtaxi.client:drawable/ic_launcher_foreground = 0x7f020000
+online.dashtaxi.client:drawable/ic_stat = 0x7f020002
+online.dashtaxi.client:drawable/ic_launcher_foreground = 0x7f020001
+online.dashtaxi.client:style/App = 0x7f050000
+online.dashtaxi.client:drawable/ic_launcher_background = 0x7f020000
 online.dashtaxi.client:color/brand = 0x7f010000

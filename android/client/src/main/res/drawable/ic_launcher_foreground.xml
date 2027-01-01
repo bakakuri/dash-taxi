@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- სწრაფი „D“: სახელი Dash, ზოლები მოძრაობაა. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="27" android:translateY="27" android:scaleX="2.25" android:scaleY="2.25">
-        <path android:fillColor="#17171A" android:pathData="M18.92,6.01C18.72,5.42 18.16,5 17.5,5H15V3H9v2H6.5c-0.66,0 -1.21,0.42 -1.42,1.01L3,12v8c0,0.55 0.45,1 1,1h1c0.55,0 1,-0.45 1,-1v-1h12v1c0,0.55 0.45,1 1,1h1c0.55,0 1,-0.45 1,-1v-8l-2.08,-5.99zM6.5,16c-0.83,0 -1.5,-0.67 -1.5,-1.5S5.67,13 6.5,13s1.5,0.67 1.5,1.5S7.33,16 6.5,16zM17.5,16c-0.83,0 -1.5,-0.67 -1.5,-1.5s0.67,-1.5 1.5,-1.5 1.5,0.67 1.5,1.5 -0.67,1.5 -1.5,1.5zM5,11l1.5,-4.5h11L19,11H5z" />
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.88" android:scaleY="0.88">
+        <path android:fillColor="#17171A" android:fillType="evenOdd"
+            android:pathData="M50.5,32H62C74.5,32 82,40.5 80.4,52.5L79.6,57C77.8,68.5 68.5,76 56.5,76H42.8ZM59.4,43L55.4,65H58.6C64.3,65 68.2,61.6 69,56.2L69.5,52.6C70.4,46.6 67.4,43 61.8,43Z" />
+        <path android:strokeColor="#17171A" android:strokeWidth="6" android:strokeLineCap="round"
+            android:pathData="M31,43H41.5M25,54H39.5M29,65H37.5" />
     </group>
 </vector>

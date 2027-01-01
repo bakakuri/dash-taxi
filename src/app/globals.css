@@ -178,3 +178,38 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 @media(max-width:700px){.top nav a[href^="#"]{display:none}}
 @media(min-width:900px){.tabs{flex-wrap:wrap}}
 .panel header>span{font-size:14px;font-weight:700;text-align:center}
+
+/* მგზავრის Android აპი: ერთი ეკრანი, გვერდის გადახვევის გარეშე. */
+.appscreen{position:fixed;inset:0;display:flex;flex-direction:column}
+.appmap{position:relative;flex:1;min-height:120px}
+.appmap .maplibregl-ctrl-bottom-right{left:0;right:auto;bottom:22px}
+.appsheet{position:relative;z-index:500;display:flex;flex-direction:column;max-height:74%;margin-top:-22px;background:#fff;border-radius:24px 24px 0 0;box-shadow:0 -8px 24px rgba(23,23,26,.14)}
+.appbody{display:flex;flex-direction:column;gap:8px;overflow:auto;padding:14px 14px 12px}
+.appbody>*{flex:none}
+.appfoot{padding:0 14px 12px}.appfoot .btn{margin:0}.appfoot .error{margin:0 0 8px}
+.appsheet .meta{margin:0}.appsheet .meta:empty{display:none}
+.appsheet .services{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.appsheet .field input:focus-visible{outline:none}.appsheet .field label:focus-within{box-shadow:inset 0 0 0 2px var(--ink)}
+.appsheet .field label{padding:4px 14px}.appsheet input{min-height:44px}.appsheet .field input{min-height:28px}
+.appsheet .chips{flex:none;scrollbar-width:none}
+.locate,.burger{position:absolute;z-index:600;width:48px;height:48px;border:0;border-radius:50%;background:#fff;box-shadow:0 4px 14px rgba(23,23,26,.22);font-size:22px;display:grid;place-items:center}
+.locate{right:12px;top:-60px}.burger{left:12px;top:12px}
+.who{display:flex;justify-content:space-between;width:100%;min-height:44px;align-items:center;border:0;border-radius:14px;background:var(--soft);padding:0 14px}
+.onmap{align-self:flex-start;text-decoration:none;font-weight:700}
+/* მისამართის აკრეფა: პანელი მთელ ეკრანზე, სია ველის ქვემოთ. */
+.searching .appmap{flex:0 0 0;min-height:0;overflow:hidden}
+.searching .appsheet{flex:1;max-height:none;margin:0;border-radius:0;box-shadow:none;min-height:0}
+.searching .locate{top:10px;right:14px;width:40px;height:40px;box-shadow:none;background:var(--soft)}
+.searching .appbody{flex:1;padding-top:10px}
+.searching .suggest{position:static;box-shadow:none;padding:4px 0}
+.appmenu{position:fixed;inset:0;z-index:900;background:rgba(23,23,26,.45)}
+.appmenu nav{width:min(300px,82%);height:100%;overflow:auto;background:#fff;padding:16px;display:flex;flex-direction:column;gap:4px}
+.appmenu nav>a:not(.logo){padding:12px 0;font-weight:700;font-size:17px;text-decoration:none;border-bottom:1px solid #eceae4}
+.appmenu .lang{margin-top:12px;align-self:flex-start}
+.appmenu .shut{border:0;background:var(--soft);width:40px;height:40px;border-radius:50%}
+.appmenu .row{margin-bottom:8px}
+/* შეკვეთის გვერდი აპში: ლოგოსა და ენის ზოლი ზედმეტია. */
+.inapp .sheet{padding:14px}.inapp .sheet>.row{display:none}.inapp .sheet h1{margin:0 0 8px;font-size:21px}
+.inapp dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0}.inapp dl>div{display:contents}.inapp dt{line-height:1.7}.inapp dd{margin:0}
+.inapp .maplibregl-ctrl-top-right{display:none}.inapp .driver{padding:10px}.inapp .driver img{width:88px}
+.inapp .btn{min-height:48px;margin-top:6px;font-size:16px}.inapp .radar{height:96px}

@@ -35,6 +35,8 @@ export default function PushButton({ target = {}, id, lang = 'ka', t = (s) => s,
   }, [id, lang]);
 
   useEffect(() => {
+    // Android აპში შეტყობინებებს თვითონ აპი აკეთებს.
+    if (window.DashClient) return;
     if (!supported()) return setState(isIos() && !standalone() ? 'ios' : null);
     if (Notification.permission === 'denied') return setState('denied');
     // ერთხელ ჩართული თავისით აღდგება (მაგ. ხელახლა შესვლის შემდეგ).

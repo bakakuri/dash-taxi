@@ -12,7 +12,7 @@ const PLACE_KIND = { taxi: 'village', airport: 'airport', intercity: 'city', del
 const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* არ არის კრიტიკული */ } };
 
-function AddressField({ id, label, dot, value, onChoose, onFocus, onRemove, t }) {
+function AddressField({ id, label, dot, value, onChoose, onFocus, onRemove, onPicked, t }) {
   const [text, setText] = useState('');
   const [places, setPlaces] = useState([]);
   const [open, setOpen] = useState(false);
@@ -55,7 +55,7 @@ function AddressField({ id, label, dot, value, onChoose, onFocus, onRemove, t })
         <ul className="suggest">
           {places.map((p, i) => (
             <li key={i}><button type="button" onMouseDown={(e) => e.preventDefault()}
-              onClick={() => { onChoose(p); setText(p.label); setOpen(false); setPlaces([]); }}>{p.label}</button></li>
+              onClick={() => { onChoose(p); setText(p.label); setOpen(false); setPlaces([]); onPicked?.(); }}>{p.label}</button></li>
           ))}
         </ul>
       )}
@@ -63,7 +63,8 @@ function AddressField({ id, label, dot, value, onChoose, onFocus, onRemove, t })
   );
 }
 
-export default function OrderSection() {
+// app: Android აპის ეკრანი — რუკა და ქვედა პანელი, გვერდის გადახვევის გარეშე. children რუკაზე ჩანს (მენიუ).
+export default function OrderSection({ app = false, children }) {
   const router = useRouter();
   const { t } = useT();
   const { data: config } = usePoll('/api/config', 600_000);
@@ -85,6 +86,9 @@ export default function OrderSection() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState(null);
+  const [search, setSearch] = useState(false); // აპში: მისამართის აკრეფის ეკრანი
+  const [running, setRunning] = useState(false);
+  const [who, setWho] = useState(false);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const hourly = kind === 'hourly';
 
@@ -102,6 +106,13 @@ export default function OrderSection() {
     else if (SERVICES.some(([v]) => v === s)) setKind(s);
     // „გაიმეორე“: წინა შეკვეთის მისამართები და ტარიფი; ფასი თავიდან ითვლება.
     const again = params.get('repeat');
+    if (app && !again) navigator.geolocation?.getCurrentPosition(async (g) => {
+      const point = { lat: g.coords.latitude, lon: g.coords.longitude };
+      const { label } = await api(`/api/reverse?lat=${point.lat}&lon=${point.lon}`).catch(() => ({}));
+      if (!label) return;
+      setFrom((f) => f ?? { ...point, label });
+      setActive((a) => (a === 'from' ? 'to' : a));
+    }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
     if (again) api(`/api/orders/${encodeURIComponent(again)}`).then((o) => {
       setKind(o.kind);
       setFrom({ lat: o.from_lat, lon: o.from_lon, label: o.from_label });
@@ -115,6 +126,28 @@ export default function OrderSection() {
       if (o.comment) { setForm((f) => ({ ...f, comment: o.comment })); setMore(true); }
     }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!app || !last) return;
+    api(`/api/orders/${last}`).then((o) => setRunning(['scheduled', 'searching', 'assigned', 'arrived', 'ongoing'].includes(o.status))).catch(() => {});
+  }, [app, last]);
+  // ტელეფონის „უკან“ ძებნის ეკრანს ხურავს და არა აპს.
+  useEffect(() => {
+    const back = () => { document.activeElement?.blur(); setSearch(false); };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
+  const openSearch = () => {
+    if (!app || search) return;
+    window.history.pushState({ dtSearch: true }, '');
+    setSearch(true);
+  };
+  const closeSearch = () => {
+    if (!search) return;
+    document.activeElement?.blur();
+    setSearch(false);
+    window.history.back();
+  };
 
   const filled = useMemo(() => stops.filter((s) => s.point).map((s) => s.point), [stops]);
   const ready = from && (hourly || to);
@@ -203,29 +236,168 @@ export default function OrderSection() {
     }
   };
 
+  const services = (
+    <>
+      <div className="services" role="group" aria-label={t('სერვისები')}>
+        {SERVICES.map(([v, label]) => (
+          <button type="button" key={v} aria-pressed={v === kind}
+            onClick={() => { setKind(v); if (v === 'airport') setMore(true); }}>{t(label)}</button>
+        ))}
+      </div>
+    </>
+  );
+  const addresses = (
+    <>
+      <AddressField t={t} id="from" label={t('საიდან')} dot="" value={from} onChoose={setFrom} onPicked={closeSearch} onFocus={() => { setActive('from'); openSearch(); }} />
+      {!hourly && stops.map((s) => (
+        <AddressField t={t} key={s.id} id={s.id} label={t('გაჩერება')} dot="mid" value={s.point}
+          onChoose={(p) => setStop(s.id, p)} onPicked={closeSearch} onFocus={() => { setActive(s.id); openSearch(); }}
+          onRemove={() => { setStops((list) => list.filter((x) => x.id !== s.id)); setActive('to'); }} />
+      ))}
+      {!hourly && <AddressField t={t} id="to" label={t('სად')} dot="gold" value={to} onChoose={setTo} onPicked={closeSearch} onFocus={() => { setActive('to'); openSearch(); }} />}
+    </>
+  );
+  const chipRow = (
+    <>
+      {(saved.length > 0 || (!hourly && chips.length > 0)) && (
+        <div className="chips">
+          {saved.map((p) => (
+            <span key={p.name} className="chipgroup">
+              <button type="button" onClick={() => { assign(active, p); closeSearch(); }}>★ {p.name}</button>
+              <button type="button" onClick={() => forget(p.name)} aria-label={`${t('წაშლა')}: ${p.name}`}>✕</button>
+            </span>
+          ))}
+          {!hourly && chips.map((p) => <button type="button" key={p.id} onClick={() => { setTo({ lat: p.lat, lon: p.lon, label: p.name }); closeSearch(); }}>{p.name}</button>)}
+        </div>
+      )}
+    </>
+  );
+  const hoursField = (
+    <>
+      {hourly && (
+        <label className="labelled">{t('რამდენი საათით')}
+          <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
+            {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((h) => <option key={h} value={h}>{h} {t('საათი')}</option>)}
+          </select>
+        </label>
+      )}
+    </>
+  );
+  const tariffRow = (
+    <>
+      <div className="tariffs">
+        {tariffs.map((x) => (
+          <button type="button" key={x.id} aria-pressed={x.id === current?.id} onClick={() => setTariff(x.id)}>
+            <img src={CARS[x.id] || CARS.eco} alt="" />
+            <b>{t(x.name)}</b>
+            <span>{x.price != null ? gel(x.price) : hourly ? (x.hourly ? gel(x.hourly * hours) : '—')
+              : x.min_price != null ? t('{x}-დან').replace('{x}', gel(Math.max(x.base, x.min_price))) : '—'}</span>
+            {x.discount > 0 && <s>{gel(x.full)}</s>}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+  const deliveryFields = (
+    <>
+      {kind === 'delivery' && <>
+        <div className="two">
+          <input placeholder={t('მიმღების სახელი')} aria-label={t('მიმღების სახელი')} value={form.recipient} onChange={set('recipient')} required maxLength={40} />
+          <input placeholder={t('მიმღების ნომერი')} aria-label={t('მიმღების ნომერი')} value={form.recipientPhone} onChange={set('recipientPhone')} required inputMode="tel" />
+        </div>
+        <input placeholder={t('რა იგზავნება')} aria-label={t('რა იგზავნება')} value={form.item} onChange={set('item')} required maxLength={100} />
+      </>}
+    </>
+  );
+  const extras = (
+    <>
+        <input placeholder={t('კომენტარი მძღოლს')} aria-label={t('კომენტარი მძღოლს')} value={form.comment} onChange={set('comment')} maxLength={200} />
+        <label className="labelled">{t('წინასწარ, დროის მითითებით')}
+          <input type="datetime-local" value={form.when} onChange={set('when')} />
+        </label>
+        <div className="two">
+          <input placeholder={t('პრომო კოდი')} aria-label={t('პრომო კოდი')} value={form.promo} onChange={set('promo')} maxLength={20} />
+          <input placeholder={t('კომპანიის კოდი')} aria-label={t('კომპანიის კოდი')} value={form.companyCode} onChange={set('companyCode')} maxLength={20} />
+        </div>
+        {trip?.promoInvalid && <p className="error">{t('პრომო კოდი არ მოქმედებს')}</p>}
+    </>
+  );
+  const contacts = (
+    <>
+      <div className="two">
+        <input id="name" placeholder={t('სახელი')} aria-label={t('სახელი')} value={form.name} onChange={set('name')} required maxLength={40} autoComplete="given-name" />
+        <input id="phone" placeholder="5XX XX XX XX" aria-label="mobile" value={form.phone} onChange={set('phone')} required inputMode="tel" autoComplete="tel" />
+      </div>
+    </>
+  );
+  const orderButton = (
+    <>
+      <button className="btn cta" disabled={busy || (!!ready && current?.price == null)}>
+        {busy ? t('იგზავნება…') : `${t('შეკვეთა')}${ready && current?.price != null ? ` · ${gel(current.price + debt)}` : ''}`}
+      </button>
+    </>
+  );
+  const map = (
+    <Map config={config} from={from} to={hourly ? null : to} stops={filled} cars={near?.cars} plain={app}
+      path={trip?.path?.length ? trip.path : null} onPick={(p) => setPoint(active, p)} />
+  );
+
+  if (app) {
+    const askWho = who || !form.name || !form.phone;
+    return (
+      <section className={`appscreen${search ? ' searching' : ''}`} id="order">
+        <div className="appmap">{map}{children}</div>
+        <form className="appsheet" onSubmit={submit}>
+          <button type="button" className="locate" onClick={() => { locate(); closeSearch(); }} aria-label={t('ჩემი მდებარეობა')}>◎</button>
+          <div className="appbody">
+            {search && <button type="button" className="link onmap" onClick={closeSearch}>← {t('რუკაზე არჩევა')}</button>}
+            {!search && running && <a className="resume" href={`/order/${last}`}>{t('ბოლო შეკვეთის ნახვა')} →</a>}
+            {!search && !ready && services}
+            {addresses}
+            {(search || !ready) && chipRow}
+            {!search && hourly && hoursField}
+            {!search && ready && <>
+              {tariffRow}
+              <p className="meta">
+                {trip && !hourly && `${(trip.distanceM / 1000).toFixed(1)} ${t('კმ')} · ${Math.max(1, Math.round(trip.durationS / 60))} ${t('წთ')} · `}
+                {near && (near.eta ? `${t('უახლოესი მანქანა')} ~${near.eta} ${t('წთ')}` : t('თავისუფალი მანქანა ახლოს ჯერ არ ჩანს'))}
+              </p>
+              {current?.surge > 1 && <p className="meta"><b>{t('პიკის საათი')} ×{Number(current.surge.toFixed(2))}</b></p>}
+              {current?.night > 0 && <p className="meta"><b>🌙 {t('ღამის ნამატი')} +{gel(current.night)}</b></p>}
+              {debt > 0 && <p className="error">{t('წინა გაუქმების საფასური')}: +{gel(debt)}</p>}
+              {deliveryFields}
+              {askWho ? <div onFocus={() => setWho(true)}>{contacts}</div>
+                : <button type="button" className="who" onClick={() => setWho(true)}>{form.name} · {form.phone}<span>✎</span></button>}
+              <button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? '−' : '+'} {t('დამატებით')}</button>
+              {more && <>
+                {extras}
+                {!hourly && <div className="tools">
+                  {stops.length < 3 && <button type="button" className="link" onClick={() => setStops((l) => [...l, { id: `stop${Date.now()}`, point: null }])}>+ {t('გაჩერების დამატება')}</button>}
+                  <button type="button" className="link" onClick={() => { setFrom(to); setTo(from); }}>⇅ {t('ადგილების შეცვლა')}</button>
+                  <button type="button" className="link" onClick={savePlace}>★ {t('შენახვა')}</button>
+                </div>}
+              </>}
+            </>}
+          </div>
+          {!search && (ready || error) && <div className="appfoot">
+            {error && <p className="error" role="alert">{t(error)}</p>}
+            {ready && orderButton}
+          </div>}
+        </form>
+      </section>
+    );
+  }
+
   return (
     <section className="hero" id="order">
-      <Map config={config} from={from} to={hourly ? null : to} stops={filled} cars={near?.cars}
-        path={trip?.path?.length ? trip.path : null} onPick={(p) => setPoint(active, p)} />
+      {map}
       {!from && !to && <img src="/img/hero-big.webp" alt="" className="herocar" />}
       <form className="card rise" onSubmit={submit}>
         <h1>{t('ტაქსი ერთ წუთში')}</h1>
-        <div className="services" role="group" aria-label={t('სერვისები')}>
-          {SERVICES.map(([v, label]) => (
-            <button type="button" key={v} aria-pressed={v === kind}
-              onClick={() => { setKind(v); if (v === 'airport') setMore(true); }}>{t(label)}</button>
-          ))}
-        </div>
+        {services}
         {last && <a className="resume" href={`/order/${last}`}>{t('ბოლო შეკვეთის ნახვა')} →</a>}
 
-        <AddressField t={t} id="from" label={t('საიდან')} dot="" value={from} onChoose={setFrom} onFocus={() => setActive('from')} />
-        {!hourly && stops.map((s) => (
-          <AddressField t={t} key={s.id} id={s.id} label={t('გაჩერება')} dot="mid" value={s.point}
-            onChoose={(p) => setStop(s.id, p)} onFocus={() => setActive(s.id)}
-            onRemove={() => { setStops((list) => list.filter((x) => x.id !== s.id)); setActive('to'); }} />
-        ))}
-        {!hourly && <AddressField t={t} id="to" label={t('სად')} dot="gold" value={to} onChoose={setTo} onFocus={() => setActive('to')} />}
-
+        {addresses}
         <div className="tools">
           <button type="button" className="link" onClick={locate}>◎ {t('ჩემი მდებარეობა')}</button>
           {!hourly && <>
@@ -235,37 +407,9 @@ export default function OrderSection() {
           {(from || to) && <button type="button" className="link" onClick={savePlace}>★ {t('შენახვა')}</button>}
         </div>
 
-        {(saved.length > 0 || (!hourly && chips.length > 0)) && (
-          <div className="chips">
-            {saved.map((p) => (
-              <span key={p.name} className="chipgroup">
-                <button type="button" onClick={() => assign(active, p)}>★ {p.name}</button>
-                <button type="button" onClick={() => forget(p.name)} aria-label={`${t('წაშლა')}: ${p.name}`}>✕</button>
-              </span>
-            ))}
-            {!hourly && chips.map((p) => <button type="button" key={p.id} onClick={() => setTo({ lat: p.lat, lon: p.lon, label: p.name })}>{p.name}</button>)}
-          </div>
-        )}
-
-        {hourly && (
-          <label className="labelled">{t('რამდენი საათით')}
-            <select value={hours} onChange={(e) => setHours(Number(e.target.value))}>
-              {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((h) => <option key={h} value={h}>{h} {t('საათი')}</option>)}
-            </select>
-          </label>
-        )}
-
-        <div className="tariffs">
-          {tariffs.map((x) => (
-            <button type="button" key={x.id} aria-pressed={x.id === current?.id} onClick={() => setTariff(x.id)}>
-              <img src={CARS[x.id] || CARS.eco} alt="" />
-              <b>{t(x.name)}</b>
-              <span>{x.price != null ? gel(x.price) : hourly ? (x.hourly ? gel(x.hourly * hours) : '—')
-                : x.min_price != null ? t('{x}-დან').replace('{x}', gel(Math.max(x.base, x.min_price))) : '—'}</span>
-              {x.discount > 0 && <s>{gel(x.full)}</s>}
-            </button>
-          ))}
-        </div>
+        {chipRow}
+        {hoursField}
+        {tariffRow}
         {trip && !hourly && (
           <p className="meta">
             {(trip.distanceM / 1000).toFixed(1)} {t('კმ')} · {Math.max(1, Math.round(trip.durationS / 60))} {t('წთ')}
@@ -278,36 +422,16 @@ export default function OrderSection() {
         {debt > 0 && <p className="error">{t('წინა გაუქმების საფასური')}: +{gel(debt)}</p>}
         {near && <p className="meta">{near.eta ? <><span className="live" />{t('უახლოესი მანქანა')} ~{near.eta} {t('წთ')}</> : t('თავისუფალი მანქანა ახლოს ჯერ არ ჩანს')}</p>}
 
-        {kind === 'delivery' && <>
-          <div className="two">
-            <input placeholder={t('მიმღების სახელი')} aria-label={t('მიმღების სახელი')} value={form.recipient} onChange={set('recipient')} required maxLength={40} />
-            <input placeholder={t('მიმღების ნომერი')} aria-label={t('მიმღების ნომერი')} value={form.recipientPhone} onChange={set('recipientPhone')} required inputMode="tel" />
-          </div>
-          <input placeholder={t('რა იგზავნება')} aria-label={t('რა იგზავნება')} value={form.item} onChange={set('item')} required maxLength={100} />
-        </>}
-
+        {deliveryFields}
         <button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? '−' : '+'} {t('დამატებით')}</button>
         {more && <>
-          <input placeholder={t('კომენტარი მძღოლს')} aria-label={t('კომენტარი მძღოლს')} value={form.comment} onChange={set('comment')} maxLength={200} />
-          <label className="labelled">{t('წინასწარ, დროის მითითებით')}
-            <input type="datetime-local" value={form.when} onChange={set('when')} />
-          </label>
-          <div className="two">
-            <input placeholder={t('პრომო კოდი')} aria-label={t('პრომო კოდი')} value={form.promo} onChange={set('promo')} maxLength={20} />
-            <input placeholder={t('კომპანიის კოდი')} aria-label={t('კომპანიის კოდი')} value={form.companyCode} onChange={set('companyCode')} maxLength={20} />
-          </div>
-          {trip?.promoInvalid && <p className="error">{t('პრომო კოდი არ მოქმედებს')}</p>}
+          {extras}
         </>}
 
-        <div className="two">
-          <input id="name" placeholder={t('სახელი')} aria-label={t('სახელი')} value={form.name} onChange={set('name')} required maxLength={40} autoComplete="given-name" />
-          <input id="phone" placeholder="5XX XX XX XX" aria-label="mobile" value={form.phone} onChange={set('phone')} required inputMode="tel" autoComplete="tel" />
-        </div>
+        {contacts}
         {error && <p className="error" role="alert">{t(error)}</p>}
         {/* ფასის დათვლამდე შეკვეთა არ იგზავნება: მგზავრს ფასი ნანახი უნდა ჰქონდეს. */}
-        <button className="btn cta" disabled={busy || (!!ready && current?.price == null)}>
-          {busy ? t('იგზავნება…') : `${t('შეკვეთა')}${ready && current?.price != null ? ` · ${gel(current.price + debt)}` : ''}`}
-        </button>
+        {orderButton}
         {config?.dispatcher && <a className="btn grey" href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}
         <p className="meta">{t('გადახდა ნაღდი ანგარიშსწორებით, მძღოლთან.')} <a href="/history">{t('ჩემი შეკვეთები')}</a></p>
       </form>

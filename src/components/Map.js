@@ -3,8 +3,9 @@ import { useEffect, useRef } from 'react';
 import { useFlatMap, addMarker, drawRoute, boundsOf, lngLat, CAR } from './mapBase';
 
 // მგზავრის რუკა: მთავარი, შეკვეთისა და გაზიარების გვერდები.
-export default function Map({ config, from, to, car, path, stops, cars, onPick }) {
-  const { box, map, loaded, failed } = useFlatMap(config, { buttons: true, onClick: onPick });
+// plain: აპში მასშტაბის ღილაკები ზედმეტია, თითებით იზრდება.
+export default function Map({ config, from, to, car, path, stops, cars, onPick, plain }) {
+  const { box, map, loaded, failed } = useFlatMap(config, { buttons: !plain, onClick: onPick });
   const view = useRef(''), last = useRef(null), angle = useRef(0);
 
   useEffect(() => { if (map) drawRoute(map, path); }, [map, loaded, path]);

@@ -162,6 +162,8 @@ export const DICT = {
   'Safari-ში დააჭირე გაზიარებას ⬆ და აირჩიე „Add to Home Screen“.': ['В Safari нажмите «Поделиться» ⬆ и выберите «На экран „Домой“».', 'Safari-ում սեղմեք «Կիսվել» ⬆ և ընտրեք «Add to Home Screen»։', 'Safari-də «Paylaş» ⬆ düyməsini basıb «Add to Home Screen» seçin.', 'In Safari tap Share ⬆, then “Add to Home Screen”.'],
   'საიტი აპლიკაციასავით გაიხსნება.': ['Сайт будет открываться как приложение.', 'Կայքը կբացվի ինչպես հավելված։', 'Sayt tətbiq kimi açılacaq.', 'The site will open like an app.'],
   'დამატება': ['Добавить', 'Ավելացնել', 'Əlavə et', 'Add'],
+  'მენიუ': ['Меню', 'Մենյու', 'Menyu', 'Menu'],
+  'რუკაზე არჩევა': ['Выбрать на карте', 'Ընտրել քարտեզին', 'Xəritədə seç', 'Pick on the map'],
   'დახურვა': ['Закрыть', 'Փակել', 'Bağla', 'Close'],
   'რეისები': ['Рейсы', 'Երթեր', 'Reyslər', 'Rides'],
   'ფასები': ['Цены', 'Գներ', 'Qiymətlər', 'Prices'],

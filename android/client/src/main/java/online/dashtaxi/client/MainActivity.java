@@ -186,7 +186,7 @@ public class MainActivity extends Activity {
     }
 
     private final class Browser extends WebChromeClient {
-        // მდებარეობას მაშინ ვითხოვთ, როცა მგზავრი „ჩემს მდებარეობას“ დააჭერს.
+        // მდებარეობას მაშინ ვითხოვთ, როცა საიტი ითხოვს (მთავარ ეკრანზე „საიდან“ თვითონ ივსება).
         @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
             if (!ours(Uri.parse(origin))) callback.invoke(origin, false, false);
             else if (hasLocation()) callback.invoke(origin, true, false);
