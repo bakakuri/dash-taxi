@@ -31,6 +31,8 @@ export default function OrderPage({ params }) {
   const help = useRef(null);
   const answers = (o?.support ?? []).reduce((n, r) => n + r.unread, 0);
   useEffect(() => { if (answers) navigator.vibrate?.(200); }, [answers]);
+  // Android აპში: ფონური შეტყობინებებისთვის ვეუბნებით, რომელ შეკვეთას უყუროს.
+  useEffect(() => { if (o) window.DashClient?.watch(token, lang); }, [token, lang, o?.status, o?.support.length]);
   const unread = Math.max(0, (o?.messages ?? 0) - seen);
   useEffect(() => { if (chat) setSeen(o?.messages ?? 0); }, [chat, o?.messages]);
   useEffect(() => { if (o?.messages > seen && !chat) navigator.vibrate?.(200); }, [o?.messages]);
@@ -58,6 +60,7 @@ export default function OrderPage({ params }) {
   };
   const share = async () => {
     const url = `${window.location.origin}/share/${o.share_token}`;
+    if (window.DashClient) return window.DashClient.share(url);
     try {
       if (navigator.share) await navigator.share({ title: 'Dash Taxi', url });
       else { await navigator.clipboard.writeText(url); setCopied(true); }

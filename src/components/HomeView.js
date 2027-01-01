@@ -71,8 +71,8 @@ export default function HomeView() {
           </ol>
         </section>
       </main>
-      <InstallPrompt />
-      <footer><Logo /><span>dashtaxi.online</span><a href="/prices">{t('ფასები')}</a><a href="/rides">{t('რეისები')}</a><a href="/terms">{t('წესები და კონფიდენციალურობა')}</a><a href="/admin">{t('ადმინისტრატორი')}</a></footer>
+      <InstallPrompt apk="/dashtaxi.apk" />
+      <footer><Logo /><span>dashtaxi.online</span><a href="/prices">{t('ფასები')}</a><a href="/rides">{t('რეისები')}</a><a href="/terms">{t('წესები და კონფიდენციალურობა')}</a><a href="/dashtaxi.apk" download>{t('Android აპი')}</a><a href="/admin">{t('ადმინისტრატორი')}</a></footer>
     </>
   );
 }

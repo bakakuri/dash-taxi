@@ -224,6 +224,8 @@ export const DICT = {
   'შეტყობინება ვერ მოიძებნა': ['Сообщение не найдено', 'Հաղորդագրությունը չի գտնվել', 'Mesaj tapılmadı', 'Message not found'],
   'დისპეტჩერი': ['Диспетчер', 'Դիսպետչեր', 'Dispetçer', 'Dispatcher'],
   'დისპეტჩერმა გიპასუხა': ['Диспетчер ответил', 'Դիսպետչերը պատասխանել է', 'Dispetçer cavab verdi', 'The dispatcher replied'],
+  'Android აპი': ['Приложение для Android', 'Android հավելված', 'Android tətbiqi', 'Android app'],
+  'ჩამოტვირთვა': ['Скачать', 'Ներբեռնել', 'Yüklə', 'Download'],
   'პასუხი დისპეტჩერისგან': ['Ответ диспетчера', 'Դիսպետչերի պատասխանը', 'Dispetçerdən cavab', 'Reply from dispatcher'],
   'ეს პრომო კოდი ამ ნომერზე უკვე გამოყენებულია': ['Этот промокод уже использован на этом номере', 'Այս պրոմոկոդն արդեն օգտագործվել է այս համարով', 'Bu promo kod bu nömrədə artıq istifadə edilib', 'This promo code was already used with this number'],
   'ღამის ნამატი': ['Ночная надбавка', 'Գիշերային հավելավճար', 'Gecə əlavəsi', 'Night surcharge'],

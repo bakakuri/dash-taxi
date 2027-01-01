@@ -1302,6 +1302,14 @@ test('საჩივრის ჩათი: მგზავრი და მძ
     const [offer] = (await call('/api/driver/state', { cookie: driver.cookie })).data.available;
     assert.equal((await call(`/api/driver/orders/${offer.id}`, { body: { action: 'accept' }, cookie: driver.cookie })).status, 200);
 
+    // მგზავრის აპის ფონური შემოწმება.
+    const app = async (lang = 'ka') => (await call(`/api/orders/${token}/alerts?lang=${lang}`)).data;
+    const first = await app('ru');
+    assert.deepEqual([first.mode, first.line, first.items.map((i) => i.title)], ['live', 'Водитель в пути · Opel · CH-1', ['Водитель в пути']]);
+    assert.equal((await call('/api/orders/nope/alerts')).status, 404);
+    await call(`/api/driver/orders/${offer.id}/messages`, { body: { body: 'მოვდივარ' }, cookie: driver.cookie });
+    assert.deepEqual((await app()).items.filter((i) => i.type === 'chat').map((i) => [i.title, i.text]), [['შეტყობინება მძღოლისგან', 'მოვდივარ']]);
+
     // მგზავრი წერს: ადმინს მოსდის სახელი, ნომერი, შეკვეთა, მძღოლი და მანქანის ნომერი.
     assert.equal((await call(`/api/orders/${token}/report`, { body: { kind: 'complaint', body: 'მძღოლი აგვიანებს' } })).status, 200);
     const passenger = async () => (await call(`/api/orders/${token}`)).data;
@@ -1330,8 +1338,10 @@ test('საჩივრის ჩათი: მგზავრი და მძ
 
     assert.equal((await call(staffChat('passenger'), { body: { body: 'ვამოწმებთ' }, cookie: admin })).status, 200);
     assert.equal((await passenger()).support[0].unread, 1);
+    assert.deepEqual((await app()).items.filter((i) => i.type === 'support').map((i) => i.text), ['ვამოწმებთ']);
     assert.deepEqual((await call(chat)).data.messages.map((m) => [m.sender, m.body]), [['passenger', 'სად ხართ?'], ['staff', 'ვამოწმებთ']]);
     assert.equal((await passenger()).support[0].unread, 0);
+    assert.equal((await app()).items.filter((i) => i.type === 'support').length, 0, 'წაკითხული აღარ ეცნობება');
 
     // ადმინი მძღოლს წერს: მძღოლი მხოლოდ თავის საუბარს ხედავს.
     assert.equal((await call(staffChat('driver'), { body: { body: 'რა მოხდა?' }, cookie: admin })).status, 200);
@@ -1364,6 +1374,9 @@ test('საჩივრის ჩათი: მგზავრი და მძ
     assert.equal((await call(`/api/driver/support/${made.data.id}`, { cookie: other.cookie })).status, 404);
     assert.equal((await call('/api/driver/support')).status, 401);
     await call(`/api/orders/${token}/cancel`, { body: {} });
+    assert.equal((await app()).mode, 'later', 'ღია საჩივარს აპი იშვიათად ამოწმებს');
+    await manage({ action: 'report.resolve', id });
+    assert.equal((await app()).mode, 'done');
   } finally {
     await db.end();
   }

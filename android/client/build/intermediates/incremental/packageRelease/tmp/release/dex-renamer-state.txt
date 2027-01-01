@@ -1,0 +1,4 @@
+#Fri Jan 01 19:38:21 UTC 2027
+base.0=/home/user/dash-taxi/android/client/build/intermediates/dex/release/mergeDexRelease/classes.dex
+path.0=classes.dex
+renamed.0=classes.dex

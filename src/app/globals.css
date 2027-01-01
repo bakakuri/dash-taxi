@@ -170,7 +170,8 @@ details.report>form{display:flex;flex-direction:column;gap:8px}
 textarea{width:100%;border:2px solid transparent;border-radius:14px;background:var(--soft);padding:10px 14px;font:inherit;color:inherit;resize:vertical}
 textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .install{position:fixed;z-index:1000;left:12px;right:12px;bottom:12px;max-width:520px;margin:0 auto;display:flex;gap:12px;align-items:center;background:var(--ink);color:#fff;border-radius:18px;padding:12px;box-shadow:0 12px 30px rgba(0,0,0,.35);animation:rise .5s ease-out both}
-.install img{width:44px;height:44px;border-radius:12px}.install div{flex:1}.install small{display:block;color:#d5d5da;line-height:1.35}
+.install img{width:44px;height:44px;border-radius:12px}.install div{flex:1;min-width:0}.install small{display:block;color:#d5d5da;line-height:1.35}
+.install a.add{text-decoration:none}
 .install .add{flex:none;border:0;border-radius:12px;background:var(--yellow);color:var(--ink);font-weight:700;padding:10px 14px}
 .install .close{flex:none;border:0;background:none;color:#fff;width:32px;height:32px}
 .cardlink{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}

@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = 'dashtaxi-driver'
-include ':app', ':admin'
+include ':app', ':admin', ':client'

@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application'
+}
+
+// ხელმოწერის გასაღები რეპოზიტორიაში არ ინახება: გარემოს ცვლადებიდან მოდის.
+def keystore = System.getenv('DASH_KEYSTORE')
+
+android {
+    namespace 'online.dashtaxi.client'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'online.dashtaxi.client'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        if (keystore) {
+            release {
+                storeFile file(keystore)
+                storePassword System.getenv('DASH_KEYPASS')
+                keyAlias 'dashtaxi'
+                keyPassword System.getenv('DASH_KEYPASS')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystore) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
