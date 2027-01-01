@@ -1040,6 +1040,95 @@ test('ადმინის აპის შეტყობინებები
   }
 });
 
+test('ადმინ პანელი: ბარათები, მოხსნა და დასრულება, მგზავრები, ფინანსები', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const manage = (body, cookie = admin) => call('/api/admin/manage', { body, cookie });
+  const get = async (path, cookie = admin) => (await call(path, { cookie })).data;
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query("UPDATE orders SET status='cancelled' WHERE status IN ('scheduled','searching')");
+    await db.query('UPDATE drivers SET online=false');
+    await manage({ action: 'settings', commission_percent: '10', debt_limit: '0' });
+
+    // მძღოლის დამატება და რედაქტირება ადმინიდან.
+    const reg = { action: 'driver.add', name: 'ნიკა', phone: '555890001', car: 'Kia', plate: 'kk-1', class: 'eco' };
+    const added = (await manage(reg)).data;
+    assert.ok(added.id && added.password.length >= 8);
+    assert.equal((await manage(reg)).status, 409);
+    const cookie = (await call('/api/driver/login', { body: { phone: '555890001', password: added.password } })).cookie;
+    assert.equal((await manage({ ...reg, action: 'driver.save', id: added.id, plate: 'zz-9', note: 'სანდო' })).status, 200);
+    const card = await get(`/api/admin/drivers/${added.id}`);
+    assert.deepEqual([card.driver.status, card.driver.plate, card.driver.note, card.driver.balance], ['approved', 'ZZ-9', 'სანდო', 0]);
+
+    // მოხსნა: შეკვეთა ისევ ეძებს; დასრულება: საკომისიო ირიცხება.
+    await call('/api/driver/location', { body: { online: true, lat: from.lat, lon: from.lon }, cookie });
+    const act = (id, action) => call(`/api/driver/orders/${id}`, { body: { action }, cookie });
+    const take = async () => {
+      await new Promise((r) => setTimeout(r, 1100));
+      const [offer] = (await call('/api/driver/state', { cookie })).data.available;
+      assert.equal((await act(offer.id, 'accept')).status, 200);
+      return offer.id;
+    };
+    const { token } = (await order('555890002')).data;
+    const id = await take();
+    assert.equal((await manage({ action: 'order.complete', id })).status, 409, 'დაუწყებელი არ სრულდება');
+    assert.equal((await manage({ action: 'order.release', id })).status, 200);
+    assert.equal((await get(`/api/orders/${token}`)).status, 'searching');
+    assert.equal((await manage({ action: 'order.release', id })).status, 409);
+    assert.equal((await manage({ action: 'order.assign', id, driver: added.id })).status, 200);
+    assert.equal((await act(id, 'arrived')).status, 200);
+    assert.equal((await act(id, 'start')).status, 200);
+    assert.equal((await manage({ action: 'order.release', id })).status, 409, 'დაწყებულს ვერ მოხსნი');
+    assert.equal((await manage({ action: 'order.complete', id })).status, 200);
+    const full = await get(`/api/admin/orders/${id}`);
+    assert.equal(full.order.status, 'completed');
+    assert.deepEqual(full.money.map((m) => [m.kind, m.amount]), [['commission', -Math.round(full.order.price / 10)]]);
+
+    // ისტორია: სტატუსით, თარიღით და ძებნით.
+    const today = new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10);
+    const done = await get(`/api/admin/orders?state=completed&from=${today}&to=${today}&q=555890002`);
+    assert.deepEqual([done.total.count, done.total.completed, done.total.turnover, done.orders[0].id], [1, 1, full.order.price, id]);
+    assert.equal((await get(`/api/admin/orders?state=completed&to=2020-01-01`)).total.count, 0);
+    assert.equal((await call('/api/admin/orders?from=2026-02-31', { cookie: admin })).status, 200, 'არასწორი თარიღი უგულებელყოფილია');
+
+    // მგზავრი: სია, ბარათი, შენიშვნა.
+    assert.equal((await manage({ action: 'passenger.note', phone: '555890002', note: 'მუდმივი' })).status, 200);
+    const person = await get('/api/admin/passengers?phone=555890002');
+    assert.deepEqual([person.phone, person.orders, person.completed, person.spent, person.note, person.blocked], ['+995555890002', 1, 1, full.order.price, 'მუდმივი', false]);
+    assert.equal((await get('/api/admin/passengers?phone=%2B995555890002')).orders, 1);
+    assert.equal((await get('/api/admin/passengers?q=555890002')).passengers.length, 1);
+    assert.equal((await call('/api/admin/passengers?phone=555000000', { cookie: admin })).status, 404);
+
+    // ფინანსები და მთავარი გვერდი.
+    const money = await get('/api/admin/finance');
+    assert.ok(money.sums.commission_today >= Math.round(full.order.price / 10));
+    assert.ok(money.drivers.some((d) => d.id === added.id && d.balance < 0));
+    const board = await get('/api/admin/dashboard');
+    assert.equal(board.series.length, 14);
+    assert.ok(board.today.completed >= 1 && board.today.turnover >= full.order.price && board.today.commission > 0);
+
+    // დისპეტჩერი: ფულს ვერ ხედავს და ვერ ცვლის.
+    assert.equal((await manage({ action: 'staff.save', name: 'მაკა', password: 'dispatch-pass' })).status, 200);
+    const staff = (await call('/api/admin/login', { body: { name: 'მაკა', password: 'dispatch-pass' } })).cookie;
+    for (const action of ['order.complete', 'driver.add', 'driver.save']) {
+      assert.equal((await manage({ ...reg, action, id: added.id }, staff)).status, 403, action);
+    }
+    assert.equal((await call('/api/admin/finance', { cookie: staff })).status, 403);
+    assert.equal((await get('/api/admin/dashboard', staff)).today.turnover, undefined);
+    assert.equal((await get('/api/admin/orders?state=completed', staff)).total.turnover, undefined);
+    assert.deepEqual((await get(`/api/admin/orders/${id}`, staff)).money, []);
+    const seen = (await get(`/api/admin/drivers/${added.id}`, staff)).driver;
+    assert.deepEqual([seen.balance, seen.note, seen.docs], [undefined, '', []]);
+    assert.equal((await manage({ action: 'driver.offline', id: added.id }, staff)).status, 200);
+    assert.equal((await get(`/api/admin/drivers/${added.id}`)).driver.online, false);
+    for (const path of ['finance', 'passengers', 'dashboard', 'orders']) assert.equal((await call(`/api/admin/${path}`)).status, 401, path);
+    await manage({ action: 'settings', commission_percent: '0' });
+  } finally {
+    await db.end();
+  }
+});
+
 test('საკუთარი რუკის ფილები: აგებამდე გარე რუკა, შემდეგ საკუთარი', { skip }, async () => {
   assert.equal((await call('/api/tiles')).status, 404);
   assert.match((await call('/api/config')).data.vectorTiles, /openfreemap/);

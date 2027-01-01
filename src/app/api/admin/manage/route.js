@@ -6,7 +6,7 @@ import { cancelRide } from '@/lib/rides';
 import { createOrder } from '@/lib/orders';
 import { DEFAULTS, WHOLE, getSettings, resetSettings } from '@/lib/settings';
 import { parseWindows } from '@/lib/surge';
-import { overdueSql, balanceSql, payHour } from '@/lib/money';
+import { overdueSql, balanceSql, payHour, COMPLETE_SQL } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { CAN_SERVE } from '@/lib/pricing';
 import { phone, point, text } from '@/lib/validate';
@@ -27,6 +27,10 @@ const code = (v) => {
   if (!/^[A-Z0-9_-]{3,20}$/.test(c)) fail(400, 'კოდი: 3-20 ლათინური ასო ან ციფრი');
   return c;
 };
+
+const newPassword = () => randomBytes(6).toString('base64url') + '1a';
+const driverFields = (b, password = null) => [text(b.name, 'სახელი', 60), phone(b.phone), password,
+  text(b.car, 'მანქანა', 60), text(b.plate, 'სახელმწიფო ნომერი', 12).toUpperCase()];
 
 const ACTIONS = {
   async settings(b) {
@@ -78,6 +82,59 @@ const ACTIONS = {
   },
   async 'block.remove'(b) { await q('DELETE FROM blocked_phones WHERE phone=$1', [String(b.phone)]); },
   async 'order.create'(b) { return { id: (await createOrder(b, { admin: true })).id }; },
+  // მძღოლის მოხსნა: შეკვეთა თავიდან იძებს სხვას.
+  async 'order.release'(b) {
+    const id = int(b.id, 'id');
+    const [o] = await q(`SELECT driver_id FROM orders WHERE id=$1 AND status IN ('assigned','arrived')`, [id]);
+    const rows = o ? await q(`UPDATE orders SET status='searching', driver_id=NULL, queued=false, accepted_at=NULL, arrived_at=NULL,
+        arrived_far=false, created_at=now(), declined=array_append(declined,$2::int), declined_at=now(), offered_to=NULL, offered_at=NULL
+      WHERE id=$1 AND driver_id=$2 AND status IN ('assigned','arrived') RETURNING id`, [id, o.driver_id]) : [];
+    if (!rows.length) fail(409, 'ამ შეკვეთას მძღოლს ვეღარ მოხსნი');
+    await q('DELETE FROM messages WHERE order_id=$1', [id]);
+    await q(`SELECT queue_driver('dropped', $1, $2, NULL)`, [o.driver_id, id]);
+    await dispatch(true);
+  },
+  // მძღოლს „დასრულება“ დაავიწყდა: ანგარიშსწორება ისეთივეა, როგორც მისი დაჭერისას.
+  async 'order.complete'(b) {
+    const id = int(b.id, 'id'), s = await getSettings();
+    const [o] = await q(`SELECT driver_id FROM orders WHERE id=$1 AND status='ongoing'`, [id]);
+    const rows = o ? await q(COMPLETE_SQL, [id, o.driver_id, Number(s.commission_percent) || 0]) : [];
+    if (!rows.length) fail(409, 'დასრულება მხოლოდ დაწყებული მგზავრობისას შეიძლება');
+    await dispatch(true);
+  },
+  async 'driver.add'(b) {
+    if (!Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
+    const password = newPassword();
+    try {
+      const [{ id }] = await q(`INSERT INTO drivers (name,phone,password,car,plate,class,status) VALUES ($1,$2,$3,$4,$5,$6,'approved') RETURNING id`,
+        [...driverFields(b, await hashPassword(password)), b.class]);
+      return { id, password };
+    } catch (e) {
+      if (e.code === '23505') fail(409, 'ეს ნომერი უკვე რეგისტრირებულია');
+      throw e;
+    }
+  },
+  async 'driver.save'(b) {
+    const [name, tel, , car, plate] = driverFields(b);
+    try {
+      const rows = await q('UPDATE drivers SET name=$2, phone=$3, car=$4, plate=$5, note=$6 WHERE id=$1 RETURNING id',
+        [int(b.id, 'id'), name, tel, car, plate, String(b.note ?? '').trim().slice(0, 500)]);
+      if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
+    } catch (e) {
+      if (e.code === '23505') fail(409, 'ეს ნომერი სხვა მძღოლს აქვს');
+      throw e;
+    }
+  },
+  async 'driver.offline'(b) {
+    const id = int(b.id, 'id');
+    await q('UPDATE drivers SET online=false WHERE id=$1', [id]);
+    await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [id]);
+    await dispatch(true);
+  },
+  async 'passenger.note'(b) {
+    await q('INSERT INTO passengers (phone,note) VALUES ($1,$2) ON CONFLICT (phone) DO UPDATE SET note=$2',
+      [phone(b.phone), String(b.note ?? '').trim().slice(0, 500)]);
+  },
   async 'fee.forgive'(b) { await q('DELETE FROM fees WHERE id=$1 AND paid_at IS NULL AND paid_order IS NULL', [int(b.id, 'id')]); },
   async 'address.delete'(b) { await q(`DELETE FROM addresses WHERE id=$1 AND source <> 'osm'`, [int(b.id, 'id', 0, 2_000_000_000)]); },
   async 'order.assign'(b) {
@@ -112,7 +169,7 @@ const ACTIONS = {
     if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
   },
   async 'driver.reset'(b) {
-    const password = randomBytes(6).toString('base64url') + '1a';
+    const password = newPassword();
     const rows = await q('UPDATE drivers SET password=$2 WHERE id=$1 RETURNING id', [int(b.id, 'id'), await hashPassword(password)]);
     if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
     await q('DELETE FROM sessions WHERE driver_id=$1', [rows[0].id]);
@@ -141,7 +198,8 @@ const ACTIONS = {
   async 'staff.delete'(b) { await q('DELETE FROM staff WHERE id=$1', [int(b.id, 'id')]); },
 };
 // დისპეტჩერს შეუძლია მხოლოდ შეკვეთებთან მუშაობა.
-const DISPATCHER = new Set(['order.create', 'order.assign', 'block.add', 'report.resolve', 'ride.cancel']);
+const DISPATCHER = new Set(['order.create', 'order.assign', 'order.release', 'block.add', 'passenger.note', 'driver.offline',
+  'report.resolve', 'ride.cancel']);
 
 export const POST = route(async ({ req, body }) => {
   const staff = await requireStaff(req);

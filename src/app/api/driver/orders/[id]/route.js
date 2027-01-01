@@ -3,7 +3,7 @@ import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
 import { requireDriver, canWork } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
-import { overdueSql, payHour, UNPAID } from '@/lib/money';
+import { overdueSql, payHour, UNPAID, COMPLETE_SQL } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { meters, ARRIVE_M } from '@/lib/nav';
 
@@ -75,26 +75,7 @@ export const POST = route(async ({ req, params, body }) => {
         ON CONFLICT (from_order) DO NOTHING
       ) SELECT id FROM done`, [id, d.id, wait, Number(s.cancel_fee) || 0]);
   } else if (body.action === 'complete') {
-    // დასრულება და ყველა ანგარიშსწორება ერთი ბრძანებაა: ან ყველაფერი ჩაიწერება, ან არაფერი.
-    //  ნაღდი: მძღოლს ერიცხება საკომისიო და სხვისი გაუქმების საფასური, რომელიც ფასში შედიოდა.
-    //  ინვოისი: ფულს კომპანია იხდის, ამიტომ მძღოლს ფასი ბალანსზე ერიცხება.
-    //  პრომო: ფასდაკლებას ადმინი ფარავს. მძღოლს ერიცხება ბალანსზე, საკომისიო კი სრული ფასიდან ითვლება.
-    rows = await q(`WITH done AS (
-        UPDATE orders SET status='completed', finished_at=now()
-        WHERE ${mine} AND status='ongoing' RETURNING id, price, debt, discount, company_id
-      ), money AS (
-        INSERT INTO ledger (driver_id,order_id,amount,kind,note)
-        SELECT $2::int, id, -round((price - debt + discount) * $3::numeric / 100)::int, 'commission', 'საკომისიო №' || id FROM done WHERE $3::numeric > 0
-        UNION ALL SELECT $2::int, id, discount, 'promo', 'პრომო ანაზღაურება №' || id FROM done WHERE discount > 0
-        UNION ALL SELECT $2::int, id, -debt, 'fee_out', 'წინა გაუქმების საფასური №' || id FROM done WHERE debt > 0
-        UNION ALL SELECT $2::int, id, price, 'invoice', 'ინვოისის შეკვეთა №' || id FROM done WHERE company_id IS NOT NULL
-      ), paid AS (
-        UPDATE fees SET paid_at=now() WHERE paid_order IN (SELECT id FROM done) AND paid_at IS NULL
-        RETURNING driver_id, amount, from_order
-      ), back AS (
-        INSERT INTO ledger (driver_id,order_id,amount,kind,note)
-        SELECT driver_id, from_order, amount, 'fee_in', 'გაუქმების საფასური №' || from_order FROM paid
-      ) SELECT id FROM done`, [id, d.id, Number(s.commission_percent) || 0]);
+    rows = await q(COMPLETE_SQL, [id, d.id, Number(s.commission_percent) || 0]);
   } else fail(400, 'უცნობი მოქმედება');
   if (!rows.length) fail(409, 'ეს მოქმედება ახლა შეუძლებელია');
   // პასუხი გასცა: გამოტოვებულების მთვლელი ნულდება.

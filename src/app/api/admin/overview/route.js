@@ -4,18 +4,8 @@ import { requireStaff } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { tick } from '@/lib/dispatch';
 import { overdueSql, payHour } from '@/lib/money';
+import { words, matches, ORDER_TEXT } from '@/lib/search';
 
-// ძებნა ყველაფრით: ყველა სიტყვა უნდა ემთხვეოდეს რომელიმე ველს. ნომერი შეიძლება ჰარებით ან ტირეებით.
-function words(text) {
-  const t = text.trim().slice(0, 60);
-  if (!t) return [];
-  const parts = /^[\d\s+()-]+$/.test(t) ? [t.replace(/\D/g, '')] : t.split(/\s+/);
-  return parts.filter(Boolean).map((w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`);
-}
-const matches = (hay) => `NOT EXISTS (SELECT 1 FROM unnest($1::text[]) w WHERE ${hay} NOT ILIKE w)`;
-
-const ORDER_TEXT = `concat_ws(' ', o.id, '№' || o.id, o.customer_name, o.customer_phone, o.from_label, o.to_label,
-  (SELECT concat_ws(' ', x.name, x.phone, x.plate, x.car) FROM drivers x WHERE x.id = o.driver_id))`;
 const DRIVER_TEXT = `concat_ws(' ', d.name, d.phone, d.plate, replace(replace(d.plate,'-',''),' ',''), d.car, '#' || d.id,
   CASE d.class WHEN 'eco' THEN 'ეკონომი' WHEN 'comfort' THEN 'კომფორტი' WHEN 'business' THEN 'ბიზნესი' ELSE 'მინივენი' END,
   CASE d.status WHEN 'pending' THEN 'ახალი დაუდასტურებელი' WHEN 'approved' THEN 'აქტიური' ELSE 'დაბლოკილი' END,
@@ -57,7 +47,7 @@ export const GET = route(async ({ req, query }) => {
 
   // სია: ყველა მიმდინარე და ბოლო 100; ძველები ძებნით.
   const orders = await q(`SELECT o.id,o.status,o.kind,o.tariff,o.price,o.wait_fee,o.debt,o.surge,o.queued,o.cancelled_by,
-      o.from_label,o.to_label,o.stops,o.comment,o.details,o.scheduled_at,o.customer_name,o.customer_phone,o.rating,o.created_at,
+      o.from_label,o.from_lat,o.from_lon,o.to_label,o.stops,o.comment,o.details,o.scheduled_at,o.customer_name,o.customer_phone,o.rating,o.created_at,
       d.name AS driver_name,c.name AS company, ofd.name AS offered_name
     FROM orders o LEFT JOIN drivers d ON d.id=o.driver_id LEFT JOIN companies c ON c.id=o.company_id
     LEFT JOIN drivers ofd ON ofd.id=o.offered_to AND o.status='searching'

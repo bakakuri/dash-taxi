@@ -2,7 +2,9 @@ import { rowId } from '@/lib/validate';
 import { dispatch } from '@/lib/dispatch';
 import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
-import { requireAdmin } from '@/lib/auth';
+import { requireAdmin, requireStaff } from '@/lib/auth';
+import { getSettings } from '@/lib/settings';
+import { overdueSql, payHour } from '@/lib/money';
 
 export const POST = route(async ({ req, params, body }) => {
   await requireAdmin(req);
@@ -23,4 +25,27 @@ export const POST = route(async ({ req, params, body }) => {
       AND NOT EXISTS (SELECT 1 FROM orders WHERE driver_id=$1 AND status='ongoing')`, [id]);
     await dispatch(true);
   }
+});
+
+// მძღოლის ბარათი. ფული და დოკუმენტები მხოლოდ ადმინს.
+export const GET = route(async ({ req, params }) => {
+  const staff = await requireStaff(req);
+  const id = rowId(params.id);
+  const hour = payHour(await getSettings());
+  const [d] = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.vip,d.note,d.online,d.seen_at,d.lat,d.lon,d.created_at,
+      d.balance, ${overdueSql('d.id', hour)} AS overdue, (d.seen_at > now() - interval '2 minutes') AS fresh,
+      ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs
+    FROM drivers d WHERE d.id=$1`, [id]);
+  if (!d) fail(404, 'მძღოლი ვერ მოიძებნა');
+  const [stats] = await q(`SELECT count(*) FILTER (WHERE status='completed')::int AS completed,
+      count(*) FILTER (WHERE status='completed' AND finished_at > now() - interval '30 days')::int AS completed_30,
+      COALESCE(sum(price - debt + discount) FILTER (WHERE status='completed' AND finished_at > now() - interval '30 days'),0)::int AS turnover_30,
+      round(avg(rating),2)::float AS rating, count(rating)::int AS ratings
+    FROM orders WHERE driver_id=$1`, [id]);
+  const orders = await q(`SELECT id,status,price,from_label,to_label,rating,created_at FROM orders
+    WHERE driver_id=$1 ORDER BY id DESC LIMIT 20`, [id]);
+  if (staff.role !== 'admin') {
+    delete d.balance; delete d.overdue; delete stats.turnover_30; d.docs = []; d.note = '';
+  }
+  return { driver: d, stats, orders };
 });

@@ -204,6 +204,11 @@ CREATE TABLE IF NOT EXISTS staff (
 CREATE UNIQUE INDEX IF NOT EXISTS staff_name ON staff (lower(name));
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS staff_id int REFERENCES staff(id) ON DELETE CASCADE;
 
+-- ადმინის შენიშვნები მძღოლზე და მგზავრზე.
+ALTER TABLE drivers ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS passengers (phone text PRIMARY KEY, note text NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS ledger_time ON ledger(created_at);
+
 -- საჩივარი ან მანქანაში დარჩენილი ნივთი.
 CREATE TABLE IF NOT EXISTS reports (
   id serial PRIMARY KEY, order_id int NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
