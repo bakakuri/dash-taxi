@@ -71,10 +71,17 @@ function Auth({ onDone }) {
   );
 }
 
+// Android-ის ბრაუზერში აპის ჩამოტვირთვა; თავად აპში არ ჩანს.
+function AppLink() {
+  const [show, setShow] = useState(false);
+  useEffect(() => setShow(/Android/.test(navigator.userAgent) && !window.DashDriver), []);
+  return show && <a className="btn grey" href="/dashtaxi-driver.apk" download>📱 ჩამოტვირთე Android აპი</a>;
+}
+
 export default function DriverPage() {
   const { data, error, reload } = usePoll('/api/driver/state');
   if (!data) {
-    if (error?.status === 401) return <main className="center"><Logo /><Auth onDone={reload} /><InstallPrompt /></main>;
+    if (error?.status === 401) return <main className="center"><Logo /><Auth onDone={reload} /><AppLink /><InstallPrompt /></main>;
     return <main className="center"><Logo /><p>{error ? error.message : 'იტვირთება…'}</p></main>;
   }
   if (data.me.status !== 'approved' && !data.order) {
@@ -191,7 +198,8 @@ function DriverApp({ data, offline, reload }) {
     if (!navigator.geolocation) return;
     let last = null;
     sent.current = 0; // ხაზზე ჩართვისთანავე იგზავნება პირველი მდებარეობა
-    const send = () => { if (online && last) api('/api/driver/location', { lat: last.lat, lon: last.lon, speed: last.speed, heading: last.heading }).catch(() => {}); };
+    // Android აპში მდებარეობას ფონური სერვისი აგზავნის.
+    const send = () => { if (online && last && !window.DashDriver?.tracking()) api('/api/driver/location', { lat: last.lat, lon: last.lon, speed: last.speed, heading: last.heading }).catch(() => {}); };
     const watch = navigator.geolocation.watchPosition((g) => {
       const next = { lat: g.coords.latitude, lon: g.coords.longitude };
       next.heading = g.coords.heading ?? (last && bearing(last, next)) ?? last?.heading ?? 0;
@@ -208,6 +216,9 @@ function DriverApp({ data, offline, reload }) {
     const beat = setInterval(send, 30000);
     return () => { navigator.geolocation.clearWatch(watch); clearInterval(beat); };
   }, [online]);
+
+  // Android აპმა უნდა იცოდეს, როდის ჩართოს ფონური GPS და ზარი.
+  useEffect(() => { window.DashDriver?.setOnline(online); }, [online]);
 
   // ხაზზე ყოფნისას ეკრანი არ ქრება.
   useEffect(() => {
@@ -226,6 +237,7 @@ function DriverApp({ data, offline, reload }) {
   useEffect(() => {
     if (!offer) return;
     const ring = () => {
+      if (window.DashDriver && document.hidden) return; // ფონში Android აპი თვითონ რეკავს
       navigator.vibrate?.([300, 150, 300]);
       const a = audio.current;
       if (!a || a.state !== 'running') return;
@@ -313,6 +325,7 @@ function DriverApp({ data, offline, reload }) {
   useEffect(() => { if (chat && order) setSeen(order.messages); }, [chat, order?.messages]);
   useEffect(() => { if (unread && !chat) navigator.vibrate?.(200); }, [order?.messages]);
   const logout = async () => {
+    window.DashDriver?.setOnline(false);
     if (online) await run('/api/driver/location', { online: false });
     await run('/api/driver/logout', {});
   };
@@ -405,6 +418,7 @@ function DriverApp({ data, offline, reload }) {
               <div className="seek" aria-hidden="true"><i /></div>
               <h2>ვეძებთ შეკვეთებს</h2>
               <p className="meta">{!me.located ? 'ველოდებით GPS-ს: შეკვეთები მდებარეობის გარეშე არ მოვა'
+                : window.DashDriver ? 'აპი შეგიძლია ჩაკეცო: ახალ შეკვეთაზე დარეკავს'
                 : pushed ? 'ეკრანი რომც ჩააქრო, ახალ შეკვეთაზე შეტყობინება მოგივა' : 'არ დახურო ეს გვერდი'}</p>
               {push}
               <button className="btn grey" onClick={toggle}>ხაზიდან გასვლა</button>
@@ -476,6 +490,7 @@ function DriverApp({ data, offline, reload }) {
                 <li key={t.id}><div><b>{t.from_label} → {t.to_label}</b><small>{t.at}</small></div><span>{gel(t.price)}</span></li>
               ))}</ul>
             )}
+            <AppLink />
             <button className="link" onClick={logout} disabled={!!order}>ანგარიშიდან გასვლა</button>
           </aside>
         </div>

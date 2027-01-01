@@ -120,6 +120,8 @@ export default function Navigator({ config, me, target, stops, title, action, ph
   }, []);
   const speak = (text) => {
     if (mute) return;
+    // Android აპში ბრაუზერის ხმა არ არის; ტელეფონს ქართული ხმა თუ აქვს, აპი წაიკითხავს.
+    if (window.DashDriver?.hasVoice()) return window.DashDriver.speak(text);
     if (voice) {
       const u = new SpeechSynthesisUtterance(text);
       u.voice = voice;
@@ -156,7 +158,7 @@ export default function Navigator({ config, me, target, stops, title, action, ph
   }, []);
 
   const toggleNight = () => { localStorage.setItem('dtNight', night ? '0' : '1'); setNight(!night); };
-  const toggleMute = () => { localStorage.setItem('dtMute', mute ? '0' : '1'); setMute(!mute); window.speechSynthesis?.cancel(); };
+  const toggleMute = () => { localStorage.setItem('dtMute', mute ? '0' : '1'); setMute(!mute); window.speechSynthesis?.cancel(); window.DashDriver?.stopSpeaking(); };
   const lanes = next && toTurn < 400 && next.lanes?.some((l) => !l.valid) ? next.lanes : null;
   const eta = new Date(Date.now() + seconds * 1000).toLocaleTimeString('ka-GE', { timeZone: 'Asia/Tbilisi', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 

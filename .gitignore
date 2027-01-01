@@ -4,3 +4,9 @@ node_modules/
 *.log
 nginx-dashtaxi.conf
 public/maplibre/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks
