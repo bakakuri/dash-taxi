@@ -5,7 +5,7 @@ import { phone, text, rowId } from './validate.js';
 import { randomToken } from './auth.js';
 import { inTurn } from './queue.js';
 import { getSettings } from './settings.js';
-import { overdueSql, payHour, UNPAID } from './money.js';
+import { overdueSql, dueOf, UNPAID } from './money.js';
 
 const DAY = 86400_000;
 const TAKEN = '(SELECT COALESCE(sum(b.seats),0)::int FROM ride_bookings b WHERE b.ride_id = r.id AND b.cancelled_at IS NULL)';
@@ -23,7 +23,7 @@ export const upcomingRides = () => q(`SELECT r.id, r.from_label, r.to_label, r.d
   WHERE r.status='open' AND r.departs_at > now() AND d.status='approved' ORDER BY r.departs_at LIMIT 200`);
 
 export async function createRide(driver, body) {
-  const [{ overdue }] = await q(`SELECT ${overdueSql('$1', payHour(await getSettings()))} AS overdue`, [driver.id]);
+  const [{ overdue }] = await q(`SELECT ${overdueSql('$1', dueOf(await getSettings()))} AS overdue`, [driver.id]);
   if (overdue) fail(409, UNPAID);
   const departs = new Date(body.departsAt);
   const ahead = departs - Date.now();
@@ -94,14 +94,14 @@ export const adminRides = () => q(`SELECT r.id, r.from_label, r.to_label, r.depa
   FROM rides r JOIN drivers d ON d.id=r.driver_id
   WHERE r.departs_at > now() - interval '7 days' ORDER BY (r.status='open') DESC, r.departs_at LIMIT 200`);
 
-// მძღოლი რეისს მხოლოდ გასვლამდე აუქმებს (შემდეგ საკომისიო ირიცხება); ადმინი ნებისმიერ ღიას.
+// მძღოლი რეისს მხოლოდ გასვლამდე აუქმებს (შემდეგ მოსაკრებელი ირიცხება); ადმინი ნებისმიერ ღიას.
 export async function cancelRide(id, driverId = null) {
   const rows = await q(`UPDATE rides SET status='cancelled' WHERE id=$1 AND status='open'
     AND ($2::int IS NULL OR (driver_id=$2 AND departs_at > now())) RETURNING id`, [rowId(id), driverId]);
   if (!rows.length) fail(409, 'ეს მოქმედება ახლა შეუძლებელია');
 }
 
-// გასვლიდან ერთ საათში რეისი სრულდება და დაჯავშნილი ადგილებიდან საკომისიო ირიცხება (ერთი ბრძანებით).
+// გასვლიდან ერთ საათში რეისი სრულდება და დაჯავშნილი ადგილებიდან მოსაკრებელი ირიცხება (ერთი ბრძანებით).
 export async function closeRides() {
   if (Date.now() - (globalThis.__dtRides ?? 0) < 2000) return;
   globalThis.__dtRides = Date.now();
@@ -110,7 +110,7 @@ export async function closeRides() {
       UPDATE rides SET status='done' WHERE status='open' AND departs_at < now() - interval '1 hour' RETURNING id, driver_id, price
     )
     INSERT INTO ledger (driver_id,ride_id,amount,kind,note)
-    SELECT d.driver_id, d.id, -round(sum(b.seats) * d.price * $1::numeric / 100)::int, 'commission', 'რეისის საკომისიო №' || d.id
+    SELECT d.driver_id, d.id, -round(sum(b.seats) * d.price * $1::numeric / 100)::int, 'commission', 'რეისის მოსაკრებელი №' || d.id
     FROM done d JOIN ride_bookings b ON b.ride_id = d.id AND b.cancelled_at IS NULL
     GROUP BY d.id, d.driver_id, d.price
     HAVING round(sum(b.seats) * d.price * $1::numeric / 100) > 0`, [Number(s.ride_commission_percent) || 0]);

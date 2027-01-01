@@ -175,7 +175,7 @@ export function Settings({ settings, blocked, fees, addresses, staff, run, go })
         {field('company_address', 'მისამართი')}{field('company_email', 'ელფოსტა')}
         </Fold>
         <Fold title="მძღოლის გადახდა">
-        {field('pay_hour', 'გადახდის ვადა: ყოველდღე ამ საათზე (0-23). გადაუხდელი ხაზიდან ვარდება')}
+        <button type="button" className="abtn" onClick={() => go('fees')}>პროცენტი და ვადა: „მოსაკრებელი“ →</button>
         {field('debt_limit', 'დამატებით: დაუყოვნებლივი ლიმიტი, ₾ (0 = არ არის)', String(tariffUnit(settings.debt_limit)))}
         </Fold>
         <Fold title="შეკვეთის მიბმა">

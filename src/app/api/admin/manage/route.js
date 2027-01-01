@@ -6,7 +6,7 @@ import { cancelRide } from '@/lib/rides';
 import { createOrder } from '@/lib/orders';
 import { DEFAULTS, WHOLE, getSettings, resetSettings } from '@/lib/settings';
 import { parseWindows, clockMinutes } from '@/lib/surge';
-import { overdueSql, balanceSql, payHour, COMPLETE_SQL } from '@/lib/money';
+import { overdueSql, balanceSql, dueOf, COMPLETE_SQL } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { CAN_SERVE } from '@/lib/pricing';
 import { phone, point, text } from '@/lib/validate';
@@ -43,10 +43,11 @@ function checkSettings(b) {
     if (WHOLE.includes(key) && !Number.isInteger(Number(v))) fail(400, 'წუთები, წამები და რაოდენობა მთელი რიცხვით ჩაწერე');
     if (key === 'surge_windows' && !parseWindows(v)) fail(400, 'პიკის საათები ჩაწერე ასე: 08:00-10:00=1.3, 17:00-19:00=1.5');
     if (key === 'surge_now' && (Number(v) < 1 || Number(v) > 3)) fail(400, 'კოეფიციენტი 1-დან 3-მდე');
+    if (key === 'pay_day' && !(Number.isInteger(Number(v)) && Number(v) <= 7)) fail(400, 'აირჩიე ვადის დღე');
     if (key === 'pay_hour' && !(Number.isInteger(Number(v)) && Number(v) <= 23)) fail(400, 'საათი 0-დან 23-მდე');
     if (key === 'vip_radius_km' && Number(v) > 5) fail(400, 'VIP რადიუსი მაქსიმუმ 5 კმ');
     if (key === 'missed_limit' && !(Number.isInteger(Number(v)) && Number(v) <= 20)) fail(400, 'გამოტოვებული შეთავაზებები: 0-დან 20-მდე');
-    if (['commission_percent', 'ride_commission_percent'].includes(key) && Number(v) > 50) fail(400, 'საკომისიო მაქსიმუმ 50%');
+    if (['commission_percent', 'ride_commission_percent'].includes(key) && Number(v) > 50) fail(400, 'მოსაკრებელი მაქსიმუმ 50%');
     if (key === 'push_minutes' && !(Number.isInteger(Number(v)) && Number(v) <= 60)) fail(400, 'წუთები: 0-დან 60-მდე');
     if (['night_from', 'night_to'].includes(key) && clockMinutes(v) == null) fail(400, 'ღამის საათი ჩაწერე ასე: 23:00');
     if (key === 'night_percent' && Number(v) > 200) fail(400, 'ღამის ნამატი მაქსიმუმ 200%');
@@ -173,8 +174,8 @@ const ACTIONS = {
   async 'order.assign'(b) {
     const s = await getSettings(), driver = int(b.driver, 'მძღოლი'), limit = Number(s.debt_limit) || 0;
     try {
-      const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', payHour(s))} AS overdue, ${balanceSql('$1')} AS balance`, [driver]);
-      if (overdue) fail(409, 'მძღოლს საკომისიო აქვს გადასახდელი');
+      const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', dueOf(s))} AS overdue, ${balanceSql('$1')} AS balance`, [driver]);
+      if (overdue) fail(409, 'მძღოლს მოსაკრებელი აქვს გადასახდელი');
       if (limit && balance < -limit) fail(409, 'მძღოლის დავალიანება ლიმიტს აჭარბებს');
       const rows = await q(`UPDATE orders SET status='assigned', driver_id=d.id, accepted_at=now(), offered_to=NULL, queued=false
         FROM drivers d WHERE orders.id=$1 AND orders.status='searching' AND d.id=$2 AND d.status='approved' RETURNING orders.id`,
@@ -215,6 +216,14 @@ const ACTIONS = {
     const rows = await q('INSERT INTO ledger (driver_id,amount,note) SELECT id,$2,$3 FROM drivers WHERE id=$1 RETURNING id',
       [int(b.id, 'id'), amount, 'ადმინი']);
     if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
+  },
+  // „გადაიხადა“: მძღოლის მთელი ვალი იფარება. თანხა უნდა ემთხვეოდეს იმას, რაც ადმინმა ნახა;
+  // სტრიქონის ჩაკეტვა ორმაგ დაჭერას ორ გადახდად არ აქცევს.
+  async 'driver.settle'(b) {
+    const rows = await q(`WITH d AS (SELECT id, balance FROM drivers WHERE id=$1 FOR UPDATE)
+      INSERT INTO ledger (driver_id,amount,note) SELECT id, -balance, 'მოსაკრებელი' FROM d WHERE balance < 0 AND -balance = $2 RETURNING id`,
+    [int(b.id, 'id'), int(b.amount, 'თანხა')]);
+    if (!rows.length) fail(409, 'თანხა შეიცვალა. გადაამოწმე და თავიდან დააჭირე.');
   },
   async 'report.resolve'(b) {
     await q('UPDATE reports SET resolved_at=now() WHERE id=$1 AND resolved_at IS NULL', [int(b.id, 'id')]);

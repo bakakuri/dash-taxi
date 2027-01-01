@@ -2,7 +2,7 @@ import { q, expireOrders } from './db.js';
 import { candidates, choose, vipKm } from './ranking.js';
 import { getSettings } from './settings.js';
 import { inTurn } from './queue.js';
-import { overdueSql, balanceSql, payHour } from './money.js';
+import { overdueSql, balanceSql, dueOf } from './money.js';
 import { prune } from './traffic.js';
 import { closeRides } from './rides.js';
 
@@ -20,7 +20,7 @@ export async function tick() {
   if (Date.now() - (globalThis.__dtSwept ?? 0) > 30_000) {
     globalThis.__dtSwept = Date.now();
     const s = await getSettings();
-    await q(`UPDATE drivers d SET online=false WHERE online AND ${overdueSql('d.id', payHour(s))} > 0`);
+    await q(`UPDATE drivers d SET online=false WHERE online AND ${overdueSql('d.id', dueOf(s))} > 0`);
     await prune();
   }
   await dispatch();
@@ -68,11 +68,11 @@ async function run() {
       AND NOT EXISTS (SELECT 1 FROM orders x WHERE x.offered_to=d.id AND x.status='searching')`,
     [Number(s.next_order_km) || 0, away]);
 
-  const radius = maxRadius(s), limit = Number(s.debt_limit) || 0, hour = payHour(s), auto = s.auto_assign === '1';
+  const radius = maxRadius(s), limit = Number(s.debt_limit) || 0, due = dueOf(s), auto = s.auto_assign === '1';
   const free = new Map(pool.map((d) => [d.id, d]));
   // ვალიანი მძღოლი შეთავაზებას არ იღებს.
   const eligible = async (d) => {
-    const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', hour)} AS overdue, ${balanceSql('$1')} AS balance`, [d.id]);
+    const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', due)} AS overdue, ${balanceSql('$1')} AS balance`, [d.id]);
     const ok = !overdue && (!limit || balance >= -limit);
     if (!ok) free.delete(d.id);
     return ok;

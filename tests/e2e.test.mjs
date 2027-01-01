@@ -447,7 +447,7 @@ test('ლოდინი, გაუქმების საფასური, 
 
     // საკომისიოს ვადა: გადაუხდელი ხაზზე ვერ გადის, სანამ ადმინი არ დაადასტურებს
     await sql(`INSERT INTO ledger (driver_id,amount,kind) VALUES ($1,-100000,'commission')`, [A.id]);
-    await sql(`UPDATE ledger SET order_id=0, created_at = now() - interval '2 days' WHERE driver_id=$1 AND amount=-100000`, [A.id]);
+    await sql(`UPDATE ledger SET order_id=0, created_at = now() - interval '8 days' WHERE driver_id=$1 AND amount=-100000`, [A.id]);
     assert.ok((await A.state()).overdue > 0);
     assert.equal((await A.go(true)).status, 403);
     const list = async (query) => (await call(`/api/admin/overview?${query}`, { cookie: admin })).data.drivers;
@@ -1194,6 +1194,77 @@ test('ფასები: ერთი შენახვა, შემავა
     assert.equal((await save({ settings: plain }, desk)).status, 403);
   } finally {
     await save({ tariffs: { eco: { ...before, active: before.active } }, settings: plain });
+    await db.end();
+  }
+});
+
+test('მოსაკრებელი: პროცენტი, კვირის ვადა, „გადაიხადა“ და წვდომის აღდგენა', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const manage = (body, cookie = admin) => call('/api/admin/manage', { body, cookie });
+  const fees = async () => (await call('/api/admin/fees', { cookie: admin })).data;
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query("UPDATE orders SET status='cancelled' WHERE status IN ('scheduled','searching')");
+    await db.query('UPDATE drivers SET online=false');
+    assert.equal((await manage({ action: 'settings', pay_day: '9' })).status, 400);
+    assert.equal((await manage({ action: 'settings', commission_percent: '10', pay_day: '1', pay_hour: '4', debt_limit: '0' })).status, 200);
+    const make = async (phone) => {
+      const added = (await manage({ action: 'driver.add', name: phone, phone, car: 'Opel', plate: 'fe-1', class: 'eco' })).data;
+      return { id: added.id, cookie: (await call('/api/driver/login', { body: { phone, password: added.password } })).cookie };
+    };
+    const worker = await make('555850001'), idle = await make('555850002');
+    const go = () => call('/api/driver/location', { body: { online: true, lat: from.lat, lon: from.lon }, cookie: worker.cookie });
+    const row = async (id) => (await fees()).drivers.find((d) => d.id === id);
+
+    await go();
+    await order('555850009');
+    await new Promise((r) => setTimeout(r, 1100));
+    const [offer] = (await call('/api/driver/state', { cookie: worker.cookie })).data.available;
+    for (const action of ['accept', 'arrived', 'start', 'complete']) {
+      assert.equal((await call(`/api/driver/orders/${offer.id}`, { body: { action }, cookie: worker.cookie })).status, 200, action);
+    }
+    const due = Math.round(offer.price / 10);
+    let mine = await row(worker.id);
+    assert.deepEqual([mine.earned, mine.trips, mine.balance, mine.overdue], [offer.price, 1, -due, 0], 'ამ კვირის ვალი ჯერ ვადაგასული არ არის');
+    assert.deepEqual([(await row(idle.id)).earned, (await row(idle.id)).balance], [0, 0]);
+
+    // ვადა გავიდა: ხაზზე ვერ გადის, ადმინს აპში შეტყობინება მისდის.
+    await db.query("UPDATE ledger SET created_at = now() - interval '8 days' WHERE driver_id=$1", [worker.id]);
+    assert.ok((await row(worker.id)).overdue >= due);
+    assert.equal((await go()).status, 403);
+    const alerts = (await call('/api/admin/alerts', { cookie: admin })).data.items;
+    assert.ok(alerts.some((i) => i.type === 'fee' && i.title === 'მოსაკრებელი მძღოლებიდან'));
+    const stats = (await call('/api/admin/overview', { cookie: admin })).data.stats;
+    assert.ok(stats.owing >= 1 && stats.owed >= due && stats.unpaid >= 1);
+
+    // ნაწილობრივი გადახდა ნამუშევარს არ ანულებს.
+    await manage({ action: 'driver.payment', id: worker.id, amount: 1 });
+    mine = await row(worker.id);
+    assert.deepEqual([mine.earned, mine.balance], [offer.price, 1 - due]);
+
+    // „გადაიხადა“: თანხა უნდა ემთხვეოდეს, ორჯერ არ ჩაიწერება, წვდომა ბრუნდება.
+    assert.equal((await manage({ action: 'driver.settle', id: worker.id, amount: due + 5 })).status, 409);
+    const twice = await Promise.all([1, 2].map(() => manage({ action: 'driver.settle', id: worker.id, amount: due - 1 })));
+    assert.deepEqual(twice.map((r) => r.status).sort(), [200, 409]);
+    mine = await row(worker.id);
+    assert.deepEqual([mine.balance, mine.overdue, mine.earned], [0, 0, 0]);
+    assert.equal((await go()).status, 200);
+
+    // ყოველდღიური ვადა (0): ორი დღის წინანდელი ვალი უკვე ვადაგასულია.
+    await db.query("INSERT INTO ledger (driver_id,amount,kind,created_at) VALUES ($1,-500,'commission', now() - interval '2 days')", [idle.id]);
+    await manage({ action: 'settings', pay_day: '0' });
+    assert.equal((await row(idle.id)).overdue, 500);
+    await manage({ action: 'driver.settle', id: idle.id, amount: 500 });
+
+    // დისპეტჩერს და სტუმარს არ შეუძლია.
+    await manage({ action: 'staff.save', name: 'მოსაკრებლის ცდა', password: 'dispatch-pass' });
+    const desk = (await call('/api/admin/login', { body: { name: 'მოსაკრებლის ცდა', password: 'dispatch-pass' } })).cookie;
+    assert.equal((await call('/api/admin/fees', { cookie: desk })).status, 403);
+    assert.equal((await call('/api/admin/fees')).status, 401);
+    assert.equal((await manage({ action: 'driver.settle', id: worker.id, amount: due }, desk)).status, 403);
+  } finally {
+    await manage({ action: 'settings', commission_percent: '0', pay_day: '1' });
     await db.end();
   }
 });

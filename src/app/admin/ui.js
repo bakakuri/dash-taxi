@@ -7,7 +7,7 @@ export const STATUS = { scheduled: 'წინასწარი', searching: '�
   completed: 'დასრულდა', cancelled: 'გაუქმდა', expired: 'ვადა გაუვიდა', pending: 'ელოდება', approved: 'აქტიური', blocked: 'დაბლოკილი' };
 export const CLASSES = { eco: 'ეკონომი', comfort: 'კომფორტი', business: 'ბიზნესი', van: 'მინივენი' };
 export const KINDS = { taxi: 'ტაქსი', airport: 'აეროპორტი', intercity: 'ქალაქთაშორისი', delivery: 'მიწოდება', hourly: 'საათობრივი' };
-export const LEDGER = { payment: 'გადახდა', commission: 'საკომისიო', fee_in: 'გაუქმების საფასური', fee_out: 'სხვისი საფასური', invoice: 'ინვოისი', promo: 'პრომო ანაზღაურება' };
+export const LEDGER = { payment: 'გადახდა', commission: 'მოსაკრებელი', fee_in: 'გაუქმების საფასური', fee_out: 'სხვისი საფასური', invoice: 'ინვოისი', promo: 'პრომო ანაზღაურება' };
 export const ACTIVE = ['searching', 'assigned', 'arrived', 'ongoing'];
 
 export const tetri = (v) => Math.round(Number(v || 0) * 100);
@@ -28,6 +28,7 @@ const PATHS = {
   chart: 'M4 20v-9M10 20V4M16 20v-6M2 20h20',
   file: 'M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6',
   gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4M9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
+  coins: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 6v12M15 9c-.6-.9-1.7-1.4-3-1.4-1.7 0-3 .9-3 2.1 0 3 6 1.6 6 4.6 0 1.2-1.3 2.1-3 2.1-1.3 0-2.4-.6-3-1.5',
   tag: 'M3 3h8l10 10-8 8L3 11zM7.5 7.5h.01',
   more: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   back: 'M15 18l-6-6 6-6',

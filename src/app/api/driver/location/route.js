@@ -3,7 +3,7 @@ import { route, fail } from '@/lib/http';
 import { requireDriver, canWork } from '@/lib/auth';
 import { point } from '@/lib/validate';
 import { getSettings } from '@/lib/settings';
-import { overdueSql, balanceSql, payHour, UNPAID } from '@/lib/money';
+import { overdueSql, balanceSql, dueOf, UNPAID } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { record } from '@/lib/traffic';
 
@@ -14,7 +14,7 @@ export const POST = route(async ({ req, body }) => {
   const set = typeof body.online === 'boolean' ? body.online : null;
   if (body.online === true) {
     const s = await getSettings();
-    const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', payHour(s))} AS overdue, ${balanceSql('$1')} AS balance`, [d.id]);
+    const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', dueOf(s))} AS overdue, ${balanceSql('$1')} AS balance`, [d.id]);
     if (overdue) fail(403, UNPAID);
     // ლიმიტს გადაცილებულს შეკვეთა მაინც არ მიუვა: ჯობს თავიდანვე იცოდეს.
     const limit = Number(s.debt_limit) || 0;

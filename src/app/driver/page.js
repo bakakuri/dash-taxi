@@ -12,6 +12,7 @@ import PushButton from '@/components/PushButton';
 import InstallPrompt from '@/components/InstallPrompt';
 import AppLink from '@/components/AppLink';
 import { api, gel, usePoll, stamp } from '@/lib/client';
+import { dueText } from '@/lib/due';
 import { meters, ARRIVE_M, inGeorgia } from '@/lib/nav';
 import './driver.css';
 
@@ -148,7 +149,7 @@ function AddAddress({ at, onClose }) {
 }
 
 function DriverApp({ data, offline, reload }) {
-  const { me, docs, order, next, available, today, trips, rating, balance, overdue, payHour, wait, dispatcher } = data;
+  const { me, docs, order, next, available, today, trips, rating, balance, overdue, payDay, payHour, wait, dispatcher } = data;
   const { data: config } = usePoll('/api/config', 600_000);
   const [problem, setProblem] = useState('');
   const [gps, setGps] = useState('');
@@ -420,7 +421,7 @@ function DriverApp({ data, offline, reload }) {
             </div>
           ) : overdue > 0 ? (
             <div className="center-text">
-              <h2>საკომისიო გადასახდელია</h2>
+              <h2>მოსაკრებელი გადასახდელია</h2>
               <p className="price">{gel(overdue)}</p>
               <p className="meta">გადაუხადე ადმინისტრატორს. დადასტურების შემდეგ ხაზზე ჩაირთვები.</p>
               {dispatcher && <a className="btn accept" href={`tel:${dispatcher}`}>✆ დარეკვა</a>}
@@ -466,8 +467,8 @@ function DriverApp({ data, offline, reload }) {
               <div><small>30 დღე</small><b>{gel(today.month)}</b></div>
               <div><small>ბალანსი</small><b className={balance < 0 ? 'minus' : ''}>{gel(balance)}</b></div>
             </div>
-            {balance < 0 && <p className="note">გადასახდელი საკომისიო: <b>{gel(-balance)}</b>
-              {overdue > 0 ? ' · ვადა გასულია' : ` · ვადა: ყოველდღე ${String(payHour).padStart(2, '0')}:00`}</p>}
+            {balance < 0 && <p className="note">გადასახდელი მოსაკრებელი: <b>{gel(-balance)}</b>
+              {overdue > 0 ? ' · ვადა გასულია' : ` · ვადა: ${dueText(payDay, payHour)}`}</p>}
             <details><summary>ნამუშევარი</summary><Earnings url="/api/driver/earnings" /></details>
             <details onToggle={(e) => setRides(e.target.open)}><summary>ქალაქთაშორისი რეისები</summary>{rides && <DriverRides />}</details>
             <details><summary>დოკუმენტები ({docs.length}/4)</summary><DriverDocs docs={docs} reload={reload} /></details>

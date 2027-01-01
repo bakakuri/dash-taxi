@@ -34,6 +34,6 @@ export const GET = route(async ({ req }) => {
         count(*) FILTER (WHERE status='expired' OR (status='cancelled' AND cancelled_by='passenger' AND accepted_at IS NULL)) AS unanswered
       FROM orders WHERE created_at > now() - interval '16 days' GROUP BY 1) o ON o.day = d::date
     ORDER BY d`);
-  const attentionItems = (await attention(staff.role)).filter((i) => i.type !== 'order');
+  const attentionItems = (await attention(staff.role)).filter((i) => i.type !== 'order' && i.type !== 'fee');
   return { today: await day(0), yesterday: await day(1), series, attention: attentionItems };
 });

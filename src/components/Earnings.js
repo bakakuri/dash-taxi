@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { gel, usePoll } from '@/lib/client';
 
 const UNITS = [['day', 'დღიური'], ['week', 'კვირეული'], ['month', 'თვიური']];
-const KIND = { payment: 'გადახდა', commission: 'საკომისიო', fee_in: 'გაუქმების საფასური', fee_out: 'სხვისი საფასური', invoice: 'ინვოისი', promo: 'პრომო ანაზღაურება' };
+const KIND = { payment: 'გადახდა', commission: 'მოსაკრებელი', fee_in: 'გაუქმების საფასური', fee_out: 'სხვისი საფასური', invoice: 'ინვოისი', promo: 'პრომო ანაზღაურება' };
 const day = (s) => s.split('-').reverse().join('.');
 const label = (by, period) => (by === 'month' ? period.slice(0, 7).split('-').reverse().join('.') : by === 'week' ? `${day(period)}-დან` : day(period));
 
@@ -21,7 +21,7 @@ export default function Earnings({ url }) {
         <ul className="trips">{data.rows.map((r) => (
           <li key={r.period}>
             <div><b>{label(by, r.period)} · {r.trips} მგზავრობა</b>
-              <small>ნამუშევარი {gel(r.turnover)} · საკომისიო {gel(r.commission)}</small></div>
+              <small>ნამუშევარი {gel(r.turnover)} · მოსაკრებელი {gel(r.commission)}</small></div>
             <span>{gel(r.turnover - r.commission)}</span>
           </li>
         ))}</ul>

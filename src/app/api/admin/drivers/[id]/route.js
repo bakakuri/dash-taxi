@@ -4,7 +4,7 @@ import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
 import { requireAdmin, requireStaff } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
-import { overdueSql, payHour } from '@/lib/money';
+import { overdueSql, dueOf } from '@/lib/money';
 
 export const POST = route(async ({ req, params, body }) => {
   await requireAdmin(req);
@@ -31,9 +31,9 @@ export const POST = route(async ({ req, params, body }) => {
 export const GET = route(async ({ req, params }) => {
   const staff = await requireStaff(req);
   const id = rowId(params.id);
-  const hour = payHour(await getSettings());
+  const due = dueOf(await getSettings());
   const [d] = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.vip,d.note,d.online,d.seen_at,d.lat,d.lon,d.created_at,
-      d.balance, ${overdueSql('d.id', hour)} AS overdue, (d.seen_at > now() - interval '2 minutes') AS fresh,
+      d.balance, ${overdueSql('d.id', due)} AS overdue, (d.seen_at > now() - interval '2 minutes') AS fresh,
       ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs
     FROM drivers d WHERE d.id=$1`, [id]);
   if (!d) fail(404, 'მძღოლი ვერ მოიძებნა');

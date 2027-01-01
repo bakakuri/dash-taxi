@@ -11,10 +11,11 @@ import Drivers, { DriverSheet, AddDriver } from './Drivers';
 import Passengers, { PassengerSheet } from './Passengers';
 import Finance, { Reports } from './Finance';
 import Prices from './Prices';
+import Fees from './Fees';
 import { Places, Promos, Complaints, Rides, Stats, Settings } from './More';
 
 const SECTIONS = [['home', 'მთავარი', 'home'], ['orders', 'შეკვეთები', 'orders'], ['new', 'ახალი შეკვეთა', 'plus'], ['map', 'რუკა', 'map'],
-  ['drivers', 'მძღოლები', 'car'], ['passengers', 'მგზავრები', 'users'], ['finance', 'ფინანსები', 'wallet'], ['prices', 'ფასები', 'tag'], ['complaints', 'საჩივრები', 'chat'],
+  ['drivers', 'მძღოლები', 'car'], ['passengers', 'მგზავრები', 'users'], ['fees', 'მოსაკრებელი', 'coins'], ['finance', 'ფინანსები', 'wallet'], ['prices', 'ფასები', 'tag'], ['complaints', 'საჩივრები', 'chat'],
   ['rides', 'რეისები', 'route'], ['places', 'ადგილები', 'pin'], ['promos', 'პრომო და კომპანიები', 'gift'], ['stats', 'სტატისტიკა', 'chart'],
   ['reports', 'ანგარიშები', 'file'], ['settings', 'პარამეტრები', 'gear']];
 const DISPATCHER = ['home', 'orders', 'new', 'map', 'drivers', 'passengers', 'complaints', 'rides'];
@@ -92,7 +93,7 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
     ...(o.kind !== 'hourly' && { to: { lat: o.to_lat, lon: o.to_lon, label: o.to_label } }) });
 
   const badge = { orders: data.orders.filter((o) => o.status === 'searching').length, drivers: admin ? stats.pending : 0,
-    finance: admin ? stats.unpaid : 0, complaints: stats.reports };
+    fees: admin ? stats.unpaid : 0, complaints: stats.reports };
   const link = ([v, label, icon], short) => (
     <button key={v} aria-current={v === current ? 'page' : undefined} onClick={() => open(v)}>
       <Ico name={icon} /><span>{short && v === 'home' ? 'მთავარი' : label}</span>{badge[v] > 0 && <em>{badge[v]}</em>}
@@ -124,6 +125,7 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
         {current === 'map' && <LiveMap {...ctx} />}
         {current === 'drivers' && <Drivers {...ctx} find={find} setFind={setFind} filter={filter} setFilter={setFilter} />}
         {current === 'passengers' && <Passengers {...ctx} />}
+        {current === 'fees' && <Fees {...ctx} />}
         {current === 'finance' && <Finance {...ctx} />}
         {current === 'prices' && <Prices tariffs={tariffs} extra={x} draft={priceDraft} setDraft={setPriceDraft} save={save} notify={setToast} go={open} />}
         {current === 'complaints' && (inbox.data ? <Complaints reports={inbox.data.reports} run={save} go={go} /> : <Loading />)}

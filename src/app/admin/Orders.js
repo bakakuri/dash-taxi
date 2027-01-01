@@ -210,7 +210,7 @@ export function OrderSheet({ id, data, config, admin, save, go, close, notify, r
       <div className="actions">
         <button className="abtn" onClick={() => repeat(o)}>იგივე შეკვეთის გამეორება</button>
         {admin && o.status === 'ongoing' && (
-          <button className="abtn dark" onClick={() => act(`დავასრულოთ №${o.id}? საკომისიო ჩვეულებრივად დაირიცხება.`, '/api/admin/manage', { action: 'order.complete', id: o.id })}>მგზავრობის დასრულება</button>
+          <button className="abtn dark" onClick={() => act(`დავასრულოთ №${o.id}? მოსაკრებელი ჩვეულებრივად დაირიცხება.`, '/api/admin/manage', { action: 'order.complete', id: o.id })}>მგზავრობის დასრულება</button>
         )}
         {live && <button className="abtn danger" onClick={() => act(`გავაუქმოთ №${o.id}?`, `/api/admin/orders/${o.id}`, {})}>შეკვეთის გაუქმება</button>}
       </div>

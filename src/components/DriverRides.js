@@ -49,7 +49,7 @@ export default function DriverRides() {
         <input name="price" placeholder="ერთი ადგილის ფასი, ₾" aria-label="ფასი" required inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" />
         <input name="comment" placeholder="კომენტარი (არასავალდებულო)" aria-label="კომენტარი" maxLength={200} />
         <button className="btn">გამოქვეყნება</button>
-        {data?.commission > 0 && <p className="meta">საკომისიო: {data.commission}% დაჯავშნილი ადგილებიდან, გასვლის შემდეგ.</p>}
+        {data?.commission > 0 && <p className="meta">მოსაკრებელი: {data.commission}% დაჯავშნილი ადგილებიდან, გასვლის შემდეგ.</p>}
         {note && <p role="status" className="note">{note}</p>}
       </form>
     </div>

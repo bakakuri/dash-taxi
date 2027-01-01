@@ -1,5 +1,7 @@
 // რას სჭირდება ადმინის ყურადღება: აპის შეტყობინებებისა და მთავარი გვერდისთვის.
 import { q } from './db.js';
+import { getSettings } from './settings.js';
+import { overdueSql, cutoffSql, dueOf } from './money.js';
 
 const money = (tetri) => `${(tetri / 100).toFixed(2)} ₾`;
 const KINDS = { lost: 'დარჩენილი ნივთი', complaint: 'საჩივარი', other: 'შეტყობინება' };
@@ -27,6 +29,12 @@ export async function attention(role) {
     for (const d of await q(`SELECT id,name,car,plate FROM drivers WHERE status='pending' ORDER BY id DESC LIMIT 20`)) {
       add('driver', d.id, `driver-${d.id}`, 'ახალი მძღოლი ელოდება დადასტურებას', `${d.name} · ${d.car} · ${d.plate}`);
     }
+    // გასაღები ვადის თარიღია: აპი თითო ვადაზე ერთხელ შეატყობინებს.
+    const due = dueOf(await getSettings());
+    const [late] = await q(`SELECT count(*)::int AS n, COALESCE(sum(${overdueSql('d.id', due)}),0)::int AS sum,
+        to_char(${cutoffSql(due)} AT TIME ZONE 'Asia/Tbilisi','YYYY-MM-DD') AS day
+      FROM drivers d WHERE d.balance < 0 AND ${overdueSql('d.id', due)} > 0`);
+    if (late.n) add('fee', 0, `fee-${late.day}`, 'მოსაკრებელი მძღოლებიდან', `${late.n} მძღოლი ხაზიდან ამოვარდა · ${money(late.sum)}`);
   }
   for (const r of await q('SELECT id,kind,body FROM reports WHERE resolved_at IS NULL ORDER BY id DESC LIMIT 20')) {
     add('report', r.id, `report-${r.id}`, KINDS[r.kind] || 'შეტყობინება', r.body.slice(0, 120));

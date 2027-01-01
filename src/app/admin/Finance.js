@@ -2,32 +2,20 @@
 import { useEffect } from 'react';
 import { gel, usePoll } from '@/lib/client';
 import { LEDGER, Tiles, Empty, Loading, Money, download } from './ui';
-import { pay } from './Drivers';
 
-export default function Finance({ save, go, version }) {
+export default function Finance({ go, version }) {
   const { data: f, reload } = usePoll('/api/admin/finance', 30_000);
   useEffect(() => { reload(); }, [version]);
   if (!f) return <Loading />;
   const s = f.sums;
-  const debtors = f.drivers.filter((d) => d.balance < 0).sort((a, b) => b.overdue - a.overdue || a.balance - b.balance);
   const owedTo = f.drivers.filter((d) => d.balance > 0);
   return (
     <>
-      <h2>საკომისიო (შემოსავალი)</h2>
+      <h2>მოსაკრებელი (შემოსავალი)</h2>
       <Tiles items={[['დღეს', gel(s.commission_today)], ['გუშინ', gel(s.commission_yesterday)], ['ბოლო 7 დღე', gel(s.commission_week)], ['ამ თვეში', gel(s.commission_month)]]} />
       <h2>მიღებული გადახდები</h2>
       <Tiles items={[['დღეს', gel(s.paid_today)], ['გუშინ', gel(s.paid_yesterday)], ['ბოლო 7 დღე', gel(s.paid_week)], ['ამ თვეში', gel(s.paid_month)]]} />
-      <h2>მძღოლების ვალი: {gel(f.owed)}</h2>
-      {debtors.length === 0 && <Empty>ვალი არავის აქვს.</Empty>}
-      <div className="alist">{debtors.map((d) => (
-        <div className="acard" key={d.id}>
-          <div className="row"><button className="link" onClick={() => go(`drivers/${d.id}`)}>{d.name}</button><b><Money value={d.balance} /></b></div>
-          <div className="row">
-            <span className="meta">{d.overdue > 0 ? <span className="tag unpaid">ვადაგადაცილებული {gel(d.overdue)}</span> : `ვადა: ${String(f.payHour).padStart(2, '0')}:00`}</span>
-            <button className="abtn primary" onClick={() => pay(save, d.id, (-d.balance / 100).toFixed(2), `${d.name}: მიიღე გადახდა? თანხა ₾`)}>გადახდა</button>
-          </div>
-        </div>
-      ))}</div>
+      <div className="row"><h2>მძღოლების ვალი: {gel(f.owed)}</h2><button className="abtn primary" onClick={() => go('fees')}>მოსაკრებელი →</button></div>
       {owedTo.length > 0 && (
         <>
           <h2>გადასარიცხი მძღოლებისთვის: {gel(f.credit)}</h2>
@@ -61,7 +49,7 @@ export function Reports() {
   return (
     <>
       {table('ბოლო 30 დღე', 'days.csv', ['დღე', 'მგზავრობა', 'ბრუნვა ₾', 'ფასდაკლება ₾'], data.days.map((d) => [d.day, d.trips, money(d.turnover), money(d.discount)]))}
-      {table('მძღოლები (30 დღე)', 'drivers.csv', ['მძღოლი', 'ნომერი', 'მგზავრობა', 'ბრუნვა ₾', 'საკომისიო ₾', 'პრომო ანაზღაურება ₾'], data.drivers.map((d) => [d.name, d.phone, d.trips, money(d.turnover), money(d.commission), money(d.promo)]))}
+      {table('მძღოლები (30 დღე)', 'drivers.csv', ['მძღოლი', 'ნომერი', 'მგზავრობა', 'ბრუნვა ₾', 'მოსაკრებელი ₾', 'პრომო ანაზღაურება ₾'], data.drivers.map((d) => [d.name, d.phone, d.trips, money(d.turnover), money(d.commission), money(d.promo)]))}
       {table('კორპორატიული ინვოისი', 'invoices.csv', ['კომპანია', 'დღე', 'მგზავრი', 'საიდან', 'სად', 'ფასი ₾'], data.invoices.map((r) => [r.company, r.day, r.passenger, r.from_label, r.to_label, money(r.price)]))}
     </>
   );

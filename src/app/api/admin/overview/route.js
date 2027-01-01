@@ -3,7 +3,7 @@ import { route } from '@/lib/http';
 import { requireStaff } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { tick } from '@/lib/dispatch';
-import { overdueSql, payHour } from '@/lib/money';
+import { overdueSql, dueOf } from '@/lib/money';
 import { words, matches, ORDER_TEXT } from '@/lib/search';
 
 const DRIVER_TEXT = `concat_ws(' ', d.name, d.phone, d.plate, replace(replace(d.plate,'-',''),' ',''), d.car, '#' || d.id,
@@ -33,7 +33,7 @@ export const GET = route(async ({ req, query }) => {
   const orderFind = tab === 'drivers' ? [] : find, driverFind = tab && tab !== 'drivers' ? [] : find;
   const filter = staff.role === 'admin' || query.get('f') !== 'unpaid' ? query.get('f') : null;
   const settings = await getSettings();
-  const hour = payHour(settings);
+  const due = dueOf(settings);
   const ONLINE = onlineSql(Math.min(60, Math.max(0, Math.trunc(Number(settings.push_minutes)) || 0)));
   const today = `finished_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Tbilisi') AT TIME ZONE 'Asia/Tbilisi'`;
   const [stats] = await q(`SELECT
@@ -43,7 +43,9 @@ export const GET = route(async ({ req, query }) => {
     (SELECT COALESCE(sum(price),0)::int FROM orders WHERE status='completed' AND ${today}) AS turnover,
     (SELECT count(*)::int FROM drivers WHERE status='pending') AS pending,
     (SELECT count(*)::int FROM reports WHERE resolved_at IS NULL) AS reports,
-    (SELECT count(*)::int FROM drivers d WHERE balance < 0 AND ${overdueSql('d.id', hour)} > 0) AS unpaid`);
+    (SELECT count(*)::int FROM drivers d WHERE balance < 0 AND ${overdueSql('d.id', due)} > 0) AS unpaid,
+    (SELECT count(*)::int FROM drivers WHERE balance < 0) AS owing,
+    (SELECT COALESCE(-sum(balance),0)::int FROM drivers WHERE balance < 0) AS owed`);
 
   // სია: ყველა მიმდინარე და ბოლო 100; ძველები ძებნით.
   const orders = await q(`SELECT o.id,o.status,o.kind,o.tariff,o.price,o.wait_fee,o.debt,o.surge,o.queued,o.cancelled_by,
@@ -68,7 +70,7 @@ export const GET = route(async ({ req, query }) => {
   const drivers = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.vip,d.lat,d.lon,
       (${ONLINE}) AS online,
       ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs,
-      d.balance, ${overdueSql('d.id', hour)} AS overdue,
+      d.balance, ${overdueSql('d.id', due)} AS overdue,
       EXISTS (SELECT 1 FROM orders a WHERE a.driver_id=d.id AND a.status IN ('assigned','arrived','ongoing')) AS busy
     FROM drivers d WHERE ${where.join(' AND ')}
     ORDER BY (d.status='pending') DESC, (${ONLINE}) DESC NULLS LAST, d.id DESC LIMIT 1500`, driverFind.length ? [driverFind] : []);
@@ -78,7 +80,7 @@ export const GET = route(async ({ req, query }) => {
 
   // დისპეტჩერს ფული და დოკუმენტები არ ეჩვენება.
   if (staff.role !== 'admin') {
-    delete stats.turnover; delete stats.unpaid; stats.pending = 0;
+    delete stats.turnover; delete stats.unpaid; delete stats.owing; delete stats.owed; stats.pending = 0;
     for (const d of drivers) { delete d.balance; delete d.overdue; d.docs = []; }
   }
   return { role: staff.role, staffName: staff.name ?? null, stats, orders, drivers, tariffs: await q('SELECT * FROM tariffs ORDER BY sort') };

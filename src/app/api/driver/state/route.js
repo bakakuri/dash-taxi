@@ -4,7 +4,7 @@ import { requireDriver } from '@/lib/auth';
 import { straightKm } from '@/lib/geo';
 import { getSettings } from '@/lib/settings';
 import { tick, offerSeconds, missedLimit } from '@/lib/dispatch';
-import { overdueSql, balanceSql, payHour } from '@/lib/money';
+import { overdueSql, balanceSql, dueOf } from '@/lib/money';
 
 const FIELDS = `id,status,kind,tariff,price,distance_m,stops,comment,details,scheduled_at,arrived_at,arrived_far,wait_fee,debt,surge,night,
   (company_id IS NOT NULL) AS invoice,discount,from_label,from_lat,from_lon,to_label,to_lat,to_lon`;
@@ -53,8 +53,8 @@ export const GET = route(async ({ req }) => {
     `SELECT id,price,from_label,to_label,to_char(finished_at AT TIME ZONE 'Asia/Tbilisi','DD.MM HH24:MI') AS at
      FROM orders WHERE driver_id=$1 AND status='completed' ORDER BY finished_at DESC LIMIT 20`, [d.id]);
   const [{ rating }] = await q('SELECT round(avg(rating),2)::float AS rating FROM orders WHERE driver_id=$1 AND rating IS NOT NULL', [d.id]);
-  const hour = payHour(s);
-  const [{ balance, overdue }] = await q(`SELECT ${balanceSql('$1')} AS balance, ${overdueSql('$1', hour)} AS overdue`, [d.id]);
-  return { me, docs, order, next, available, today: sums, trips, rating, balance, overdue, payHour: hour,
+  const due = dueOf(s);
+  const [{ balance, overdue }] = await q(`SELECT ${balanceSql('$1')} AS balance, ${overdueSql('$1', due)} AS overdue`, [d.id]);
+  return { me, docs, order, next, available, today: sums, trips, rating, balance, overdue, payDay: due.day, payHour: due.hour,
     wait: { free: Number(s.wait_free_min) || 0, perMin: Number(s.wait_per_min) || 0 }, dispatcher: s.dispatcher_phone };
 });

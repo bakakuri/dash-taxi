@@ -164,9 +164,15 @@ CREATE OR REPLACE TRIGGER orders_moved AFTER UPDATE OF status ON orders FOR EACH
 ALTER TABLE drivers ADD COLUMN IF NOT EXISTS balance int;
 UPDATE drivers d SET balance = COALESCE((SELECT sum(amount) FROM ledger WHERE driver_id = d.id), 0) WHERE balance IS NULL;
 ALTER TABLE drivers ALTER COLUMN balance SET DEFAULT 0, ALTER COLUMN balance SET NOT NULL;
+-- settled_at: ბოლოს როდის გაასწორა მძღოლმა მთელი ვალი (მოსაკრებლის გვერდზე აქედან ითვლება ნამუშევარი).
+ALTER TABLE drivers ADD COLUMN IF NOT EXISTS settled_at timestamptz;
+UPDATE drivers d SET settled_at = (SELECT max(created_at) FROM ledger WHERE driver_id = d.id AND kind = 'payment' AND amount > 0)
+  WHERE settled_at IS NULL AND balance >= 0;
 CREATE OR REPLACE FUNCTION add_balance() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  UPDATE drivers SET balance = balance + NEW.amount WHERE id = NEW.driver_id;
+  UPDATE drivers SET balance = balance + NEW.amount,
+    settled_at = CASE WHEN NEW.kind = 'payment' AND NEW.amount > 0 AND balance + NEW.amount >= 0 THEN NEW.created_at ELSE settled_at END
+    WHERE id = NEW.driver_id;
   RETURN NEW;
 END $$;
 CREATE OR REPLACE TRIGGER ledger_balance AFTER INSERT ON ledger FOR EACH ROW EXECUTE FUNCTION add_balance();

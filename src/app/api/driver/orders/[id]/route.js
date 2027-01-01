@@ -3,7 +3,7 @@ import { q } from '@/lib/db';
 import { route, fail } from '@/lib/http';
 import { requireDriver, canWork } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
-import { overdueSql, payHour, UNPAID, COMPLETE_SQL } from '@/lib/money';
+import { overdueSql, dueOf, UNPAID, COMPLETE_SQL } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { meters, ARRIVE_M } from '@/lib/nav';
 
@@ -19,7 +19,7 @@ export const POST = route(async ({ req, params, body }) => {
   let rows = [];
   if (body.action === 'accept') {
     if (!d.online) fail(409, 'ჯერ ჩაირთე ხაზზე');
-    const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', payHour(s))} AS overdue,
+    const [{ overdue, balance }] = await q(`SELECT ${overdueSql('$1', dueOf(s))} AS overdue,
       COALESCE((SELECT sum(amount) FROM ledger WHERE driver_id=$1),0)::int AS balance`, [d.id]);
     if (overdue) fail(409, UNPAID);
     const limit = Number(s.debt_limit) || 0;

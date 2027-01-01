@@ -19,13 +19,14 @@ export default function Dashboard({ data, admin, go }) {
         ['დღეს შესრულდა', today.completed, was(yesterday.completed)],
         ['დღეს გაუქმდა', today.cancelled, was(yesterday.cancelled)],
         admin && ['დღის ბრუნვა', gel(today.turnover), was(gel(yesterday.turnover))],
-        admin && ['დღის საკომისიო', gel(today.commission), was(gel(yesterday.commission)), () => go('finance')],
+        admin && ['დღის მოსაკრებელი', gel(today.commission), was(gel(yesterday.commission)), () => go('finance')],
       ]} />
       <h2>ყურადღებას ითხოვს</h2>
-      {d.attention.length === 0 && !(admin && stats.unpaid) ? <p className="acard ok">ყველაფერი წესრიგშია ✓</p> : (
+      {d.attention.length === 0 && !(admin && stats.owing) ? <p className="acard ok">ყველაფერი წესრიგშია ✓</p> : (
         <div className="alist">
-          {admin && stats.unpaid > 0 && (
-            <button className="acard alert" onClick={() => go('finance')}><Ico name="wallet" /><span><b>გადაუხდელი საკომისიო</b><small>{stats.unpaid} მძღოლი</small></span></button>
+          {admin && stats.owing > 0 && (
+            <button className="acard alert" onClick={() => go('fees')}><Ico name="coins" /><span><b>მოსაკრებელი მძღოლებიდან</b>
+              <small>{stats.owing} მძღოლი · {gel(stats.owed)}{stats.unpaid > 0 && ` · ვადაგასული: ${stats.unpaid}`}</small></span></button>
           )}
           {d.attention.map((i) => (
             <button className="acard alert" key={i.key} onClick={() => go(GO[i.type](i))}><Ico name={ICON[i.type]} /><span><b>{i.title}</b><small>{i.text}</small></span></button>

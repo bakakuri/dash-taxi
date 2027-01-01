@@ -23,11 +23,9 @@ const SETTINGS = {
   surge_now: 'number', surge_windows: 'text', surge_fixed: 'text',
   fee_airport: 'money', fee_delivery: 'money', price_round: 'text',
   wait_free_min: 'int', wait_per_min: 'money', cancel_free_min: 'int', cancel_fee: 'money',
-  commission_percent: 'number', ride_commission_percent: 'number',
 };
 const NAMES = { night_percent: 'ღამის პროცენტი', surge_now: 'კოეფიციენტი ახლა', fee_airport: 'აეროპორტის საფასური', fee_delivery: 'მიწოდების საფასური',
-  wait_free_min: 'უფასო ლოდინი', wait_per_min: 'ლოდინის ფასი', cancel_free_min: 'უფასო გაუქმება', cancel_fee: 'გაუქმების საფასური',
-  commission_percent: 'საკომისიო', ride_commission_percent: 'რეისის საკომისიო' };
+  wait_free_min: 'უფასო ლოდინი', wait_per_min: 'ლოდინის ფასი', cancel_free_min: 'უფასო გაუქმება', cancel_fee: 'გაუქმების საფასური' };
 
 const show = (v, unit) => (unit === 'money' ? (Number(v || 0) / 100).toFixed(2) : unit === 'km' ? String(Number(v || 0) / 1000) : String(v ?? ''));
 // ცარიელი = 0; არასწორი = null. მძიმე და წერტილი ორივე მიიღება.
@@ -211,12 +209,6 @@ export default function Prices({ tariffs, extra, draft, setDraft, save, notify, 
           {field('wait_per_min', 'ლოდინის ფასი წუთში, ₾ (0 = გამორთული)')}
           {field('cancel_free_min', 'უფასო გაუქმება აღებიდან, წუთი')}
           {field('cancel_fee', 'გაუქმების საფასური, ₾ (0 = გამორთული)')}
-        </div>
-      </Fold>
-      <Fold title="საკომისიო მძღოლისგან">
-        <div className="afields">
-          {field('commission_percent', 'შეკვეთიდან, % (0 = არ ირიცხება)')}
-          {field('ride_commission_percent', 'რეისის ადგილებიდან, %')}
         </div>
       </Fold>
       <Fold title={`სოფლებისა და ქალაქების ფიქსირებული ფასები (${places.length})`}>

@@ -150,3 +150,31 @@ button.atile:hover,button.alert:hover{outline:2px solid var(--yellow)}
 .asave span{flex:1;font-size:13px;font-weight:700}
 @media(max-width:899px){.asave{bottom:calc(70px + env(safe-area-inset-bottom))}}
 @media(min-width:900px){.acalc .afields{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
+
+/* მოსაკრებელი */
+.arules{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end}
+.arules label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
+.arules input,.arules select{min-height:42px;padding:6px 10px;border-radius:12px;background:#f4f3ef;color:var(--ink);font-weight:700}
+.awarn{margin:0;background:#fff3d6;font-weight:700}
+.afees{display:flex;flex-direction:column;gap:6px}
+.afee{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr) 110px;grid-template-areas:'name plate sum fee act';gap:4px 10px;align-items:center;padding:10px 12px;border-radius:14px}
+.afee.head{padding-block:0;font-size:12px;color:var(--muted)}
+.afee.head span{font-weight:400}
+.amenu button{position:relative}.amenu em{position:absolute;top:3px;right:4px}
+.afee.owe{background:rgba(217,58,47,.17);box-shadow:inset 4px 0 0 #d93a2f}
+.afee.clear{background:rgba(31,157,80,.16);box-shadow:inset 4px 0 0 #1f9d50}
+.afee .name{grid-area:name;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+.afee .name .link{padding:0;text-align:start;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+.afee .plate{grid-area:plate;font-weight:700;overflow-wrap:anywhere}
+.afee .sum{grid-area:sum}.afee .fee{grid-area:fee}.afee .act{grid-area:act;justify-self:end}
+.afee small{display:block;font-size:11px;color:var(--muted)}
+.afee .late{color:#a4241d;font-weight:700}
+.afee em{display:none;font-style:normal;font-size:11px;color:var(--muted)}
+.afee .fee b{font-size:16px}
+.afee .done{display:block;width:96px;text-align:center;font-size:20px;font-weight:900;color:#14733a}
+@media(max-width:699px){
+  .afee{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;grid-template-areas:'name plate act' 'sum fee act'}
+  .afee.head{display:none}
+  .afee em{display:block}
+  .afee .done{width:72px}
+}
