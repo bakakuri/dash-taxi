@@ -19,11 +19,7 @@ button{cursor:pointer}
 .top nav{display:flex;flex-wrap:wrap;gap:6px 24px;flex:1;font-weight:500}.top nav a{text-decoration:none}
 .top .dark{border-radius:12px;padding:10px 18px;font-weight:700;text-decoration:none}
 
-.hero{position:relative;min-height:760px;display:flow-root}
 .map{width:100%;height:100%;background:#eceae4;z-index:0}
-.hero>.map{position:absolute;inset:0}
-.card{position:relative;z-index:500;width:460px;margin:24px 0 24px max(16px,calc((100% - 1200px)/2));background:#fff;border-radius:28px;padding:22px;display:flex;flex-direction:column;gap:10px;box-shadow:0 20px 50px rgba(23,23,26,.2)}
-.card h1{font-size:34px;font-weight:900}
 .resume{font-weight:700}
 .field{position:relative}
 .field label{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:14px;padding:6px 14px}
@@ -50,7 +46,7 @@ button{cursor:pointer}
 .lang{width:auto;flex:none;min-height:40px;padding:4px 8px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}.row>.link{flex:none}
 /* ნავიგაციისა და ქვედა ბმულები თითით დასაჭერად საკმარისი სიმაღლის. */
-.top nav a,footer>a,.card .meta a{display:inline-block;padding:6px 0}
+.top nav a,footer>a{display:inline-block;padding:6px 0}
 /* ნამუშევრის სია: მძღოლის მენიუში და ადმინში ერთნაირი. */
 .trips{list-style:none;margin:0 0 16px;padding:0}
 .trips li{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid #e8e7e3;padding:10px 0;font-size:14px}
@@ -123,17 +119,8 @@ td button{min-height:36px;border:0;border-radius:10px;background:var(--soft);pad
 @keyframes radar{from{transform:scale(.4);opacity:.9}to{transform:scale(1.7);opacity:0}}
 @keyframes pulse{from{box-shadow:0 0 0 0 rgba(255,214,10,.9)}to{box-shadow:0 0 0 18px rgba(255,214,10,0)}}
 
-@media(max-width:700px){
-  .hero{min-height:0;display:flex;flex-direction:column}
-  .hero>.map{position:relative;height:46dvh}
-  .card{width:auto;margin:-24px 0 0;border-radius:28px 28px 0 0;padding:20px 16px}
-  .card h1{font-size:28px}
-}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-iteration-count:1!important;transition:none!important}}
 
-.herocar{position:absolute;z-index:400;right:4%;bottom:20px;width:40%;max-width:560px;pointer-events:none;animation:arrive 1.6s cubic-bezier(.15,.8,.25,1) both}
-@keyframes arrive{from{opacity:0;transform:translateX(60%)}}
-@media(max-width:1050px){.herocar{display:none}}
 @media(max-width:420px){.band h2,.drivers h2{font-size:28px}.stats span{font-size:12px}.stats div{padding:12px}}
 @media(max-width:700px){.top .dark{display:none}.top nav{order:3;flex-basis:100%;font-size:14px}.top{justify-content:space-between}}
 .docs{display:flex;flex-direction:column;gap:8px;margin-top:8px}
@@ -227,3 +214,15 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .optsheet>div>*{flex:none}.optsheet h3{margin:0}.optsheet .meta{margin:4px 0 0}.optsheet .btn{margin:0}
 .gate{gap:14px}.gate h1{margin:0}.gate .lang{position:absolute;top:14px;right:14px}.gate .box{max-width:360px}
 .appsheet .tariffs span{white-space:nowrap}
+.weblinks{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;margin:12px 0 0;font-size:13px}.weblinks a{padding:6px 0}
+.appmenu .weblinks{justify-content:flex-start;margin-top:auto;padding-top:12px;border-top:1px solid #eceae4}
+.intro{display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}.intro h1{margin:0;font-size:34px;font-weight:900}.intro img{width:min(520px,100%);height:auto}.intro .btn{margin:0;max-width:360px;width:100%}
+@media(min-width:900px){
+.appscreen{flex-direction:row-reverse}
+.appsheet{width:420px;flex:none;max-height:none;margin:0;border-radius:0}
+.appsheet .appbody{flex:1;min-height:0}
+.appsheet .services{flex-wrap:wrap;overflow:visible}
+.appsheet .chips{flex-wrap:wrap}
+.optsheet{justify-content:center;align-items:center}.optsheet>div{max-width:440px;border-radius:24px}
+}
+.gate:has(.install){padding-bottom:96px}

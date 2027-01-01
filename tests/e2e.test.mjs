@@ -56,7 +56,16 @@ before(async () => {
 after(() => { server?.kill(); pushServer.close(); });
 
 let ip = 0;
-async function call(path, { body, cookie, headers = {} } = {}) {
+// შეკვეთასა და ადგილის ჯავშანს ანგარიში სჭირდება: თუ ტესტი cookie-ს არ აძლევს, ნომრის მიხედვით ვრეგისტრირდებით.
+const accounts = new Map();
+async function account(body) {
+  const digits = String(body?.phone ?? '').replace(/\D/g, '').slice(-9);
+  const phone = /^5\d{8}$/.test(digits) ? digits : '555999999';
+  if (!accounts.has(phone)) accounts.set(phone, (await call('/api/passenger', { body: { name: 'ნინო', phone, pin: '1234' } })).cookie);
+  return accounts.get(phone);
+}
+async function call(path, { body, cookie, headers = {}, guest = false } = {}) {
+  if (!cookie && !guest && body !== undefined && ['/api/orders', '/api/rides'].includes(path)) cookie = await account(body);
   const res = await fetch(BASE + path, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { 'x-forwarded-for': `10.0.0.${++ip}`, ...(body !== undefined && { 'content-type': 'application/json' }), ...(cookie && { cookie }), ...headers },
@@ -1427,16 +1436,16 @@ test('მგზავრის რეგისტრაცია, ID ადმ�
     // „ჩემი შეკვეთები“ მხოლოდ ანგარიშიდან გაკეთებულს აჩვენებს.
     const body = { from, to, tariff: 'eco', name: 'თამო', phone: '555910001' };
     const mine = (await call('/api/orders', { body, cookie: first.cookie })).data.token;
-    await order('555910001');
+    await manage({ action: 'order.create', from, to, tariff: 'eco', name: 'თამო', phone: '555910001' });
     const history = (await call('/api/passenger?history=1', { cookie: first.cookie })).data.orders;
     assert.deepEqual(history.map((o) => o.token), [mine]);
-    // აპიდან ანგარიშის გარეშე შეკვეთა არ მიიღება.
-    const inApp = await call('/api/orders', { body: { ...body, phone: '555910009' }, headers: { 'user-agent': 'Mozilla/5.0 DashClient/1' } });
-    assert.equal(inApp.status, 401);
+    // ანგარიშის გარეშე არც შეკვეთა მიიღება, არც ადგილის ჯავშანი.
+    assert.equal((await call('/api/orders', { body: { ...body, phone: '555910009' }, guest: true })).status, 401);
+    assert.equal((await call('/api/rides', { body: { ride: 1, name: 'ა', phone: '555910009', seats: 1 }, guest: true })).status, 401);
 
-    // რეგისტრაციის გარეშე შემკვეთსაც აქვს ID; შემდეგ რეგისტრაციისას იგივე რჩება და ძველი შეკვეთები არ ჩანს.
+    // დისპეტჩერით შემკვეთსაც აქვს ID; შემდეგ რეგისტრაციისას იგივე რჩება და ძველი შეკვეთები არ ჩანს.
     await db.query("UPDATE orders SET status='cancelled' WHERE status='searching'");
-    await order('555910002');
+    assert.equal((await manage({ action: 'order.create', from, to, tariff: 'eco', name: 'გია', phone: '555910002' })).status, 200);
     const guest = await get('/api/admin/passengers?phone=555910002');
     assert.deepEqual([guest.uid > me.uid, guest.registered], [true, false]);
     const late = await sign({ name: 'გია', phone: '555910002', pin: '4321' });

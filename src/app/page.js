@@ -1,5 +1,3 @@
-import { headers } from 'next/headers';
-import HomeView from '@/components/HomeView';
 import AppHome from '@/components/AppHome';
 
 export const metadata = { alternates: { canonical: '/' } };
@@ -10,13 +8,12 @@ const BUSINESS = {
   provider: { '@type': 'Organization', name: 'Dash Taxi', url: 'https://dashtaxi.online' },
 };
 
-export default async function Home() {
-  // Android აპს მხოლოდ რუკა და შეკვეთა სჭირდება, სარეკლამო გვერდი არა.
-  if ((await headers()).get('user-agent')?.includes('DashClient')) return <AppHome />;
+// საიტი და Android აპი ერთნაირია: რეგისტრაცია, მერე რუკა და შეკვეთა.
+export default function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(BUSINESS) }} />
-      <HomeView />
+      <AppHome />
     </>
   );
 }

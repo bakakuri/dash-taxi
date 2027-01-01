@@ -1,7 +1,6 @@
 'use client';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
-import OrderSection from '@/components/OrderCard';
 import InstallPrompt from '@/components/InstallPrompt';
 import { useT } from '@/lib/i18n';
 
@@ -21,6 +20,7 @@ const STEPS = [
   ['იმგზავრე', 'თვალი ადევნე მანქანას რუკაზე, ბოლოს შეაფასე მძღოლი.'],
 ];
 
+// „ჩვენ შესახებ“ გვერდი: სერვისები, მძღოლობა, როგორ მუშაობს.
 export default function HomeView() {
   const { t } = useT();
   const marquee = `${['ტაქსი ქალაქში', 'აეროპორტი', 'ქალაქთაშორისი', 'მიწოდება', 'საათობრივი ქირაობა', 'კორპორატიული'].map(t).join(' ● ')} ●`;
@@ -33,7 +33,11 @@ export default function HomeView() {
         <a className="dark" href="/driver">{t('მძღოლის შესვლა')}</a>
       </header>
       <main>
-        <OrderSection />
+        <section className="band intro">
+          <h1>{t('ტაქსი ერთ წუთში')}</h1>
+          <img src="/img/hero-big.webp" alt="" />
+          <a className="btn" href="/">{t('ტაქსის გამოძახება')}</a>
+        </section>
         <div className="marqwrap" aria-hidden="true">
           <div className="marq">{[0, 1, 2, 3].map((i) => <span key={i}>{marquee}</span>)}</div>
         </div>
@@ -41,7 +45,7 @@ export default function HomeView() {
           <h2>{t('ერთი სერვისი ყველა გზისთვის')}</h2>
           <div className="grid">
             {SERVICES.map(([title, desc, car, kind]) => (
-              <a key={title} className="service" href={['rides', 'prices'].includes(kind) ? `/${kind}` : `/?s=${kind}#order`}>
+              <a key={title} className="service" href={['rides', 'prices'].includes(kind) ? `/${kind}` : `/?s=${kind}`}>
                 <img src={`/img/${car}.webp`} alt="" loading="lazy" />
                 <h3>{t(title)} →</h3>
                 <p>{t(desc)}</p>

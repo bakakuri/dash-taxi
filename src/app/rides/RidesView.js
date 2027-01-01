@@ -3,12 +3,14 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
+import AccountForm from '@/components/AccountForm';
+import { useMe } from '@/lib/me';
 import { api, gel, stamp, usePoll } from '@/lib/client';
 import { useT } from '@/lib/i18n';
 
 const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 
-function Book({ ride, t, onFail }) {
+function Book({ ride, t, onFail, account }) {
   const router = useRouter();
   const [me] = useState(() => stored('dt_me', {}));
   const [error, setError] = useState('');
@@ -30,8 +32,8 @@ function Book({ ride, t, onFail }) {
   return (
     <form className="book" onSubmit={submit}>
       <div className="two">
-        <input name="name" placeholder={t('სახელი')} aria-label={t('სახელი')} defaultValue={me.name} required maxLength={40} autoComplete="given-name" />
-        <input name="phone" placeholder="5XX XX XX XX" aria-label="mobile" defaultValue={me.phone} required inputMode="tel" autoComplete="tel" />
+        <input name="name" placeholder={t('სახელი')} aria-label={t('სახელი')} defaultValue={account.name || me.name} required maxLength={40} autoComplete="given-name" />
+        <input name="phone" placeholder="5XX XX XX XX" aria-label="mobile" defaultValue={account.phone.replace('+995', '')} required inputMode="tel" autoComplete="tel" />
       </div>
       <label className="labelled">{t('რამდენი ადგილი')}
         <select name="seats">{Array.from({ length: ride.left }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} · {gel(ride.price * (i + 1))}</option>)}</select>
@@ -47,6 +49,7 @@ function Book({ ride, t, onFail }) {
 export default function RidesView() {
   const { t } = useT();
   const { data, error, reload } = usePoll('/api/rides', 15_000);
+  const { me, reload: reloadMe } = useMe();
   const [open, setOpen] = useState(null);
   const [mine, setMine] = useState([]);
   const [where, setWhere] = useState('');
@@ -73,7 +76,7 @@ export default function RidesView() {
           <p><b>🕑 {stamp(r.departs_at)}</b></p>
           <p className="meta">{r.driver} · {r.car}{r.rating ? ` · ★${r.rating}` : ''} · {r.left > 0 ? `${t('თავისუფალი ადგილი')}: ${r.left}` : t('ადგილები შევსებულია')}</p>
           {r.comment && <p className="meta">💬 {r.comment}</p>}
-          {r.left > 0 && (open === r.id ? <Book ride={r} t={t} onFail={reload} />
+          {r.left > 0 && (open === r.id ? (me ? <Book ride={r} t={t} onFail={reload} account={me} /> : me === null && <AccountForm onDone={reloadMe} />)
             : <button type="button" className="btn" onClick={() => setOpen(r.id)}>{t('ადგილის დაჯავშნა')}</button>)}
         </article>
       ))}

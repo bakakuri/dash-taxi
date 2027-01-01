@@ -1,15 +1,32 @@
 'use client';
-// მგზავრის Android აპის მთავარი ეკრანი: რუკა, შეკვეთის პანელი და პატარა მენიუ.
+// მგზავრის მთავარი ეკრანი (საიტიც და აპიც): რუკა, შეკვეთის პანელი და პატარა მენიუ.
 import { useEffect, useState } from 'react';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
 import OrderSection from '@/components/OrderCard';
 import AccountForm from '@/components/AccountForm';
+import InstallPrompt from '@/components/InstallPrompt';
 import { usePoll } from '@/lib/client';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
 
 const LINKS = [['/history', 'ჩემი შეკვეთები'], ['/rides', 'რეისები'], ['/prices', 'ფასები'], ['/terms', 'წესები და კონფიდენციალურობა']];
+
+// ბმულები, რომლებიც მხოლოდ საიტზეა საჭირო (აპში არ ჩანს).
+function WebLinks() {
+  const { t } = useT();
+  const [web, setWeb] = useState(false);
+  useEffect(() => setWeb(!window.DashClient), []);
+  if (!web) return null;
+  return (
+    <p className="weblinks">
+      <a href="/about">{t('ჩვენ შესახებ')}</a>
+      <a href="/driver">{t('მძღოლის შესვლა')}</a>
+      <a href="/dashtaxi.apk" download>{t('Android აპი')}</a>
+      <a href="/admin">{t('ადმინისტრატორი')}</a>
+    </p>
+  );
+}
 
 function Menu() {
   const { t } = useT();
@@ -30,6 +47,7 @@ function Menu() {
             {config?.dispatcher && <a href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}
             <LangSwitch />
             <p className="meta">{t('გადახდა ნაღდი ანგარიშსწორებით, მძღოლთან.')}</p>
+            <WebLinks />
           </nav>
         </div>
       )}
@@ -37,7 +55,7 @@ function Menu() {
   );
 }
 
-// რეგისტრაციის გარეშე აპში შეკვეთა არ კეთდება.
+// რეგისტრაციის გარეშე შეკვეთა არ კეთდება.
 export default function AppHome() {
   const { t } = useT();
   const { me, reload } = useMe();
@@ -57,8 +75,10 @@ export default function AppHome() {
         <h1>{t('რეგისტრაცია')}</h1>
         <AccountForm onDone={reload} />
         {config?.dispatcher && <a className="link" href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}
+        <WebLinks />
+        <InstallPrompt apk="/dashtaxi.apk" />
       </main>
     );
   }
-  return <OrderSection app><Menu /></OrderSection>;
+  return <OrderSection><Menu /></OrderSection>;
 }

@@ -29,8 +29,6 @@ export default function OrderPage({ params }) {
   const [report, setReport] = useState('');
   const [thread, setThread] = useState(null);
   const help = useRef(null);
-  const [inApp, setInApp] = useState(false);
-  useEffect(() => setInApp(!!window.DashClient), []);
   const answers = (o?.support ?? []).reduce((n, r) => n + r.unread, 0);
   useEffect(() => { if (answers) navigator.vibrate?.(200); }, [answers]);
   // Android აპში: ფონური შეტყობინებებისთვის ვეუბნებით, რომელ შეკვეთას უყუროს.
@@ -70,7 +68,7 @@ export default function OrderPage({ params }) {
   };
 
   return (
-    <main className={`trip${inApp ? ' inapp' : ''}`}>
+    <main className="trip inapp">
       <div className="tripmap"><Map config={config} from={from} to={to} stops={o.stops} car={car} /></div>
       <div className="sheet rise" key={o.status}>
         <div className="row"><Logo /><LangSwitch /></div>
