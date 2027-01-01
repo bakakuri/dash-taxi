@@ -9,6 +9,7 @@ export const GET = route(async ({ req }) => {
   return {
     reports: await q(`SELECT r.id, r.kind, r.body, r.author, r.created_at, r.resolved_at, o.id AS order_id, o.status AS order_status,
         o.price, o.customer_name, o.customer_phone, o.from_label, o.to_label,
+        (SELECT y.uid FROM passengers y WHERE y.phone=o.customer_phone) AS uid,
         d.id AS driver_id, d.name AS driver, d.phone AS driver_phone, d.car, d.plate,
         (SELECT count(*)::int FROM report_messages x WHERE x.report_id=r.id AND x.side='passenger' AND NOT x.from_staff AND x.read_at IS NULL) AS unread_passenger,
         (SELECT count(*)::int FROM report_messages x WHERE x.report_id=r.id AND x.side='driver' AND NOT x.from_staff AND x.read_at IS NULL) AS unread_driver

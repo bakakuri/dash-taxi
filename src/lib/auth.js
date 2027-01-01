@@ -28,17 +28,28 @@ const readCookie = (req, role) =>
 
 // დისპეტჩერი ადმინის გვერდზე შედის, ამიტომ იგივე ქუქი აქვს.
 const jar = (role) => (role === 'dispatcher' ? 'admin' : role);
-export async function startSession(role, driverId = null, staffId = null) {
+export async function startSession(role, driverId = null, staffId = null, passengerUid = null) {
   const token = randomToken();
+  // მგზავრს აპში ხელახლა შესვლა არ უნდა დასჭირდეს.
+  const days = passengerUid ? 365 : 30;
   await q('DELETE FROM sessions WHERE expires_at < now()');
-  await q(`INSERT INTO sessions (token_hash,role,driver_id,staff_id,expires_at) VALUES ($1,$2,$3,$4, now() + interval '30 days')`,
-    [sessionHash(role, token), role, driverId, staffId]);
-  return Response.json({ ok: true }, { headers: { 'Set-Cookie': cookie(jar(role), token, 30 * 86400) } });
+  await q(`INSERT INTO sessions (token_hash,role,driver_id,staff_id,passenger_uid,expires_at) VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6))`,
+    [sessionHash(role, token), role, driverId, staffId, passengerUid, days]);
+  return Response.json({ ok: true }, { headers: { 'Set-Cookie': cookie(jar(role), token, days * 86400) } });
 }
 export async function endSession(req, role) {
   const token = readCookie(req, role);
   if (token) await q('DELETE FROM sessions WHERE token_hash IN ($1,$2)', [sessionHash(role, token), sha(token)]);
   return Response.json({ ok: true }, { headers: { 'Set-Cookie': cookie(role, '', 0) } });
+}
+
+// შესული მგზავრი ან null.
+export async function currentPassenger(req) {
+  const token = readCookie(req, 'passenger');
+  const [p] = token ? await q(
+    `SELECT p.uid, p.name, p.phone FROM sessions s JOIN passengers p ON p.uid=s.passenger_uid
+     WHERE s.token_hash=$1 AND s.role='passenger' AND s.expires_at > now()`, [sha(token)]) : [];
+  return p ?? null;
 }
 
 export async function requireDriver(req) {

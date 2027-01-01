@@ -83,7 +83,8 @@ export async function cancelBooking(token) {
   if (!rows.length) fail(409, 'ეს მოქმედება ახლა შეუძლებელია');
 }
 
-const BOOKINGS = `COALESCE((SELECT json_agg(json_build_object('name', b.name, 'phone', b.phone, 'seats', b.seats, 'pickup', b.pickup) ORDER BY b.id)
+const BOOKINGS = `COALESCE((SELECT json_agg(json_build_object('name', b.name, 'phone', b.phone, 'seats', b.seats, 'pickup', b.pickup,
+    'uid', (SELECT y.uid FROM passengers y WHERE y.phone = b.phone)) ORDER BY b.id)
   FROM ride_bookings b WHERE b.ride_id = r.id AND b.cancelled_at IS NULL), '[]') AS bookings`;
 
 export const driverRides = (driverId) => q(`SELECT r.id, r.from_label, r.to_label, r.departs_at, r.seats, r.price, r.comment, r.status, ${BOOKINGS}

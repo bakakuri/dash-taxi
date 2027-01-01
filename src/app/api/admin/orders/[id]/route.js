@@ -19,6 +19,7 @@ export const GET = route(async ({ req, params }) => {
   const id = rowId(params.id);
   const [o] = await q(`SELECT o.*, t.name AS tariff_name, d.name AS driver_name, d.phone AS driver_phone, d.car, d.plate,
       c.name AS company, ofd.name AS offered_name, cardinality(o.declined) AS declines,
+      (SELECT y.uid FROM passengers y WHERE y.phone=o.customer_phone) AS uid,
       CASE WHEN o.status IN ('assigned','arrived','ongoing') THEN d.lat END AS driver_lat,
       CASE WHEN o.status IN ('assigned','arrived','ongoing') THEN d.lon END AS driver_lon
     FROM orders o JOIN tariffs t ON t.id=o.tariff LEFT JOIN drivers d ON d.id=o.driver_id

@@ -1400,3 +1400,71 @@ test('საკუთარი რუკის ფილები: აგებ�
   assert.equal((await fetch(`${BASE}/api/tiles/1/5/0`)).status, 400);
   assert.equal((await fetch(`${BASE}/api/tiles/a/0/0`)).status, 400);
 });
+
+test('მგზავრის რეგისტრაცია, ID ადმინსა და მძღოლთან, კოდის განულება', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const manage = (body, cookie = admin) => call('/api/admin/manage', { body, cookie });
+  const get = async (path, cookie = admin) => (await call(path, { cookie })).data;
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query("UPDATE orders SET status='cancelled' WHERE status IN ('scheduled','searching')");
+    await db.query('UPDATE drivers SET online=false');
+
+    const sign = (body) => call('/api/passenger', { body });
+    assert.equal((await call('/api/passenger')).data.me, null);
+    assert.equal((await sign({ name: 'თამო', phone: '555910001', pin: '12' })).status, 400);
+    const first = await sign({ name: 'თამო', phone: '555910001', pin: '1234' });
+    assert.equal(first.status, 200);
+    assert.match(first.cookie, /^dt_passenger=./);
+    const me = (await call('/api/passenger', { cookie: first.cookie })).data.me;
+    assert.ok(me.uid >= 10001);
+    assert.deepEqual([me.name, me.phone], ['თამო', '+995555910001']);
+    assert.equal((await sign({ name: 'სხვა', phone: '555910001', pin: '9999' })).status, 401, 'უცხო კოდით ვერ შედის');
+    const again = await sign({ phone: '555 91 00 01', pin: '1234' });
+    assert.equal((await call('/api/passenger', { cookie: again.cookie })).data.me.uid, me.uid);
+
+    // „ჩემი შეკვეთები“ მხოლოდ ანგარიშიდან გაკეთებულს აჩვენებს.
+    const body = { from, to, tariff: 'eco', name: 'თამო', phone: '555910001' };
+    const mine = (await call('/api/orders', { body, cookie: first.cookie })).data.token;
+    await order('555910001');
+    const history = (await call('/api/passenger?history=1', { cookie: first.cookie })).data.orders;
+    assert.deepEqual(history.map((o) => o.token), [mine]);
+
+    // რეგისტრაციის გარეშე შემკვეთსაც აქვს ID; შემდეგ რეგისტრაციისას იგივე რჩება და ძველი შეკვეთები არ ჩანს.
+    await db.query("UPDATE orders SET status='cancelled' WHERE status='searching'");
+    await order('555910002');
+    const guest = await get('/api/admin/passengers?phone=555910002');
+    assert.deepEqual([guest.uid > me.uid, guest.registered], [true, false]);
+    const late = await sign({ name: 'გია', phone: '555910002', pin: '4321' });
+    const claimed = (await call('/api/passenger?history=1', { cookie: late.cookie })).data;
+    assert.deepEqual([claimed.me.uid, claimed.orders], [guest.uid, []]);
+
+    // ადმინი: სია, ძებნა ID-ით, შეკვეთის ბარათი.
+    const found = (await get(`/api/admin/passengers?q=${encodeURIComponent(`ID ${me.uid}`)}`)).passengers;
+    assert.deepEqual(found.map((p) => [p.uid, p.registered, p.orders]), [[me.uid, true, 2]]);
+    const [byId] = (await get(`/api/admin/orders?q=${encodeURIComponent(`ID ${guest.uid}`)}`)).orders;
+    assert.equal(byId.uid, guest.uid);
+    assert.equal((await get(`/api/admin/orders/${byId.id}`)).order.uid, guest.uid);
+
+    // მძღოლი აღების შემდეგ ხედავს ID-ს.
+    const added = (await manage({ action: 'driver.add', name: 'სანდრო', phone: '555910100', car: 'Opel', plate: 'ID-1', class: 'eco' })).data;
+    const driver = (await call('/api/driver/login', { body: { phone: '555910100', password: added.password } })).cookie;
+    await db.query("UPDATE orders SET status='cancelled' WHERE status='searching'");
+    await call('/api/driver/location', { body: { online: true, lat: from.lat, lon: from.lon }, cookie: driver });
+    await call('/api/orders', { body, cookie: first.cookie });
+    await new Promise((r) => setTimeout(r, 1100));
+    const [offer] = (await call('/api/driver/state', { cookie: driver })).data.available;
+    assert.equal(offer.uid, undefined, 'აღებამდე არ ჩანს');
+    await call(`/api/driver/orders/${offer.id}`, { body: { action: 'accept' }, cookie: driver });
+    assert.equal((await call('/api/driver/state', { cookie: driver })).data.order.uid, me.uid);
+
+    // კოდის განულება: ძველი შესვლა უქმდება, ID იგივე რჩება. გასვლა.
+    assert.equal((await manage({ action: 'passenger.reset', phone: me.phone })).status, 200);
+    assert.equal((await call('/api/passenger', { cookie: first.cookie })).data.me, null);
+    const fresh = await sign({ name: 'თამო', phone: '555910001', pin: '5678' });
+    assert.equal((await call('/api/passenger', { cookie: fresh.cookie })).data.me.uid, me.uid);
+    assert.equal((await call('/api/passenger', { body: { action: 'logout' }, cookie: fresh.cookie })).status, 200);
+    assert.equal((await call('/api/passenger', { cookie: fresh.cookie })).data.me, null);
+  } finally { await db.end(); }
+});

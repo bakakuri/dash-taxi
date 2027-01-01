@@ -31,7 +31,7 @@ export default function DriverRides() {
             <b>{r.from_label} → {r.to_label}</b>
             <p className="meta">{stamp(r.departs_at)} · {gel(r.price)} · დაჯავშნილი {taken}/{r.seats} {STATUS[r.status] && `· ${STATUS[r.status]}`}</p>
             {r.bookings.map((b, i) => (
-              <p key={i} className="meta">{b.seats}× {b.name} · <a href={`tel:${b.phone}`}>{b.phone}</a>{b.pickup && ` · ${b.pickup}`}</p>
+              <p key={i} className="meta">{b.seats}× {b.name} · ID {b.uid} · <a href={`tel:${b.phone}`}>{b.phone}</a>{b.pickup && ` · ${b.pickup}`}</p>
             ))}
             {r.status === 'open' && new Date(r.departs_at) > Date.now() && <button type="button" className="link"
               onClick={() => confirm(taken ? `რეისზე ${taken} ადგილია დაჯავშნილი. გავაუქმოთ?` : 'გავაუქმოთ რეისი?') && send({ action: 'cancel', id: r.id })}>რეისის გაუქმება</button>}

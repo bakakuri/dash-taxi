@@ -165,6 +165,12 @@ const ACTIONS = {
     await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [id]);
     await dispatch(true);
   },
+  // კოდი დაავიწყდა: ანგარიშის კოდი იშლება, მგზავრი თავიდან რეგისტრირდება (ID იგივე რჩება).
+  async 'passenger.reset'(b) {
+    const [p] = await q('UPDATE passengers SET pin=NULL, registered_at=NULL WHERE phone=$1 RETURNING uid', [String(b.phone)]);
+    if (!p) fail(404, 'მომხმარებელი ვერ მოიძებნა');
+    await q('DELETE FROM sessions WHERE passenger_uid=$1', [p.uid]);
+  },
   async 'passenger.note'(b) {
     await q('INSERT INTO passengers (phone,note) VALUES ($1,$2) ON CONFLICT (phone) DO UPDATE SET note=$2',
       [phone(b.phone), String(b.note ?? '').trim().slice(0, 500)]);

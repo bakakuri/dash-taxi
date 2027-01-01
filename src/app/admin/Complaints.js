@@ -23,7 +23,7 @@ export default function Complaints({ reports, go }) {
           <span className="row"><b>{KINDS[r.kind]} №{r.id}</b>{unread(r) > 0 ? <em className="badge">{unread(r)} ახალი</em> : <State r={r} />}</span>
           <span className="body">{r.body}</span>
           <small><b>{r.author === 'driver' ? 'წერს მძღოლი' : 'წერს მგზავრი'}</b> · შეკვეთა №{r.order_id} · {stamp(r.created_at)}</small>
-          <small>👤 {r.customer_name} · {r.customer_phone}</small>
+          <small>👤 {r.customer_name} · ID {r.uid} · {r.customer_phone}</small>
           <small>🚕 {r.driver ? `${r.driver} · ${r.car} · ${r.plate}` : 'მძღოლი არ ჰყოლია'}</small>
         </button>
       ))}</div>
@@ -46,7 +46,7 @@ export function ComplaintSheet({ r, loaded, save, go, close }) {
         <p className="meta">{stamp(r.created_at)}</p>
       </div>
       <div className="acard">
-        <Kv k="მგზავრი">{r.customer_name}<br /><a href={`tel:${r.customer_phone}`}>{r.customer_phone}</a></Kv>
+        <Kv k="მგზავრი">{r.customer_name} · ID {r.uid}<br /><a href={`tel:${r.customer_phone}`}>{r.customer_phone}</a></Kv>
         <Kv k="მძღოლი">{r.driver ? <>{r.driver}<br /><a href={`tel:${r.driver_phone}`}>{r.driver_phone}</a></> : '—'}</Kv>
         <Kv k="მანქანა">{r.car ? `${r.car} · ${r.plate}` : '—'}</Kv>
         <Kv k={`შეკვეთა №${r.order_id}`}><Tag status={r.order_status} /> {gel(r.price)}</Kv>

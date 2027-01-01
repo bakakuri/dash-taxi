@@ -15,15 +15,15 @@ export default function Passengers({ go, version }) {
   }, [find, version]);
   return (
     <>
-      <input className="asearch" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="ძებნა: სახელი ან ნომერი" aria-label="ძებნა" />
+      <input className="asearch" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="ძებნა: სახელი, ნომერი ან ID" aria-label="ძებნა" />
       {error && <p className="error">{error}</p>}
       {!list ? <Loading /> : list.length === 0 && <Empty>ვერ მოიძებნა.</Empty>}
       <div className="alist">{list?.map((p) => (
         <button className="acard aplain person" key={p.phone} onClick={() => go(`passengers/${p.phone}`)}>
-          <span className="aavatar" aria-hidden="true">{p.name.slice(0, 1)}</span>
+          <span className="aavatar" aria-hidden="true">{(p.name || '?').slice(0, 1)}</span>
           <span>
             <b>{p.name}</b>
-            <small>{p.phone}</small>
+            <small>ID {p.uid} · {p.phone}{p.registered && ' · რეგისტრირებული'}</small>
             <small>{p.orders} შეკვეთა · {p.completed} შესრულდა{p.cancelled > 0 && ` · ${p.cancelled} გააუქმა`}</small>
           </span>
           <span className="end"><b>{p.spent > 0 ? gel(p.spent) : '—'}</b>{p.blocked && <span className="tag unpaid">დაბლოკილი</span>}<small>{stamp(p.last_at).slice(0, 5)}</small></span>
@@ -51,6 +51,7 @@ export function PassengerSheet({ phone, admin, save, go, close, notify, newOrder
         <a className="abtn" href={`tel:${p.phone}`}><Ico name="phone" /> {p.phone}</a>
         {!p.blocked && <button className="abtn primary" onClick={() => newOrder({ name: p.name, phone: p.phone })}>ახალი შეკვეთა</button>}
       </div>
+      {p.uid && <p className="meta"><b>ID {p.uid}</b> · {p.registered ? 'რეგისტრირებულია' : 'რეგისტრაცია არ გაუვლია'}</p>}
       {p.blocked && <p className="error">ნომერი დაბლოკილია{typeof p.blocked === 'string' && `: ${p.blocked}`}</p>}
       <Tiles items={[['შეკვეთები', p.orders], ['შესრულდა', p.completed], ['გააუქმა', p.cancelled], ['დახარჯა', gel(p.spent)],
         ['შეფასება მძღოლებისგან', p.rating ? `★ ${p.rating}` : '—']]} />
@@ -68,6 +69,8 @@ export function PassengerSheet({ phone, admin, save, go, close, notify, newOrder
         ))}
       </div>
       <div className="actions">
+        {admin && p.registered && <button className="abtn" onClick={() => confirm('კოდი წაიშალოს? მგზავრი თავიდან დარეგისტრირდება ახალი კოდით, ID იგივე დარჩება.')
+          && save('/api/admin/manage', { action: 'passenger.reset', phone: p.phone })}>კოდის განულება</button>}
         {!p.blocked ? <button className="abtn danger" onClick={block}>ნომრის დაბლოკვა</button>
           : admin && <button className="abtn" onClick={() => save('/api/admin/manage', { action: 'block.remove', phone: p.phone })}>განბლოკვა</button>}
       </div>

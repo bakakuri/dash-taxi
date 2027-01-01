@@ -103,7 +103,7 @@ export function Rides({ rides, run }) {
       <div className="row"><b>{r.from_label} → {r.to_label}</b><span className={`tag ${r.status === 'done' ? 'completed' : ''}`}>{RIDE_STATUS[r.status]}</span></div>
       <p className="meta">{stamp(r.departs_at)} · {gel(r.price)} · დაჯავშნილი {r.bookings.reduce((n, b) => n + b.seats, 0)}/{r.seats}</p>
       <p className="meta">მძღოლი: {r.driver} <a href={`tel:${r.driver_phone}`}>{r.driver_phone}</a></p>
-      {r.bookings.map((b, i) => <p className="meta" key={i}>{b.seats}× {b.name} <a href={`tel:${b.phone}`}>{b.phone}</a>{b.pickup && ` · ${b.pickup}`}</p>)}
+      {r.bookings.map((b, i) => <p className="meta" key={i}>{b.seats}× {b.name} · ID {b.uid} <a href={`tel:${b.phone}`}>{b.phone}</a>{b.pickup && ` · ${b.pickup}`}</p>)}
       {r.status === 'open' && <button className="abtn" onClick={() => confirm('გავაუქმოთ რეისი? მგზავრებს დაურეკე.') && run('/api/admin/manage', { action: 'ride.cancel', id: r.id })}>რეისის გაუქმება</button>}
     </div>
   ))}</div>;

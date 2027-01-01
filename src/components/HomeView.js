@@ -28,7 +28,7 @@ export default function HomeView() {
     <>
       <header className="top">
         <Logo />
-        <nav><a href="#services">{t('სერვისები')}</a><a href="/rides">{t('რეისები')}</a><a href="/prices">{t('ფასები')}</a><a href="/driver">{t('მძღოლებისთვის')}</a><a href="#how">{t('როგორ მუშაობს')}</a></nav>
+        <nav><a href="#services">{t('სერვისები')}</a><a href="/rides">{t('რეისები')}</a><a href="/prices">{t('ფასები')}</a><a href="/profile">{t('პროფილი')}</a><a href="/driver">{t('მძღოლებისთვის')}</a><a href="#how">{t('როგორ მუშაობს')}</a></nav>
         <LangSwitch />
         <a className="dark" href="/driver">{t('მძღოლის შესვლა')}</a>
       </header>
@@ -72,7 +72,7 @@ export default function HomeView() {
         </section>
       </main>
       <InstallPrompt apk="/dashtaxi.apk" />
-      <footer><Logo /><span>dashtaxi.online</span><a href="/prices">{t('ფასები')}</a><a href="/rides">{t('რეისები')}</a><a href="/terms">{t('წესები და კონფიდენციალურობა')}</a><a href="/dashtaxi.apk" download>{t('Android აპი')}</a><a href="/admin">{t('ადმინისტრატორი')}</a></footer>
+      <footer><Logo /><span>dashtaxi.online</span><a href="/prices">{t('ფასები')}</a><a href="/rides">{t('რეისები')}</a><a href="/profile">{t('პროფილი')}</a><a href="/terms">{t('წესები და კონფიდენციალურობა')}</a><a href="/dashtaxi.apk" download>{t('Android აპი')}</a><a href="/admin">{t('ადმინისტრატორი')}</a></footer>
     </>
   );
 }

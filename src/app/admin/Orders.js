@@ -33,7 +33,7 @@ export function OrderCard({ o, go, children }) {
         <Trip from={o.from_label} to={o.to_label} stops={o.stops} />
         {o.scheduled_at && <small>🕑 {stamp(o.scheduled_at)}</small>}
         {o.comment && <small>💬 {o.comment}</small>}
-        <span className="row"><small>{o.kind !== 'taxi' && <b>{KINDS[o.kind]} · </b>}{o.customer_name} · {o.customer_phone}</small><b>{gel(o.price)}</b></span>
+        <span className="row"><small>{o.kind !== 'taxi' && <b>{KINDS[o.kind]} · </b>}{o.customer_name} · ID {o.uid} · {o.customer_phone}</small><b>{gel(o.price)}</b></span>
         <small>{o.driver_name ? `მძღოლი: ${o.driver_name}${o.queued && o.status === 'assigned' ? ' (შემდეგი რიგში)' : ''}`
           : o.status === 'searching' ? (o.offered_name ? `ეთავაზება: ${o.offered_name}` : 'თავისუფალ მძღოლს ველოდებით') : ''}
           {o.rating ? ` · ★${o.rating}` : ''}{o.cancelled_by === 'noshow' ? ' · მგზავრი არ გამოცხადდა' : ''}</small>
@@ -63,8 +63,8 @@ function History({ state, find, go, version }) {
   const csv = async () => {
     const d = await api(`/api/admin/orders?${query}&all=1`).catch((e) => { setError(e.message); return null; });
     if (!d) return;
-    download('orders.csv', ['№', 'დრო', 'სტატუსი', 'საიდან', 'სად', 'მგზავრი', 'ნომერი', 'მძღოლი', 'ფასი ₾'],
-      d.orders.map((o) => [o.id, stamp(o.created_at), STATUS[o.status], o.from_label, o.to_label, o.customer_name, o.customer_phone, o.driver_name, (o.price / 100).toFixed(2)]));
+    download('orders.csv', ['№', 'დრო', 'სტატუსი', 'საიდან', 'სად', 'მგზავრი', 'ID', 'ნომერი', 'მძღოლი', 'ფასი ₾'],
+      d.orders.map((o) => [o.id, stamp(o.created_at), STATUS[o.status], o.from_label, o.to_label, o.customer_name, o.uid, o.customer_phone, o.driver_name, (o.price / 100).toFixed(2)]));
     if (d.more) alert('ფაილში მხოლოდ ბოლო 2000 შეკვეთაა. შეამცირე თარიღების შუალედი.');
   };
   return (
@@ -145,7 +145,7 @@ export function OrderSheet({ id, data, config, admin, save, go, close, notify, r
 
       <div className="acard">
         <h3>მგზავრი</h3>
-        <p className="who"><b>{o.customer_name}</b> {o.customer_phone}</p>
+        <p className="who"><b>{o.customer_name}</b> {o.customer_phone} · ID {o.uid}</p>
         <div className="actions">
           <a className="abtn" href={`tel:${o.customer_phone}`}><Ico name="phone" /> დარეკვა</a>
           <a className="abtn" href={`sms:${o.customer_phone}?body=${encodeURIComponent(`Dash Taxi: თქვენი შეკვეთა ${link()}`)}`}>SMS ბმულით</a>
@@ -291,7 +291,7 @@ export function NewOrder({ config, data, save, go, prefill, notify }) {
         {known && (
           <div className="known">
             {known.blocked && <p className="error">ეს ნომერი დაბლოკილია</p>}
-            <p className="meta">ნაცნობი მგზავრი: {known.orders} შეკვეთა, {known.cancelled} გაუქმება{known.note && ` · ${known.note}`}</p>
+            <p className="meta">ნაცნობი მგზავრი · ID {known.uid}: {known.orders} შეკვეთა, {known.cancelled} გაუქმება{known.note && ` · ${known.note}`}</p>
             {past.map((o) => (
               <button type="button" key={o.id} onClick={() => { setFrom({ lat: o.from_lat, lon: o.from_lon, label: o.from_label }); setTo({ lat: o.to_lat, lon: o.to_lon, label: o.to_label }); }}>
                 {o.from_label} → {o.to_label}

@@ -10,6 +10,8 @@ const FIELDS = `id,status,kind,tariff,price,distance_m,stops,comment,details,sch
   (company_id IS NOT NULL) AS invoice,discount,from_label,from_lat,from_lon,to_label,to_lat,to_lon`;
 // მგზავრის საშუალო შეფასება მძღოლებისგან
 const PASSENGER = `(SELECT round(avg(p.passenger_rating),1)::float FROM orders p WHERE p.customer_phone=o.customer_phone)`;
+// მგზავრის ID: ცნობისთვის (საჩივარი, დარჩენილი ნივთი).
+const UID = `(SELECT y.uid FROM passengers y WHERE y.phone=o.customer_phone)`;
 
 // დისპეტჩერის წაუკითხავი პასუხები საჩივრებზე.
 const unread = async (driver) => (await q(`SELECT count(*)::int AS n FROM report_messages m JOIN reports r ON r.id=m.report_id
@@ -23,7 +25,7 @@ export const GET = route(async ({ req }) => {
     vip: d.vip, paused: !d.online && missedLimit(s) > 0 && d.missed >= missedLimit(s) ? d.missed : 0 };
   const docs = (await q('SELECT kind FROM driver_docs WHERE driver_id=$1', [d.id])).map((r) => r.kind);
   const mine = await q(
-    `SELECT ${FIELDS},queued,customer_name,customer_phone, ${PASSENGER} AS passenger,
+    `SELECT ${FIELDS},queued,customer_name,customer_phone, ${PASSENGER} AS passenger, ${UID} AS uid,
        EXTRACT(EPOCH FROM now() - GREATEST(arrived_at, scheduled_at))::int AS waited,
        (SELECT count(*)::int FROM messages m WHERE m.order_id=o.id AND m.sender='passenger') AS messages
      FROM orders o WHERE driver_id=$1 AND status IN ('assigned','arrived','ongoing')`, [d.id]);
@@ -54,8 +56,8 @@ export const GET = route(async ({ req }) => {
             COALESCE(sum(price - debt + discount) FILTER (WHERE ${day} > ${today} - 30),0)::int AS month
      FROM orders WHERE driver_id=$1 AND status='completed' AND finished_at > now() - interval '32 days'`, [d.id]);
   const trips = await q(
-    `SELECT id,price,from_label,to_label,to_char(finished_at AT TIME ZONE 'Asia/Tbilisi','DD.MM HH24:MI') AS at
-     FROM orders WHERE driver_id=$1 AND status='completed' ORDER BY finished_at DESC LIMIT 20`, [d.id]);
+    `SELECT id,price,from_label,to_label,to_char(finished_at AT TIME ZONE 'Asia/Tbilisi','DD.MM HH24:MI') AS at, ${UID} AS uid
+     FROM orders o WHERE driver_id=$1 AND status='completed' ORDER BY finished_at DESC LIMIT 20`, [d.id]);
   const [{ rating }] = await q('SELECT round(avg(rating),2)::float AS rating FROM orders WHERE driver_id=$1 AND rating IS NOT NULL', [d.id]);
   const due = dueOf(s);
   const [{ balance, overdue }] = await q(`SELECT ${balanceSql('$1')} AS balance, ${overdueSql('$1', due)} AS overdue`, [d.id]);

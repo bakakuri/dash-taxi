@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { api, gel, usePoll } from '@/lib/client';
 import { useT } from '@/lib/i18n';
+import { useMe } from '@/lib/me';
 
 const Map = dynamic(() => import('./Map'), { ssr: false, loading: () => <div className="map" /> });
 const CARS = { eco: '/img/eco.webp', comfort: '/img/comfort.webp', business: '/img/business.webp', van: '/img/van.webp' };
@@ -78,7 +79,7 @@ export default function OrderSection({ app = false, children }) {
   const [tariff, setTariff] = useState('eco');
   const [requote, setRequote] = useState(0);
   const [debt, setDebt] = useState(0);
-  const [form, setForm] = useState({ name: '', phone: '', recipient: '', recipientPhone: '', item: '', comment: '', when: '', promo: '', companyCode: '' });
+  const [form, setForm] = useState({ name: '', phone: '', pin: '', recipient: '', recipientPhone: '', item: '', comment: '', when: '', promo: '', companyCode: '' });
   const [hours, setHours] = useState(2);
   const [more, setMore] = useState(false);
   const [saved, setSaved] = useState([]);
@@ -90,6 +91,9 @@ export default function OrderSection({ app = false, children }) {
   const [running, setRunning] = useState(false);
   const [who, setWho] = useState(false);
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const { me, reload: reloadMe } = useMe();
+  // შესულს სახელი და ნომერი ანგარიშიდან ევსება.
+  useEffect(() => { if (me) setForm((f) => ({ ...f, name: me.name, phone: me.phone.replace('+995', '') })); }, [me?.uid]);
   const hourly = kind === 'hourly';
 
   useEffect(() => {
@@ -221,8 +225,14 @@ export default function OrderSection({ app = false, children }) {
     if (!hourly && stops.some((s) => !s.point)) return setError('აირჩიე გაჩერება სიიდან ან წაშალე');
     setBusy(true); setError('');
     try {
+      const { pin, ...data } = form;
+      // პირველ შეკვეთაზე რეგისტრაცია (ან შესვლა) აქვე ხდება.
+      if (me === null) {
+        await api('/api/passenger', { name: form.name, phone: form.phone, pin });
+        await reloadMe();
+      }
       const { token } = await api('/api/orders', {
-        ...form, kind, from, to, stops: filled, hours, tariff: current?.id, expectedPrice: current?.price, acceptDebt: debt,
+        ...data, kind, from, to, stops: filled, hours, tariff: current?.id, expectedPrice: current?.price, acceptDebt: debt,
         scheduledAt: form.when ? new Date(form.when).toISOString() : null,
       });
       store('dt_me', { name: form.name, phone: form.phone, companyCode: form.companyCode });
@@ -328,6 +338,8 @@ export default function OrderSection({ app = false, children }) {
         <input id="name" placeholder={t('სახელი')} aria-label={t('სახელი')} value={form.name} onChange={set('name')} required maxLength={40} autoComplete="given-name" />
         <input id="phone" placeholder="5XX XX XX XX" aria-label="mobile" value={form.phone} onChange={set('phone')} required inputMode="tel" autoComplete="tel" />
       </div>
+      {me === null && <input id="pin" type="password" inputMode="numeric" pattern="[0-9]{4,6}" maxLength={6} required autoComplete="off"
+        value={form.pin} onChange={set('pin')} placeholder={t('კოდი: მოიფიქრე 4 ციფრი')} aria-label={t('კოდი (4 ციფრი)')} />}
     </>
   );
   const orderButton = (
@@ -343,7 +355,7 @@ export default function OrderSection({ app = false, children }) {
   );
 
   if (app) {
-    const askWho = who || !form.name || !form.phone;
+    const askWho = who || !form.name || !form.phone || me === null;
     return (
       <section className={`appscreen${search ? ' searching' : ''}`} id="order">
         <div className="appmap">{map}{children}</div>
@@ -366,7 +378,7 @@ export default function OrderSection({ app = false, children }) {
               {current?.night > 0 && <p className="meta"><b>🌙 {t('ღამის ნამატი')} +{gel(current.night)}</b></p>}
               {debt > 0 && <p className="error">{t('წინა გაუქმების საფასური')}: +{gel(debt)}</p>}
               {deliveryFields}
-              {askWho ? <div onFocus={() => setWho(true)}>{contacts}</div>
+              {askWho ? <div className="whoform" onFocus={() => setWho(true)}>{contacts}</div>
                 : <button type="button" className="who" onClick={() => setWho(true)}>{form.name} · {form.phone}<span>✎</span></button>}
               <button type="button" className="link" aria-expanded={more} onClick={() => setMore(!more)}>{more ? '−' : '+'} {t('დამატებით')}</button>
               {more && <>
@@ -429,6 +441,7 @@ export default function OrderSection({ app = false, children }) {
         </>}
 
         {contacts}
+        {me === null && <p className="meta">{t('კოდით სხვა ტელეფონიდანაც შეხვალ.')}</p>}
         {error && <p className="error" role="alert">{t(error)}</p>}
         {/* ფასის დათვლამდე შეკვეთა არ იგზავნება: მგზავრს ფასი ნანახი უნდა ჰქონდეს. */}
         {orderButton}

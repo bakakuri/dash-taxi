@@ -36,6 +36,7 @@ export const GET = route(async ({ req, query }) => {
   if (Number.isInteger(before) && before > 0 && before < 2_000_000_000) add(before, (p) => `o.id < ${p}`);
   const limit = query.get('all') === '1' ? 2000 : PAGE;
   const orders = await q(`SELECT o.id,o.status,o.kind,o.price,o.cancelled_by,o.from_label,o.to_label,o.customer_name,o.customer_phone,
+      (SELECT y.uid FROM passengers y WHERE y.phone=o.customer_phone) AS uid,
       o.created_at,o.scheduled_at,o.rating, d.name AS driver_name
     FROM orders o LEFT JOIN drivers d ON d.id=o.driver_id WHERE ${where.join(' AND ')} ORDER BY o.id DESC LIMIT ${limit + 1}`, args);
   return { orders: orders.slice(0, limit), more: orders.length > limit, total };

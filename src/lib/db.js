@@ -360,6 +360,51 @@ BEGIN
 END $$;
 CREATE OR REPLACE TRIGGER rides_push AFTER UPDATE OF status ON rides FOR EACH ROW
   WHEN (NEW.status = 'cancelled' AND OLD.status = 'open') EXECUTE FUNCTION push_ride();
+
+-- მგზავრის ანგარიში: ყველა ნომერს თავისი ID აქვს; კოდი (pin) ჩნდება რეგისტრაციისას.
+CREATE SEQUENCE IF NOT EXISTS passenger_uid START 10001;
+ALTER TABLE passengers
+  ADD COLUMN IF NOT EXISTS uid int NOT NULL DEFAULT nextval('passenger_uid'),
+  ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS pin text,
+  ADD COLUMN IF NOT EXISTS registered_at timestamptz,
+  ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+CREATE UNIQUE INDEX IF NOT EXISTS passengers_uid ON passengers(uid);
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS passenger_uid int REFERENCES passengers(uid) ON DELETE CASCADE;
+-- რომელი ანგარიშიდან გაკეთდა შეკვეთა (მგზავრის „ჩემი შეკვეთები“).
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS account_uid int;
+CREATE INDEX IF NOT EXISTS orders_account ON orders(account_uid, id DESC) WHERE account_uid IS NOT NULL;
+-- ვინც შეუკვეთავს ან დაჯავშნის (საიტიდან, აპიდან, დისპეტჩერით), ID ავტომატურად ეძლევა.
+CREATE OR REPLACE FUNCTION passenger_seen(tel text, who text, seen timestamptz) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM passengers WHERE phone = tel) THEN
+    UPDATE passengers SET name = who WHERE phone = tel AND pin IS NULL AND name <> who;
+  ELSE
+    INSERT INTO passengers (phone, name, created_at) VALUES (tel, who, seen) ON CONFLICT (phone) DO NOTHING;
+  END IF;
+END $$;
+CREATE OR REPLACE FUNCTION order_passenger() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM passenger_seen(NEW.customer_phone, NEW.customer_name, NEW.created_at);
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER orders_passenger AFTER INSERT ON orders FOR EACH ROW EXECUTE FUNCTION order_passenger();
+CREATE OR REPLACE FUNCTION booking_passenger() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM passenger_seen(NEW.phone, NEW.name, NEW.created_at);
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER bookings_passenger AFTER INSERT ON ride_bookings FOR EACH ROW EXECUTE FUNCTION booking_passenger();
+-- ძველი მომხმარებლები: პირველი შეკვეთის რიგით.
+INSERT INTO passengers (phone, name, created_at)
+  SELECT tel, (array_agg(who ORDER BY seen DESC))[1], min(seen) FROM (
+    SELECT customer_phone AS tel, customer_name AS who, created_at AS seen FROM orders
+    UNION ALL SELECT phone, name, created_at FROM ride_bookings) x
+  WHERE NOT EXISTS (SELECT 1 FROM passengers p WHERE p.phone = x.tel)
+  GROUP BY tel ORDER BY min(seen), tel
+  ON CONFLICT (phone) DO NOTHING;
+UPDATE passengers p SET name = (SELECT customer_name FROM orders WHERE customer_phone = p.phone ORDER BY id DESC LIMIT 1)
+  WHERE p.name = '' AND EXISTS (SELECT 1 FROM orders WHERE customer_phone = p.phone);
 `;
 
 async function init() {

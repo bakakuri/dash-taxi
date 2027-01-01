@@ -294,7 +294,7 @@ function DriverApp({ data, offline, reload }) {
   };
   const act = (action, extra) => run(`/api/driver/orders/${order.id}`, { action, ...extra });
   const step = async () => {
-    const summary = { id: order.id, price: order.price, name: order.customer_name, invoice: order.invoice, discount: order.discount };
+    const summary = { id: order.id, price: order.price, name: order.customer_name, uid: order.uid, invoice: order.invoice, discount: order.discount };
     let here;
     if (order.status === 'assigned' && pos) {
       const away = meters([pos.lon, pos.lat], [order.from_lon, order.from_lat]);
@@ -363,7 +363,7 @@ function DriverApp({ data, offline, reload }) {
 
           {done ? (
             <div className="rise center-text">
-              <p className="meta">მგზავრობა დასრულდა · {done.name}</p>
+              <p className="meta">მგზავრობა დასრულდა · {done.name} · ID {done.uid}</p>
               <p className="price">{gel(done.price)}</p>
               <p className="meta">{done.invoice ? 'კორპორატიული შეკვეთა: ფულს ნუ გამოართმევ' : 'აიღე ნაღდი ფული მგზავრისგან'}</p>
               {done.discount > 0 && <p className="meta">პრომო ფასდაკლება {gel(done.discount)} ბალანსზე დაგერიცხა</p>}
@@ -395,6 +395,7 @@ function DriverApp({ data, offline, reload }) {
               {order.debt > 0 && <p className="note">ფასში შედის წინა გაუქმების საფასური: {gel(order.debt)}</p>}
               {next && <p className="note">⏭ შემდეგი: {next.from_label} · {gel(next.price)} <button className="link" onClick={() => confirm('უარი შემდეგ შეკვეთაზე?') && answer(next.id, 'release')}>უარი</button></p>}
               {guide !== 'order' && offerCard}
+              <p className="note">👤 {order.customer_name} · ID {order.uid}</p>
               {order.details.recipient && <p className="note">📦 {order.details.item} · მიმღები: {order.details.recipient}, <a href={`tel:${order.details.recipientPhone}`}>{order.details.recipientPhone}</a></p>}
               {order.comment && <p className="note">💬 {order.comment}</p>}
               <div className="actions">
@@ -487,7 +488,7 @@ function DriverApp({ data, offline, reload }) {
             <h3>ბოლო მგზავრობები</h3>
             {trips.length === 0 ? <p className="meta">ჯერ არ არის.</p> : (
               <ul className="trips">{trips.map((t) => (
-                <li key={t.id}><div><b>{t.from_label} → {t.to_label}</b><small>{t.at}</small></div><span>{gel(t.price)}</span></li>
+                <li key={t.id}><div><b>{t.from_label} → {t.to_label}</b><small>{t.at} · ID {t.uid}</small></div><span>{gel(t.price)}</span></li>
               ))}</ul>
             )}
             <AppLink href="/dashtaxi-driver.apk" />
