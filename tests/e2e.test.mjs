@@ -1129,6 +1129,75 @@ test('ადმინ პანელი: ბარათები, მოხს
   }
 });
 
+test('ფასები: ერთი შენახვა, შემავალი და შორი კილომეტრები, ღამის და გაჩერების ნამატი', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const save = (body, cookie = admin) => call('/api/admin/manage', { body: { action: 'prices.save', ...body }, cookie });
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const before = (await db.query("SELECT * FROM tariffs WHERE id='eco'")).rows[0];
+  const plain = { night_percent: '0', night_from: '23:00', night_to: '06:00', surge_now: '1', surge_windows: '', price_round: '10', fee_airport: '0', fee_delivery: '0', night_fixed: '1', surge_fixed: '0' };
+  try {
+    // ცალკე ადგილი: ახლა დღეა თუ ღამე, შედეგი არ უნდა იცვლებოდეს.
+    const night = { night_from: '00:00', night_to: '23:59' }, day = { night_from: '00:00', night_to: '00:00' };
+    const eco = { base: 300, per_km: 100, per_min: 0, min_price: 200, hourly: 2000, free_m: 0, far_from_m: 0, far_per_km: 0, night_fee: 0, stop_fee: 0 };
+    const set = async (tariff, settings) => assert.equal((await save({ tariffs: { eco: { ...eco, ...tariff } }, settings: { ...plain, ...day, ...settings } })).status, 200);
+    const a = { lat: 41.5953, lon: 44.0914 }, b = { lat: 41.65, lon: 44.0914, label: 'შორს' };
+    const quote = async (extra = {}) => (await call('/api/quote', { body: { from: a, to: b, ...extra } })).data;
+    const price = async (extra) => (await quote(extra)).tariffs.find((t) => t.id === 'eco');
+    await set({});
+    const { distanceM } = await quote();
+    const ten = (v) => Math.round(v / 10) * 10;
+    assert.equal((await price()).price, ten(300 + distanceM / 10));
+    await set({ free_m: 2000 });
+    assert.equal((await price()).price, ten(300 + (distanceM - 2000) / 10));
+    await set({ far_from_m: 3000, far_per_km: 50 });
+    assert.equal((await price()).price, ten(300 + 300 + (distanceM - 3000) / 20));
+    const base = (await price()).price;
+    await set({ far_from_m: 3000, far_per_km: 50, night_fee: 150 }, { ...night, night_percent: '20' });
+    const dark = await price();
+    assert.deepEqual([dark.price, dark.night], [base + ten(base * 0.2) + 150, ten(base * 0.2) + 150]);
+    await set({ stop_fee: 100, min_price: 100_00 }, { price_round: '100' });
+    const stop = { stops: [{ lat: 41.62, lon: 44.0914, label: 'შუა' }] };
+    assert.equal((await price(stop)).price, 10100, 'მინიმუმს ემატება გაჩერება');
+    await set({}, { fee_airport: '300' });
+    assert.equal((await price({ kind: 'airport' })).price, ten(300 + distanceM / 10) + 300);
+
+    // შეკვეთა ინახავს ღამის ნამატს და ფასის გაშლას.
+    await set({ night_fee: 200 }, night);
+    const made = (await call('/api/orders', { body: { from: { ...a, label: 'აქ' }, to: b, tariff: 'eco', name: 'ნია', phone: '555860001' } })).data;
+    const row = (await db.query('SELECT price, night, fare FROM orders WHERE token=$1', [made.token])).rows[0];
+    assert.equal(row.night, 200);
+    assert.equal(row.fare.reduce((n, [, v]) => n + v, 0), row.price);
+    assert.equal((await call(`/api/orders/${made.token}`)).data.night, 200);
+    await call(`/api/orders/${made.token}/cancel`, { body: {} });
+
+    // ფიქსირებული ფასი: ღამის ნამატი ჩართვა-გამორთვით.
+    assert.equal((await call('/api/admin/manage', { body: { action: 'place.save', kind: 'village', name: 'ფასის სოფელი', lat: b.lat, lon: b.lon, prices: { eco: 900 } }, cookie: admin })).status, 200);
+    const id = (await db.query("SELECT id FROM places WHERE name='ფასის სოფელი'")).rows[0].id;
+    await set({ night_fee: 200 }, { ...night, night_fixed: '1' });
+    assert.equal((await price()).price, 1100);
+    await set({ night_fee: 200 }, { ...night, night_fixed: '0' });
+    assert.equal((await price()).price, 900);
+    assert.equal((await save({ places: { [id]: { eco: 1250 } } })).status, 200);
+    assert.equal((await price()).price, 1250);
+    assert.equal((await save({ places: { [id]: {} } })).status, 200);
+    assert.equal((await price()).fixed, false, 'ცარიელი ფასი = მანძილით');
+    await db.query('DELETE FROM places WHERE id=$1', [id]);
+
+    // არასწორი მნიშვნელობა არაფერს ცვლის; დისპეტჩერს და სტუმარს არ შეუძლია.
+    assert.equal((await save({ tariffs: { eco: { ...eco, base: 777 } }, settings: { night_from: '25:00' } })).status, 400);
+    assert.equal((await save({ tariffs: { eco: { ...eco, per_km: -1 } } })).status, 400);
+    assert.equal((await db.query("SELECT base FROM tariffs WHERE id='eco'")).rows[0].base, 300);
+    assert.equal((await call('/api/admin/manage', { body: { action: 'prices.save' } })).status, 401);
+    await call('/api/admin/manage', { body: { action: 'staff.save', name: 'ფასების ცდა', password: 'dispatch-pass' }, cookie: admin });
+    const desk = (await call('/api/admin/login', { body: { name: 'ფასების ცდა', password: 'dispatch-pass' } })).cookie;
+    assert.equal((await save({ settings: plain }, desk)).status, 403);
+  } finally {
+    await save({ tariffs: { eco: { ...before, active: before.active } }, settings: plain });
+    await db.end();
+  }
+});
+
 test('საკუთარი რუკის ფილები: აგებამდე გარე რუკა, შემდეგ საკუთარი', { skip }, async () => {
   assert.equal((await call('/api/tiles')).status, 404);
   assert.match((await call('/api/config')).data.vectorTiles, /openfreemap/);

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, gel, stamp, usePoll } from '@/lib/client';
-import { CAN_SERVE } from '@/lib/pricing';
+import { CAN_SERVE, PARTS } from '@/lib/pricing';
 import { STATUS, CLASSES, KINDS, LEDGER, ACTIVE, Ico, Tag, Trip, Kv, Chips, Sheet, Empty, Loading, Money, formData, download } from './ui';
 
 export const AdminMap = dynamic(() => import('@/components/AdminMap'), { ssr: false, loading: () => <div className="map" /> });
@@ -180,7 +180,8 @@ export function OrderSheet({ id, data, config, admin, save, go, close, notify, r
         <Kv k="ტარიფი">{o.tariff_name}{o.kind !== 'taxi' && ` · ${KINDS[o.kind]}`}</Kv>
         {o.kind === 'hourly' ? <Kv k="საათები">{o.details.hours}</Kv>
           : <Kv k="მანძილი">{(o.distance_m / 1000).toFixed(1)} კმ · {Math.round(o.duration_s / 60)} წთ</Kv>}
-        {o.surge > 1 && <Kv k="პიკის კოეფიციენტი">×{Number(o.surge.toFixed(2))}</Kv>}
+        {o.fare?.map(([key, amount]) => <Kv key={key} k={key === 'surge' ? `${PARTS[key]} ×${Number(o.surge.toFixed(2))}` : PARTS[key]}>{gel(amount)}</Kv>)}
+        {!o.fare && o.surge > 1 && <Kv k="პიკის კოეფიციენტი">×{Number(o.surge.toFixed(2))}</Kv>}
         {o.wait_fee > 0 && <Kv k="ფასიანი ლოდინი">{gel(o.wait_fee)}</Kv>}
         {o.debt > 0 && <Kv k="წინა გაუქმების საფასური">{gel(o.debt)}</Kv>}
         {o.discount > 0 && <Kv k={`ფასდაკლება ${o.promo ?? ''}`}>−{gel(o.discount)}</Kv>}
@@ -304,7 +305,7 @@ export function NewOrder({ config, data, save, go, prefill, notify }) {
         <select value={tariff} onChange={(e) => setTariff(e.target.value)} aria-label="ტარიფი">
           {tariffs.filter((t) => t.active).map((t) => {
             const q = quote?.tariffs.find((x) => x.id === t.id);
-            return <option key={t.id} value={t.id}>{t.name}{q ? ` · ${gel(q.price)}` : ''}</option>;
+            return <option key={t.id} value={t.id}>{t.name}{q ? ` · ${gel(q.price)}${q.night ? ' (ღამის)' : ''}` : ''}</option>;
           })}
         </select>
         <input name="comment" placeholder="კომენტარი" aria-label="კომენტარი" />

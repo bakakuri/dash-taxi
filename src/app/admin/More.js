@@ -7,7 +7,6 @@ import { Empty, Loading, Tiles, formData, tetri } from './ui';
 import { AdminMap } from './Orders';
 
 const PLACE_KINDS = { village: 'სოფელი (ფიქსირებული ფასი)', city: 'ქალაქი', airport: 'აეროპორტი', landmark: 'ორიენტირი' };
-const FIELDS = [['base', 'ჩაჯდომა'], ['per_km', '1 კმ'], ['per_min', '1 წთ'], ['min_price', 'მინიმუმი'], ['hourly', '1 საათი']];
 const REPORT_KINDS = { lost: 'დარჩენილი ნივთი', complaint: 'საჩივარი', other: 'სხვა' };
 const RIDE_STATUS = { open: 'აქტიური', done: 'დასრულდა', cancelled: 'გაუქმდა' };
 const WEEKDAYS = [['ორშ', 'ორშაბათი'], ['სამ', 'სამშაბათი'], ['ოთხ', 'ოთხშაბათი'], ['ხუთ', 'ხუთშაბათი'], ['პარ', 'პარასკევი'], ['შაბ', 'შაბათი'], ['კვ', 'კვირა']];
@@ -147,25 +146,8 @@ export function Stats() {
   );
 }
 
-function Tariff({ t, run }) {
-  const submit = (e) => {
-    const f = formData(e);
-    run(`/api/admin/tariffs/${t.id}`, { active: 'active' in f, ...Object.fromEntries(FIELDS.map(([k]) => [k, tetri(f[k])])) });
-  };
-  return (
-    <form className="tariffrow" onSubmit={submit}>
-      <b>{t.name}</b>
-      {FIELDS.map(([k, label]) => (
-        <label key={k}>{label}, ₾<input name={k} type="number" step="0.01" min="0" defaultValue={(t[k] / 100).toFixed(2)} /></label>
-      ))}
-      <label>ჩართული<input name="active" type="checkbox" defaultChecked={t.active} /></label>
-      <button className="btn">შენახვა</button>
-    </form>
-  );
-}
-
-const MONEY = ['debt_limit', 'wait_per_min', 'cancel_fee', 'vip_min_price']; // ბაზაში თეთრებში ინახება
-export function Settings({ settings, blocked, fees, addresses, staff, tariffs, run }) {
+const MONEY = ['debt_limit', 'vip_min_price']; // ბაზაში თეთრებში ინახება
+export function Settings({ settings, blocked, fees, addresses, staff, run, go }) {
   const submit = async (e) => {
     const f = formData(e);
     const money = Object.fromEntries(MONEY.map((k) => [k, tetri(f[k].replace(',', '.'))]));
@@ -184,31 +166,17 @@ export function Settings({ settings, blocked, fees, addresses, staff, tariffs, r
   );
   return (
     <>
-      <p><a className="abtn" href="/poster" target="_blank" rel="noreferrer">🖨 დასაბეჭდი პოსტერები QR კოდით</a></p>
-      <Fold title="ტარიფები">
-      {tariffs.map((t) => <Tariff key={t.id} t={t} run={run} />)}
-      </Fold>
+      <p className="actions"><button className="abtn primary" onClick={() => go('prices')}>ტარიფები და ფასები →</button>
+        <a className="abtn" href="/poster" target="_blank" rel="noreferrer">🖨 დასაბეჭდი პოსტერები QR კოდით</a></p>
       <form className="aform" onSubmit={submit}>
         <Fold title="კომპანიის მონაცემები" open>
         {field('dispatcher_phone', 'დისპეტჩერის ნომერი (საიტზე გამოჩნდება)')}
         {field('company_name', 'ორგანიზაციის სახელი')}{field('company_id', 'საიდენტიფიკაციო კოდი')}
         {field('company_address', 'მისამართი')}{field('company_email', 'ელფოსტა')}
         </Fold>
-        <Fold title="საკომისიო">
-        {field('commission_percent', 'საკომისიო მძღოლისგან, % (0 = არ ირიცხება)')}
+        <Fold title="მძღოლის გადახდა">
         {field('pay_hour', 'გადახდის ვადა: ყოველდღე ამ საათზე (0-23). გადაუხდელი ხაზიდან ვარდება')}
         {field('debt_limit', 'დამატებით: დაუყოვნებლივი ლიმიტი, ₾ (0 = არ არის)', String(tariffUnit(settings.debt_limit)))}
-        {field('ride_commission_percent', 'საკომისიო ქალაქთაშორისი რეისის ადგილებიდან, % (0 = არ ირიცხება)')}
-        </Fold>
-        <Fold title="ფასიანი ლოდინი და გაუქმება">
-        {field('wait_free_min', 'უფასო ლოდინი, წუთი')}
-        {field('wait_per_min', 'ლოდინის ფასი წუთში, ₾ (0 = გამორთული)', String(tariffUnit(settings.wait_per_min)))}
-        {field('cancel_fee', 'გაუქმების საფასური, ₾ (0 = გამორთული)', String(tariffUnit(settings.cancel_fee)))}
-        {field('cancel_free_min', 'უფასო გაუქმება შეკვეთის აღებიდან, წუთი (მისვლის შემდეგ ყოველთვის ფასიანია)')}
-        </Fold>
-        <Fold title="პიკის საათი">
-        {field('surge_windows', 'საათები და კოეფიციენტი, მაგ.: 08:00-10:00=1.3, 17:00-19:00=1.5')}
-        {field('surge_now', 'კოეფიციენტი ახლა, ხელით (1 = არ არის, მაქს. 3)')}
         </Fold>
         <Fold title="შეკვეთის მიბმა">
         <label className="labelled">მძღოლზე მიბმა

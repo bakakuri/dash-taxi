@@ -8,11 +8,29 @@ import { useT } from '@/lib/i18n';
 const GROUPS = [['village', 'სოფლები'], ['city', 'ქალაქები'], ['airport', 'აეროპორტები']];
 const ROWS = [['base', 'ჩაჯდომა'], ['per_km', '1 კმ'], ['per_min', '1 წთ'], ['min_price', 'მინიმალური ფასი'], ['hourly', 'საათობრივი, 1 საათი']];
 
-export default function PricesView({ tariffs, places }) {
+export default function PricesView({ tariffs, places, extra }) {
   const { t } = useT();
   const [find, setFind] = useState('');
   const word = find.trim().toLowerCase();
   const found = places.filter((p) => p.name.toLowerCase().includes(word));
+  const lari = (v) => (v / 100).toFixed(2);
+  const rows = ROWS.map(([k, label]) => [k, t(label), (x) => lari(x[k])]);
+  // დამატებითი სტრიქონები მხოლოდ მაშინ ჩანს, როცა რომელიმე ტარიფში ჩაწერილია.
+  if (tariffs.some((x) => x.free_m)) rows.push(['free_m', t('ჩაჯდომაში შედის, კმ'), (x) => String(x.free_m / 1000)]);
+  if (tariffs.some((x) => x.far_from_m && x.far_per_km)) {
+    rows.push(['far_from_m', t('შორი მანძილი იწყება, კმ'), (x) => (x.far_per_km && x.far_from_m ? String(x.far_from_m / 1000) : '—')]);
+    rows.push(['far_per_km', t('შორ მანძილზე 1 კმ'), (x) => (x.far_per_km && x.far_from_m ? lari(x.far_per_km) : '—')]);
+  }
+  if (tariffs.some((x) => x.night_fee)) rows.push(['night_fee', t('ღამის ნამატი'), (x) => lari(x.night_fee)]);
+  if (tariffs.some((x) => x.stop_fee)) rows.push(['stop_fee', t('ერთი გაჩერება'), (x) => lari(x.stop_fee)]);
+  const night = Number(extra.night_percent) || tariffs.some((x) => x.night_fee);
+  const notes = [
+    night && `${t('ღამის ნამატი')}: ${extra.night_from}–${extra.night_to}${Number(extra.night_percent) ? ` · +${extra.night_percent}%` : ''}`,
+    Number(extra.fee_airport) && `${t('აეროპორტის საფასური')}: ${gel(Number(extra.fee_airport))}`,
+    Number(extra.fee_delivery) && `${t('მიწოდების საფასური')}: ${gel(Number(extra.fee_delivery))}`,
+    Number(extra.wait_per_min) && `${t('უფასო ლოდინი')} ${extra.wait_free_min} ${t('წთ')}, ${t('შემდეგ')} ${gel(Number(extra.wait_per_min))}/${t('წთ')}`,
+    Number(extra.cancel_fee) && `${t('გაუქმების საფასური')}: ${gel(Number(extra.cancel_fee))}`,
+  ].filter(Boolean);
   return (
     <main className="panel narrow">
       <header><Logo /><LangSwitch /></header>
@@ -39,10 +57,11 @@ export default function PricesView({ tariffs, places }) {
       <p className="meta">{t('სხვა მისამართებზე ფასი ითვლება მანძილითა და დროით. ზუსტი ფასი ჩანს შეკვეთამდე.')}</p>
       <div className="scroll"><table className="fares">
         <thead><tr><th />{tariffs.map((x) => <th key={x.id}>{t(x.name)}</th>)}</tr></thead>
-        <tbody>{ROWS.map(([k, label]) => (
-          <tr key={k}><th scope="row">{t(label)}</th>{tariffs.map((x) => <td key={x.id}>{(x[k] / 100).toFixed(2)}</td>)}</tr>
+        <tbody>{rows.map(([k, label, cell]) => (
+          <tr key={k}><th scope="row">{label}</th>{tariffs.map((x) => <td key={x.id}>{cell(x)}</td>)}</tr>
         ))}</tbody>
       </table></div>
+      {notes.map((n) => <p className="meta" key={n}>{n}</p>)}
       <a className="btn" href="/#order">{t('ტაქსის გამოძახება')}</a>
     </main>
   );

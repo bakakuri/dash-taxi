@@ -111,7 +111,7 @@ function Offer({ offer, onAccept, onSkip }) {
       <div className="countdown"><i style={{ animationDuration: `${seconds}s` }} /></div>
       <div className="row">
         <p className="price">{gel(offer.price)}</p>
-        <span className="chip">{KINDS[offer.kind] ? `${KINDS[offer.kind]} · ` : ''}{CLASSES.find(([v]) => v === offer.tariff)?.[1]} · {offer.invoice ? 'ინვოისი' : 'ნაღდი'}{offer.passenger ? ` · ★${offer.passenger}` : ''}{offer.surge > 1 ? ` · ×${Number(offer.surge.toFixed(2))}` : ''}</span>
+        <span className="chip">{KINDS[offer.kind] ? `${KINDS[offer.kind]} · ` : ''}{CLASSES.find(([v]) => v === offer.tariff)?.[1]} · {offer.invoice ? 'ინვოისი' : 'ნაღდი'}{offer.passenger ? ` · ★${offer.passenger}` : ''}{offer.surge > 1 ? ` · ×${Number(offer.surge.toFixed(2))}` : ''}{offer.night > 0 ? ' · ღამის ნამატი' : ''}</span>
       </div>
       <ul className="way">
         <li><b>{offer.from_label}</b><small>{offer.away_km == null ? 'ასაყვანი' : `${offer.next ? 'დანიშნულებიდან' : 'შენგან'} ${offer.away_km.toFixed(1)} კმ`}</small></li>

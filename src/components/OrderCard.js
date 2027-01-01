@@ -136,6 +136,12 @@ export default function OrderSection() {
     return () => { stale = true; clearTimeout(timer); clearTimeout(retry); };
   }, [kind, from, to, filled, hours, form.promo, form.when, requote]);
   useEffect(() => { setDebt(0); }, [form.phone, form.companyCode, form.when]);
+  // ჩანართზე დაბრუნებისას ფასი თავიდან ითვლება: ადმინმა შეიძლება შეცვალა ან ღამე დაიწყო.
+  useEffect(() => {
+    const back = () => document.visibilityState === 'visible' && setRequote((n) => n + 1);
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
 
   // ახლომახლო თავისუფალი მანქანები
   useEffect(() => {
@@ -266,7 +272,8 @@ export default function OrderSection() {
             {trip.estimated && ` · ${t('მანძილი მიახლოებითია')}`}
           </p>
         )}
-        {trip?.surge > 1 && !current?.fixed && <p className="meta"><b>{t('პიკის საათი')} ×{Number(trip.surge.toFixed(2))}</b></p>}
+        {current?.surge > 1 && <p className="meta"><b>{t('პიკის საათი')} ×{Number(current.surge.toFixed(2))}</b></p>}
+        {current?.night > 0 && <p className="meta"><b>🌙 {t('ღამის ნამატი')} +{gel(current.night)}</b></p>}
         {debt > 0 && <p className="error">{t('წინა გაუქმების საფასური')}: +{gel(debt)}</p>}
         {near && <p className="meta">{near.eta ? <><span className="live" />{t('უახლოესი მანქანა')} ~{near.eta} {t('წთ')}</> : t('თავისუფალი მანქანა ახლოს ჯერ არ ჩანს')}</p>}
 

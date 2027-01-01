@@ -5,7 +5,7 @@ import { requireStaff, hashPassword } from '@/lib/auth';
 import { cancelRide } from '@/lib/rides';
 import { createOrder } from '@/lib/orders';
 import { DEFAULTS, WHOLE, getSettings, resetSettings } from '@/lib/settings';
-import { parseWindows } from '@/lib/surge';
+import { parseWindows, clockMinutes } from '@/lib/surge';
 import { overdueSql, balanceSql, payHour, COMPLETE_SQL } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { CAN_SERVE } from '@/lib/pricing';
@@ -32,26 +32,59 @@ const newPassword = () => randomBytes(6).toString('base64url') + '1a';
 const driverFields = (b, password = null) => [text(b.name, 'სახელი', 60), phone(b.phone), password,
   text(b.car, 'მანქანა', 60), text(b.plate, 'სახელმწიფო ნომერი', 12).toUpperCase()];
 
+// ჯერ ყველა მოწმდება, მერე ინახება: ერთი შეცდომა ნახევარს არ შეინახავს.
+function checkSettings(b) {
+  const save = [];
+  const TEXT = ['dispatcher_phone', 'company_name', 'company_id', 'company_address', 'company_email', 'surge_windows', 'night_from', 'night_to'];
+  for (const key of Object.keys(DEFAULTS)) {
+    if (b[key] === undefined) continue;
+    const v = String(b[key]).trim().slice(0, 200);
+    if (!TEXT.includes(key) && !(Number(v) >= 0 && Number(v) <= 10_000_000)) fail(400, 'არასწორი რიცხვი');
+    if (WHOLE.includes(key) && !Number.isInteger(Number(v))) fail(400, 'წუთები, წამები და რაოდენობა მთელი რიცხვით ჩაწერე');
+    if (key === 'surge_windows' && !parseWindows(v)) fail(400, 'პიკის საათები ჩაწერე ასე: 08:00-10:00=1.3, 17:00-19:00=1.5');
+    if (key === 'surge_now' && (Number(v) < 1 || Number(v) > 3)) fail(400, 'კოეფიციენტი 1-დან 3-მდე');
+    if (key === 'pay_hour' && !(Number.isInteger(Number(v)) && Number(v) <= 23)) fail(400, 'საათი 0-დან 23-მდე');
+    if (key === 'vip_radius_km' && Number(v) > 5) fail(400, 'VIP რადიუსი მაქსიმუმ 5 კმ');
+    if (key === 'missed_limit' && !(Number.isInteger(Number(v)) && Number(v) <= 20)) fail(400, 'გამოტოვებული შეთავაზებები: 0-დან 20-მდე');
+    if (['commission_percent', 'ride_commission_percent'].includes(key) && Number(v) > 50) fail(400, 'საკომისიო მაქსიმუმ 50%');
+    if (key === 'push_minutes' && !(Number.isInteger(Number(v)) && Number(v) <= 60)) fail(400, 'წუთები: 0-დან 60-მდე');
+    if (['night_from', 'night_to'].includes(key) && clockMinutes(v) == null) fail(400, 'ღამის საათი ჩაწერე ასე: 23:00');
+    if (key === 'night_percent' && Number(v) > 200) fail(400, 'ღამის ნამატი მაქსიმუმ 200%');
+    if (['night_fixed', 'surge_fixed'].includes(key) && !['0', '1'].includes(v)) fail(400, 'არასწორი მნიშვნელობა');
+    if (key === 'price_round' && !['10', '50', '100'].includes(v)) fail(400, 'დამრგვალება: 0.10, 0.50 ან 1 ₾');
+    save.push([key, v]);
+  }
+  return save;
+}
+async function writeSettings(rows) {
+  for (const row of rows) await q('INSERT INTO settings VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', row);
+  resetSettings();
+}
+
+// ტარიფის ველები და მათი ზღვრები (თანხა თეთრებში, მანძილი მეტრებში).
+const TARIFF = { base: 100_000, per_km: 100_000, per_min: 100_000, min_price: 100_000, hourly: 100_000,
+  free_m: 1_000_000, far_from_m: 1_000_000, far_per_km: 100_000, night_fee: 100_000, stop_fee: 100_000 };
+
 const ACTIONS = {
-  async settings(b) {
-    const save = [];
-    // ჯერ ყველა მოწმდება, მერე ინახება: ერთი შეცდომა ნახევარს არ შეინახავს.
-    for (const key of Object.keys(DEFAULTS)) {
-      if (b[key] === undefined) continue;
-      const v = String(b[key]).trim().slice(0, 200);
-      if (!['dispatcher_phone', 'company_name', 'company_id', 'company_address', 'company_email', 'surge_windows'].includes(key) && !(Number(v) >= 0 && Number(v) <= 10_000_000)) fail(400, 'არასწორი რიცხვი');
-      if (WHOLE.includes(key) && !Number.isInteger(Number(v))) fail(400, 'წუთები, წამები და რაოდენობა მთელი რიცხვით ჩაწერე');
-      if (key === 'surge_windows' && !parseWindows(v)) fail(400, 'პიკის საათები ჩაწერე ასე: 08:00-10:00=1.3, 17:00-19:00=1.5');
-      if (key === 'surge_now' && (Number(v) < 1 || Number(v) > 3)) fail(400, 'კოეფიციენტი 1-დან 3-მდე');
-      if (key === 'pay_hour' && !(Number.isInteger(Number(v)) && Number(v) <= 23)) fail(400, 'საათი 0-დან 23-მდე');
-      if (key === 'vip_radius_km' && Number(v) > 5) fail(400, 'VIP რადიუსი მაქსიმუმ 5 კმ');
-      if (key === 'missed_limit' && !(Number.isInteger(Number(v)) && Number(v) <= 20)) fail(400, 'გამოტოვებული შეთავაზებები: 0-დან 20-მდე');
-      if (['commission_percent', 'ride_commission_percent'].includes(key) && Number(v) > 50) fail(400, 'საკომისიო მაქსიმუმ 50%');
-      if (key === 'push_minutes' && !(Number.isInteger(Number(v)) && Number(v) <= 60)) fail(400, 'წუთები: 0-დან 60-მდე');
-      save.push([key, v]);
-    }
-    for (const row of save) await q('INSERT INTO settings VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=$2', row);
-    resetSettings();
+  async settings(b) { await writeSettings(checkSettings(b)); },
+  // ფასების გვერდი: ტარიფები, ნამატები და ფიქსირებული ფასები ერთად ინახება.
+  async 'prices.save'(b) {
+    const known = (await q('SELECT id FROM tariffs')).map((t) => t.id);
+    const tariffs = Object.entries(b.tariffs ?? {}).map(([id, t]) => {
+      if (!known.includes(id)) fail(404, 'ტარიფი ვერ მოიძებნა');
+      return [id, ...Object.entries(TARIFF).map(([k, max]) => {
+        if (t?.[k] == null) fail(400, 'არასწორი თანხა');
+        return int(t[k], 'თანხა', 0, max);
+      }), t.active !== false];
+    });
+    const places = Object.entries(b.places ?? {}).map(([id, prices]) => [int(id, 'id'),
+      JSON.stringify(Object.fromEntries(Object.entries(prices ?? {}).filter(([k]) => known.includes(k))
+        .map(([k, v]) => [k, int(v, 'ფასი', 0, 1_000_000)]).filter(([, v]) => v > 0)))]);
+    const settings = checkSettings(b.settings ?? {});
+    const columns = [...Object.keys(TARIFF), 'active'].map((k, i) => `${k}=$${i + 2}`).join(',');
+    for (const row of tariffs) await q(`UPDATE tariffs SET ${columns} WHERE id=$1`, row);
+    for (const row of places) await q('UPDATE places SET prices=$2 WHERE id=$1', row);
+    await writeSettings(settings);
   },
   async 'place.save'(b) {
     if (!['village', 'landmark', 'city', 'airport'].includes(b.kind)) fail(400, 'აირჩიე ტიპი');

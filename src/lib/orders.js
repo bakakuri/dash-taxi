@@ -89,13 +89,13 @@ async function place(body, code, admin) {
   }
   try {
     [{ id }] = await q(`INSERT INTO orders (token,share_token,tariff,kind,status,scheduled_at,from_label,from_lat,from_lon,
-        to_label,to_lat,to_lon,stops,comment,details,promo,discount,company_id,distance_m,duration_s,price,customer_name,customer_phone,surge,debt)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING id`,
+        to_label,to_lat,to_lon,stops,comment,details,promo,discount,company_id,distance_m,duration_s,price,customer_name,customer_phone,surge,debt,night,fare)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING id`,
     [token, randomToken(), tariff.id, trip.kind, scheduled ? 'scheduled' : 'searching', scheduled,
       fromLabel, trip.from.lat, trip.from.lon,
       trip.kind === 'hourly' ? `${trip.hours} საათი მძღოლით` : text(body.to?.label, 'სად', 160), trip.to.lat, trip.to.lon,
       JSON.stringify(trip.stops), optional(body.comment, 200), JSON.stringify(details), trip.promo, tariff.discount,
-      company?.id ?? null, trip.distanceM, trip.durationS, tariff.price + debt, name, tel, tariff.fixed ? 1 : trip.surge, debt]);
+      company?.id ?? null, trip.distanceM, trip.durationS, tariff.price + debt, name, tel, tariff.surge, debt, tariff.night, JSON.stringify(tariff.fare)]);
   } catch (e) {
     if (trip.promo) await q('UPDATE promos SET used=used-1 WHERE code=$1', [trip.promo]);
     throw e;

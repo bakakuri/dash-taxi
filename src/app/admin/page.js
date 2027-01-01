@@ -10,10 +10,11 @@ import Orders, { OrderSheet, NewOrder, LiveMap } from './Orders';
 import Drivers, { DriverSheet, AddDriver } from './Drivers';
 import Passengers, { PassengerSheet } from './Passengers';
 import Finance, { Reports } from './Finance';
+import Prices from './Prices';
 import { Places, Promos, Complaints, Rides, Stats, Settings } from './More';
 
 const SECTIONS = [['home', 'მთავარი', 'home'], ['orders', 'შეკვეთები', 'orders'], ['new', 'ახალი შეკვეთა', 'plus'], ['map', 'რუკა', 'map'],
-  ['drivers', 'მძღოლები', 'car'], ['passengers', 'მგზავრები', 'users'], ['finance', 'ფინანსები', 'wallet'], ['complaints', 'საჩივრები', 'chat'],
+  ['drivers', 'მძღოლები', 'car'], ['passengers', 'მგზავრები', 'users'], ['finance', 'ფინანსები', 'wallet'], ['prices', 'ფასები', 'tag'], ['complaints', 'საჩივრები', 'chat'],
   ['rides', 'რეისები', 'route'], ['places', 'ადგილები', 'pin'], ['promos', 'პრომო და კომპანიები', 'gift'], ['stats', 'სტატისტიკა', 'chart'],
   ['reports', 'ანგარიშები', 'file'], ['settings', 'პარამეტრები', 'gear']];
 const DISPATCHER = ['home', 'orders', 'new', 'map', 'drivers', 'passengers', 'complaints', 'rides'];
@@ -48,11 +49,12 @@ function useBeep(orders) {
 }
 
 function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) {
+  const [priceDraft, setPriceDraft] = useState(null);
   const admin = data.role === 'admin';
   const allowed = SECTIONS.filter(([v]) => admin || DISPATCHER.includes(v));
   const { section, id, go, back, swap } = route;
   const current = allowed.some(([v]) => v === section) ? section : 'home';
-  const needsData = ['places', 'promos', 'settings'].includes(current);
+  const needsData = ['prices', 'places', 'promos', 'settings'].includes(current);
   const extra = usePoll(admin && needsData ? '/api/admin/data' : null, 10_000);
   const inbox = usePoll(['complaints', 'rides'].includes(current) ? '/api/admin/inbox' : null, 10_000);
   const { data: config } = usePoll('/api/config', 600_000);
@@ -73,7 +75,8 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
   // ცვლილების შემდეგ ყველა სია და ღია ბარათი ახლდება.
   const save = async (url, body) => {
     const r = await run(url, body);
-    extra.reload(); inbox.reload(); setVersion((v) => v + 1);
+    await Promise.all([extra.reload(), inbox.reload()]);
+    setVersion((v) => v + 1);
     return r;
   };
   const open = (to) => {
@@ -112,7 +115,7 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
           <h1>{title}</h1>
           {!inApp && <button className="aicon" aria-pressed={beep.on} onClick={beep.toggle} title="ახალი შეკვეთის ხმა"
             aria-label={beep.on ? 'ხმის გამორთვა' : 'ხმის ჩართვა'}><Ico name={beep.on ? 'bell' : 'mute'} /></button>}
-          {current !== 'new' && <button className="abtn primary" onClick={() => open('new')}><Ico name="plus" /> <span className="wideonly">ახალი </span>შეკვეთა</button>}
+          {current !== 'new' && <button className="abtn primary" onClick={() => open('new')}><Ico name="plus" /><span><span className="wideonly">ახალი </span>შეკვეთა</span></button>}
         </header>
         {problem && <p className="error sticky" role="alert">{problem}</p>}
         {current === 'home' && <Dashboard data={data} admin={admin} go={open} />}
@@ -122,13 +125,14 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
         {current === 'drivers' && <Drivers {...ctx} find={find} setFind={setFind} filter={filter} setFilter={setFilter} />}
         {current === 'passengers' && <Passengers {...ctx} />}
         {current === 'finance' && <Finance {...ctx} />}
+        {current === 'prices' && <Prices tariffs={tariffs} extra={x} draft={priceDraft} setDraft={setPriceDraft} save={save} notify={setToast} go={open} />}
         {current === 'complaints' && (inbox.data ? <Complaints reports={inbox.data.reports} run={save} go={go} /> : <Loading />)}
         {current === 'rides' && (inbox.data ? <Rides rides={inbox.data.rides} run={save} /> : <Loading />)}
         {current === 'places' && (x ? <Places config={config} places={x.places} tariffs={tariffs} run={save} /> : <Loading />)}
         {current === 'promos' && (x ? <Promos promos={x.promos} companies={x.companies} run={save} /> : <Loading />)}
         {current === 'stats' && <Stats />}
         {current === 'reports' && <Reports />}
-        {current === 'settings' && (x ? <Settings settings={x.settings} blocked={x.blocked} fees={x.fees} addresses={x.addresses} staff={x.staff} tariffs={tariffs} run={save} /> : <Loading />)}
+        {current === 'settings' && (x ? <Settings settings={x.settings} blocked={x.blocked} fees={x.fees} addresses={x.addresses} staff={x.staff} run={save} go={open} /> : <Loading />)}
       </main>
       <nav className="abottom" aria-label="მთავარი მენიუ">
         {BOTTOM.map((v) => link(allowed.find((s) => s[0] === v), true))}
@@ -163,7 +167,7 @@ export default function AdminPage() {
   const [problem, setProblem] = useState('');
   const run = async (url, body) => {
     setProblem('');
-    try { const r = await api(url, body); reload(); return r ?? {}; } catch (e) { setProblem(e.message); reload(); return null; }
+    try { const r = await api(url, body); await reload(); return r ?? {}; } catch (e) { setProblem(e.message); reload(); return null; }
   };
   // Android აპმა უნდა იცოდეს, შესულია თუ არა ადმინი, რომ ფონში შეტყობინებები მოიტანოს.
   useEffect(() => {

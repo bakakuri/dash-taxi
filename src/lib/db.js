@@ -209,6 +209,15 @@ ALTER TABLE drivers ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS passengers (phone text PRIMARY KEY, note text NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS ledger_time ON ledger(created_at);
 
+-- ფასების დეტალური მართვა: შემავალი და შორი კილომეტრები, ღამის და გაჩერების ნამატი.
+ALTER TABLE tariffs
+  ADD COLUMN IF NOT EXISTS free_m int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS far_from_m int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS far_per_km int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS night_fee int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS stop_fee int NOT NULL DEFAULT 0;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS night int NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS fare jsonb;
+
 -- საჩივარი ან მანქანაში დარჩენილი ნივთი.
 CREATE TABLE IF NOT EXISTS reports (
   id serial PRIMARY KEY, order_id int NOT NULL REFERENCES orders(id) ON DELETE CASCADE,

@@ -7,7 +7,9 @@ export const DEFAULTS = {
   dispatch_radius_km: '50', offer_seconds: '20', auto_assign: '0', next_order_km: '3', max_active_orders: '2',
   // თანხები თეთრებში. 0 = გამორთულია, სანამ ადმინი არ ჩაწერს.
   wait_free_min: '3', wait_per_min: '0', cancel_fee: '0', cancel_free_min: '5',
-  surge_now: '1', surge_windows: '', pay_hour: '4',
+  surge_now: '1', surge_windows: '', surge_fixed: '0', pay_hour: '4',
+  // ღამის ნამატი (პროცენტი აქ, თანხა ტარიფში), დამატებითი საფასურები და დამრგვალების ბიჯი.
+  night_from: '23:00', night_to: '06:00', night_percent: '0', night_fixed: '1', fee_airport: '0', fee_delivery: '0', price_round: '10',
   vip_radius_km: '5', vip_min_price: '0', missed_limit: '3',
   // დახურული საიტის მქონე მძღოლს (შეტყობინებებით) რამდენ წუთს ვთვლით ხაზზე; 0 = მხოლოდ გახსნილი.
   push_minutes: '10', ride_commission_percent: '0',
@@ -15,7 +17,7 @@ export const DEFAULTS = {
 
 // ესენი მთელი რიცხვებია (წუთები, წამები, ცალობა, თეთრები): SQL-ში int-ად გადაეცემა.
 export const WHOLE = ['offer_seconds', 'max_active_orders', 'wait_free_min', 'cancel_free_min', 'pay_hour', 'missed_limit', 'push_minutes',
-  'wait_per_min', 'cancel_fee', 'debt_limit', 'vip_min_price'];
+  'wait_per_min', 'cancel_fee', 'debt_limit', 'vip_min_price', 'night_percent', 'fee_airport', 'fee_delivery', 'price_round'];
 
 async function load() {
   const rows = await q('SELECT key,value FROM settings');

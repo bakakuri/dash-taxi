@@ -1,6 +1,6 @@
 import { q } from './db.js';
 import { directions, straightKm } from './geo.js';
-import { price } from './pricing.js';
+import { fare } from './pricing.js';
 import { getSettings } from './settings.js';
 import { point, text } from './validate.js';
 import { fail } from './http.js';
@@ -56,12 +56,14 @@ export async function quote(body) {
   }
 
   const promo = await findPromo(body.promo);
-  const surge = surgeAt(await getSettings(), body.scheduledAt);
+  const settings = await getSettings();
+  const surge = surgeAt(settings, body.scheduledAt);
   const tariffs = tariffRows.map((t) => {
-    // ადმინში ჩაწერილ ფიქსირებულ ფასს პიკის კოეფიციენტი არ ცვლის.
-    const full = fixed[t.id] || Math.round(((kind === 'hourly' ? t.hourly * hours : price(t, route.distanceM, route.durationS)) * surge) / 10) * 10;
-    const discount = discountFor(promo, full);
-    return { id: t.id, name: t.name, price: full - discount, full, discount, fixed: !!fixed[t.id] };
+    const f = fare(t, settings, { kind, distanceM: route.distanceM, durationS: route.durationS, hours, stops: stops.length,
+      scheduledAt: body.scheduledAt, fixed: fixed[t.id] });
+    const discount = discountFor(promo, f.total);
+    return { id: t.id, name: t.name, price: f.total - discount, full: f.total, discount,
+      fixed: f.fixed, surge: f.surge, night: f.night, fare: f.parts };
   });
   return { ...route, kind, hours, from, to, stops, tariffs, surge,
     promo: promo?.code ?? null, promoInvalid: !!body.promo && !promo };

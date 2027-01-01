@@ -85,6 +85,7 @@ export default function OrderPage({ params }) {
           <dt>{t(o.tariff_name)} · {t(o.invoice ? 'ინვოისით' : 'ნაღდი')}</dt>
           <dd><b>{gel(o.price)}</b>{o.discount > 0 && ` (${t('ფასდაკლება')} ${gel(o.discount)})`}
             {o.surge > 1 && <><br />{t('პიკის საათი')} ×{Number(o.surge.toFixed(2))}</>}
+            {o.night > 0 && <><br />{t('მათ შორის ღამის ნამატი')} {gel(o.night)}</>}
             {o.wait_fee > 0 && <><br />{t('მათ შორის ლოდინი')} {gel(o.wait_fee)}</>}
             {o.debt > 0 && <><br />{t('მათ შორის წინა გაუქმების საფასური')} {gel(o.debt)}</>}</dd>
         </dl>

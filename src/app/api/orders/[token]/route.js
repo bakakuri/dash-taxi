@@ -7,7 +7,7 @@ export const GET = route(async ({ params }) => {
   await tick();
   const s = await getSettings();
   const [o] = await q(
-    `SELECT o.status, o.kind, o.scheduled_at, o.stops, o.comment, o.share_token, o.discount, o.queued, o.wait_fee, o.debt, o.surge, o.cancelled_by,
+    `SELECT o.status, o.kind, o.scheduled_at, o.stops, o.comment, o.share_token, o.discount, o.queued, o.wait_fee, o.debt, o.surge, o.night, o.cancelled_by,
             EXTRACT(EPOCH FROM now() - GREATEST(o.arrived_at, o.scheduled_at))::int AS waited,
             o.arrived_far,
             (o.company_id IS NULL AND ((o.status='arrived' AND NOT o.arrived_far) OR (o.status='assigned' AND NOT o.queued

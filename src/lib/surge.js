@@ -20,3 +20,17 @@ export function surgeAt(settings, scheduledAt) {
     .filter((w) => (w.from <= w.to ? t >= w.from && t < w.to : t >= w.from || t < w.to)).map((w) => w.k);
   return clamp(Math.max(1, scheduledAt ? 1 : Number(settings.surge_now) || 1, ...hit));
 }
+
+// ღამის საათები (თბილისის დრო). თუ დასაწყისი დასასრულზე გვიანია, ფანჯარა შუაღამეზე გადადის.
+export const clockMinutes = (v) => {
+  const m = String(v ?? '').trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  return m ? m[1] * 60 + Number(m[2]) : null;
+};
+export function isNight(settings, scheduledAt) {
+  const from = clockMinutes(settings.night_from), to = clockMinutes(settings.night_to);
+  if (from == null || to == null || from === to) return false;
+  const date = scheduledAt && !Number.isNaN(Date.parse(scheduledAt)) ? new Date(scheduledAt) : new Date();
+  const local = new Date(date.getTime() + 4 * 3600_000);
+  const t = local.getUTCHours() * 60 + local.getUTCMinutes();
+  return from < to ? t >= from && t < to : t >= from || t < to;
+}
