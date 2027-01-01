@@ -1,4 +1,5 @@
 import { fail } from './http.js';
+import { inGeorgia } from './nav.js';
 
 export function text(value, name, max = 80, min = 2) {
   const s = typeof value === 'string' ? value.trim() : '';
@@ -14,10 +15,9 @@ export function phone(value) {
   return '+995' + m[1];
 }
 
-// საქართველოს საზღვრების უხეში ჩარჩო
 export function point(value, name = 'წერტილი') {
   const lat = Number(value?.lat), lon = Number(value?.lon);
-  if (!(lat >= 41 && lat <= 43.7 && lon >= 39.9 && lon <= 46.8)) fail(400, `აირჩიე მისამართი: ${name}`);
+  if (!inGeorgia(lat, lon)) fail(400, `აირჩიე მისამართი: ${name}`);
   return { lat, lon };
 }
 

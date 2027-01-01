@@ -4,6 +4,9 @@ const R = 6371000, rad = (d) => (d * Math.PI) / 180;
 // „ადგილზე ვარ“ ამ მანძილზე შორიდან ფასიან ლოდინს და საფასურს აღარ რთავს, მ.
 export const ARRIVE_M = 500;
 
+// საქართველოს საზღვრების უხეში ჩარჩო; რუკაც და შეკვეთებიც მხოლოდ აქ არის.
+export const inGeorgia = (lat, lon) => lat >= 41 && lat <= 43.7 && lon >= 39.9 && lon <= 46.8;
+
 export function meters(a, b) {
   const x = rad(b[0] - a[0]) * Math.cos(rad((a[1] + b[1]) / 2)), y = rad(b[1] - a[1]);
   return Math.hypot(x, y) * R;

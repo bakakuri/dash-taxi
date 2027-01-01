@@ -11,7 +11,7 @@ import DriverRides from '@/components/DriverRides';
 import PushButton from '@/components/PushButton';
 import InstallPrompt from '@/components/InstallPrompt';
 import { api, gel, usePoll, stamp } from '@/lib/client';
-import { meters, ARRIVE_M } from '@/lib/nav';
+import { meters, ARRIVE_M, inGeorgia } from '@/lib/nav';
 import './driver.css';
 
 const Navigator = dynamic(() => import('@/components/Navigator'), { ssr: false });
@@ -417,7 +417,8 @@ function DriverApp({ data, offline, reload }) {
             <div className="center-text">
               <div className="seek" aria-hidden="true"><i /></div>
               <h2>ვეძებთ შეკვეთებს</h2>
-              <p className="meta">{!me.located ? 'ველოდებით GPS-ს: შეკვეთები მდებარეობის გარეშე არ მოვა'
+              <p className="meta">{pos && !inGeorgia(pos.lat, pos.lon) ? 'საქართველოს გარეთ ხარ: აქ რუკა და შეკვეთები არ არის'
+                : !me.located ? 'ველოდებით GPS-ს: შეკვეთები მდებარეობის გარეშე არ მოვა'
                 : window.DashDriver ? 'აპი შეგიძლია ჩაკეცო: ახალ შეკვეთაზე დარეკავს'
                 : pushed ? 'ეკრანი რომც ჩააქრო, ახალ შეკვეთაზე შეტყობინება მოგივა' : 'არ დახურო ეს გვერდი'}</p>
               {push}
