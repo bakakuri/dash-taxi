@@ -1430,6 +1430,9 @@ test('მგზავრის რეგისტრაცია, ID ადმ�
     await order('555910001');
     const history = (await call('/api/passenger?history=1', { cookie: first.cookie })).data.orders;
     assert.deepEqual(history.map((o) => o.token), [mine]);
+    // აპიდან ანგარიშის გარეშე შეკვეთა არ მიიღება.
+    const inApp = await call('/api/orders', { body: { ...body, phone: '555910009' }, headers: { 'user-agent': 'Mozilla/5.0 DashClient/1' } });
+    assert.equal(inApp.status, 401);
 
     // რეგისტრაციის გარეშე შემკვეთსაც აქვს ID; შემდეგ რეგისტრაციისას იგივე რჩება და ძველი შეკვეთები არ ჩანს.
     await db.query("UPDATE orders SET status='cancelled' WHERE status='searching'");

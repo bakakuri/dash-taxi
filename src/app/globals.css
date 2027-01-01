@@ -187,20 +187,17 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .appbody{display:flex;flex-direction:column;gap:8px;overflow:auto;padding:14px 14px 12px}
 .appbody>*{flex:none}
 .appfoot{padding:0 14px 12px}.appfoot .btn{margin:0}.appfoot .error{margin:0 0 8px}
-.appsheet .whoform{display:flex;flex-direction:column;gap:8px}.appsheet .appbody>.link{padding:2px 0}
 .appsheet .meta{margin:0}.appsheet .meta:empty{display:none}
 .appsheet .services{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .appsheet .field input:focus-visible{outline:none}.appsheet .field label:focus-within{box-shadow:inset 0 0 0 2px var(--ink)}
 .appsheet .field label{padding:4px 14px}.appsheet input{min-height:44px}.appsheet .field input{min-height:28px}
 .appsheet .chips{flex:none;scrollbar-width:none}
-.locate,.burger{position:absolute;z-index:600;width:48px;height:48px;border:0;border-radius:50%;background:#fff;box-shadow:0 4px 14px rgba(23,23,26,.22);font-size:22px;display:grid;place-items:center}
-.locate{right:12px;top:-60px}.burger{left:12px;top:12px}
-.who{display:flex;justify-content:space-between;width:100%;min-height:44px;align-items:center;border:0;border-radius:14px;background:var(--soft);padding:0 14px}
+.burger{position:absolute;z-index:600;width:48px;height:48px;border:0;border-radius:50%;background:#fff;box-shadow:0 4px 14px rgba(23,23,26,.22);font-size:22px;display:grid;place-items:center}
+.burger{left:12px;top:12px}
 .onmap{align-self:flex-start;text-decoration:none;font-weight:700}
 /* მისამართის აკრეფა: პანელი მთელ ეკრანზე, სია ველის ქვემოთ. */
 .searching .appmap{flex:0 0 0;min-height:0;overflow:hidden}
 .searching .appsheet{flex:1;max-height:none;margin:0;border-radius:0;box-shadow:none;min-height:0}
-.searching .locate{top:10px;right:14px;width:40px;height:40px;box-shadow:none;background:var(--soft)}
 .searching .appbody{flex:1;padding-top:10px}
 .searching .suggest{position:static;box-shadow:none;padding:4px 0}
 .appmenu{position:fixed;inset:0;z-index:900;background:rgba(23,23,26,.45)}
@@ -218,3 +215,15 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .idcard{display:flex;flex-direction:column;gap:2px;background:var(--soft);border-radius:18px;padding:16px;margin-bottom:6px}
 .idcard strong{font-size:28px;font-weight:900}
 .appmenu nav>a.mecard small{display:block;font-size:13px;font-weight:500;color:var(--muted)}
+.gps{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:#fff;font-size:20px;display:grid;place-items:center}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{min-height:38px;border:0;border-radius:20px;background:var(--soft);padding:0 16px;font-size:14px;font-weight:700}
+.pill.on{background:var(--ink);color:#fff}
+.orderrow{display:flex;gap:8px}.orderrow .btn{flex:1}
+.moreopt{position:relative;flex:none;width:52px;min-height:52px;border:0;border-radius:14px;background:var(--soft);font-size:24px;font-weight:700}
+.moreopt.on::after{content:'';position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:#2f6bea}
+.optsheet{position:fixed;inset:0;z-index:950;display:flex;align-items:flex-end;background:rgba(23,23,26,.45)}
+.optsheet>div{width:100%;max-height:85%;overflow:auto;display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:24px 24px 0 0;padding:16px 14px 14px}
+.optsheet>div>*{flex:none}.optsheet h3{margin:0}.optsheet .meta{margin:4px 0 0}.optsheet .btn{margin:0}
+.gate{gap:14px}.gate h1{margin:0}.gate .lang{position:absolute;top:14px;right:14px}.gate .box{max-width:360px}
+.appsheet .tariffs span{white-space:nowrap}

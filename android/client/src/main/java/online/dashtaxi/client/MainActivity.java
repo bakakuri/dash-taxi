@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private GeolocationPermissions.Callback geo;
     private String geoOrigin;
-    private boolean asked;
+    private boolean asked, askedPrecise;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -189,8 +189,10 @@ public class MainActivity extends Activity {
         // მდებარეობას მაშინ ვითხოვთ, როცა საიტი ითხოვს (მთავარ ეკრანზე „საიდან“ თვითონ ივსება).
         @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
             if (!ours(Uri.parse(origin))) callback.invoke(origin, false, false);
-            else if (hasLocation()) callback.invoke(origin, true, false);
+            // მხოლოდ მიახლოებითი ნებართვისას ერთხელ ვთხოვთ ზუსტს: თორემ „საიდან“ კილომეტრებით ცდება.
+            else if (granted(Manifest.permission.ACCESS_FINE_LOCATION) || (askedPrecise && hasLocation())) callback.invoke(origin, true, false);
             else {
+                askedPrecise = true;
                 geo = callback;
                 geoOrigin = origin;
                 requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION);

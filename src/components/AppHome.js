@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
 import OrderSection from '@/components/OrderCard';
+import AccountForm from '@/components/AccountForm';
 import { usePoll } from '@/lib/client';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
@@ -36,6 +37,28 @@ function Menu() {
   );
 }
 
+// რეგისტრაციის გარეშე აპში შეკვეთა არ კეთდება.
 export default function AppHome() {
+  const { t } = useT();
+  const { me, reload } = useMe();
+  const { data: config } = usePoll('/api/config', 600_000);
+  // კავშირის გარეშე ვერ ვიგებთ, ვინ არის: თავიდან ვცდილობთ.
+  useEffect(() => {
+    if (me !== undefined) return;
+    const retry = setInterval(reload, 4000);
+    return () => clearInterval(retry);
+  }, [me, reload]);
+  if (me === undefined) return <main className="center"><Logo /><p className="meta">{t('იტვირთება…')}</p></main>;
+  if (me === null) {
+    return (
+      <main className="center gate">
+        <LangSwitch />
+        <Logo />
+        <h1>{t('რეგისტრაცია')}</h1>
+        <AccountForm onDone={reload} />
+        {config?.dispatcher && <a className="link" href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}
+      </main>
+    );
+  }
   return <OrderSection app><Menu /></OrderSection>;
 }
