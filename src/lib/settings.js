@@ -1,4 +1,5 @@
 import { q } from './db.js';
+import { DEFAULT_CARS } from './classes.js';
 
 // ადმინიდან სამართავი პარამეტრები და საწყისი მნიშვნელობები.
 export const DEFAULTS = {
@@ -13,14 +14,14 @@ export const DEFAULTS = {
   vip_radius_km: '5', vip_min_price: '0', missed_limit: '3',
   // დახურული საიტის მქონე მძღოლს (შეტყობინებებით) რამდენ წუთს ვთვლით ხაზზე; 0 = მხოლოდ გახსნილი.
   push_minutes: '10', ride_commission_percent: '0',
-  // მანქანის კლასის პირობები: სამგზავრო ადგილები და გამოშვების წელი.
-  eco_seats: '4', comfort_year: '2010', business_year: '2017', van_seats: '6',
+  // მანქანის კატეგორიები: სამგზავრო ადგილები და მოდელების სია (წლებით).
+  eco_seats: '4', van_seats: '6', car_list: DEFAULT_CARS,
 };
 
 // ესენი მთელი რიცხვებია (წუთები, წამები, ცალობა, თეთრები): SQL-ში int-ად გადაეცემა.
 export const WHOLE = ['offer_seconds', 'max_active_orders', 'wait_free_min', 'cancel_free_min', 'pay_day', 'pay_hour', 'missed_limit', 'push_minutes',
   'wait_per_min', 'cancel_fee', 'debt_limit', 'vip_min_price', 'night_percent', 'fee_airport', 'fee_delivery', 'price_round',
-  'eco_seats', 'comfort_year', 'business_year', 'van_seats'];
+  'eco_seats', 'van_seats'];
 
 async function load() {
   const rows = await q('SELECT key,value FROM settings');

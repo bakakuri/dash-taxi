@@ -2,18 +2,19 @@
 import { q } from './db.js';
 import { fail } from './http.js';
 import { text } from './validate.js';
-import { CLASS_IDS, COLORS, classRules, qualifies } from './classes.js';
+import { COLORS, classRules, classify } from './classes.js';
 
 export function readCar(body, settings) {
   const year = Number(body.year), seats = Number(body.seats);
   if (!Number.isInteger(year) || year < 1980 || year > new Date().getFullYear() + 1) fail(400, 'ჩაწერე გამოშვების წელი');
   if (!Number.isInteger(seats) || seats < 1 || seats > 20) fail(400, 'ჩაწერე სამგზავრო ადგილების რაოდენობა');
   if (!COLORS.includes(body.color)) fail(400, 'აირჩიე ფერი');
-  if (!CLASS_IDS.includes(body.class)) fail(400, 'აირჩიე მანქანის კლასი');
   const car = { car: text(body.car, 'მანქანა', 40), plate: text(body.plate, 'სახელმწიფო ნომერი', 12).toUpperCase(),
-    color: body.color, year, seats, ac: [true, 'on', '1'].includes(body.ac), class: body.class };
-  if (!qualifies(car.class, car, classRules(settings))) fail(400, 'მანქანა ამ კლასის პირობებს ვერ აკმაყოფილებს');
-  return car;
+    color: body.color, year, seats, ac: [true, 'on', '1'].includes(body.ac) };
+  const rules = classRules(settings);
+  if (seats < Math.min(rules.ecoSeats, rules.vanSeats)) fail(400, `ტაქსისთვის მინიმუმ ${rules.ecoSeats} სამგზავრო ადგილია საჭირო`);
+  // კატეგორიას მძღოლი არ ირჩევს: მანქანის მონაცემებით დგინდება.
+  return { ...car, class: classify({ ...car, model: car.car }, rules) };
 }
 
 export const carValues = (c) => [c.class, c.car, c.plate, c.color, c.year, c.seats, c.ac];

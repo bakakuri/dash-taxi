@@ -42,6 +42,11 @@ export default function Settings({ settings, blocked, fees, addresses, staff, ru
     const f = formData(e), form = e.target;
     if (await run('/api/admin/manage', { action: 'block.add', ...f })) form.reset();
   };
+  const saveCars = async (e) => {
+    const f = formData(e);
+    const r = await run('/api/admin/manage', { action: 'cars.save', ...f });
+    if (r) notify(`შენახულია. კატეგორია შეეცვალა ${r.changed} მძღოლს`);
+  };
   const addStaff = async (e) => {
     const f = formData(e), form = e.target;
     if (await run('/api/admin/manage', { action: 'staff.save', ...f })) form.reset();
@@ -91,12 +96,10 @@ export default function Settings({ settings, blocked, fees, addresses, staff, ru
           </div>
           <p className="ahint">რეიტინგი მძღოლს მანძილს მაქსიმუმ 20%-ით „უმოკლებს“.</p>
         </Card>
-        <Card icon="car" title="მანქანის კლასის პირობები" hint="ამით მოწმდება მძღოლის მოთხოვნა">
+        <Card icon="car" title="მანქანის კატეგორიები" hint="დგინდება ავტომატურად; მოდელების სია ქვემოთაა, „სხვა“-ში">
           <div className="agrid2">
-            {number('eco_seats', 'სამგზავრო ადგილი', 'ც', 'მინიმუმი ყველა კლასისთვის')}
+            {number('eco_seats', 'სამგზავრო ადგილი', 'ც', 'მინიმუმი ტაქსისთვის')}
             {number('van_seats', 'მინივენი: ადგილი', 'ც', 'ამდენი მაინც')}
-            {number('comfort_year', 'კომფორტი: წელი', 'წ', 'ამ წლიდან, კონდიციონერით')}
-            {number('business_year', 'ბიზნესი: წელი', 'წ', 'ამ წლიდან, მუქი ფერით')}
           </div>
         </Card>
         <Card icon="users" title="VIP მძღოლები" hint="უპირატესობა ახლო შეკვეთებზე">
@@ -114,6 +117,13 @@ export default function Settings({ settings, blocked, fees, addresses, staff, ru
       </form>
 
       <h2>სხვა</h2>
+      <Fold title="მანქანების სია კატეგორიებისთვის">
+        <form className="aform" onSubmit={saveCars}>
+          <p className="meta">თითო სტრიქონში: მოდელი, კომფორტის წელი, ბიზნესის წელი. „-“ ნიშნავს, რომ ამ კატეგორიაში არ გადის. სიაში არმყოფი მანქანა ეკონომია.</p>
+          <textarea name="list" defaultValue={settings.car_list} rows={14} spellCheck={false} aria-label="მანქანების სია" />
+          <button className="btn">სიის შენახვა</button>
+        </form>
+      </Fold>
       <Fold title="დისპეტჩერები" count={staff.length}>
         <p className="meta">შედის ამავე გვერდზე სახელით და პაროლით: იღებს შეკვეთებს, აბამს მძღოლს, აუქმებს, პასუხობს საჩივრებს. პარამეტრები, ფული და დოკუმენტები მისთვის დახურულია. იგივე სახელით დამატება ცვლის პაროლს.</p>
         <form className="tariffrow" onSubmit={addStaff}>

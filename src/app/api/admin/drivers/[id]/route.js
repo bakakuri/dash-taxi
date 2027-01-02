@@ -42,7 +42,7 @@ export const GET = route(async ({ req, params }) => {
   const id = rowId(params.id);
   const settings = await getSettings();
   const due = dueOf(settings);
-  const [d] = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.color,d.car_year AS year,d.seats,d.ac,d.status,d.vip,d.note,d.online,d.seen_at,d.lat,d.lon,d.created_at,
+  const [d] = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.color,d.car_year AS year,d.seats,d.ac,d.class_manual AS manual,d.status,d.vip,d.note,d.online,d.seen_at,d.lat,d.lon,d.created_at,
       d.balance, ${overdueSql('d.id', due)} AS overdue, (d.seen_at > now() - interval '2 minutes') AS fresh,
       ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs
     FROM drivers d WHERE d.id=$1`, [id]);

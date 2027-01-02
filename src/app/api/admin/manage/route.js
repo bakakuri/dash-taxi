@@ -9,7 +9,7 @@ import { parseWindows, clockMinutes } from '@/lib/surge';
 import { overdueSql, balanceSql, dueOf, COMPLETE_SQL } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { CAN_SERVE } from '@/lib/pricing';
-import { carName } from '@/lib/classes';
+import { carName, classRules, classify, reclassify, parseCars, COLORS } from '@/lib/classes';
 import { phone, point, text } from '@/lib/validate';
 
 const int = (v, name, min = 0, max = 10_000_000) => {
@@ -38,7 +38,7 @@ function checkSettings(b) {
   const save = [];
   const TEXT = ['dispatcher_phone', 'company_name', 'company_id', 'company_address', 'company_email', 'surge_windows', 'night_from', 'night_to'];
   for (const key of Object.keys(DEFAULTS)) {
-    if (b[key] === undefined) continue;
+    if (b[key] === undefined || key === 'car_list') continue;
     const v = String(b[key]).trim().slice(0, 200);
     if (!TEXT.includes(key) && !(Number(v) >= 0 && Number(v) <= 10_000_000)) fail(400, 'არასწორი რიცხვი');
     if (WHOLE.includes(key) && !Number.isInteger(Number(v))) fail(400, 'წუთები, წამები და რაოდენობა მთელი რიცხვით ჩაწერე');
@@ -54,7 +54,6 @@ function checkSettings(b) {
     if (key === 'night_percent' && Number(v) > 200) fail(400, 'ღამის ნამატი მაქსიმუმ 200%');
     if (['night_fixed', 'surge_fixed', 'fixed_on'].includes(key) && !['0', '1'].includes(v)) fail(400, 'არასწორი მნიშვნელობა');
     if (key === 'price_round' && !['10', '50', '100'].includes(v)) fail(400, 'დამრგვალება: 0.10, 0.50 ან 1 ₾');
-    if (['comfort_year', 'business_year'].includes(key) && !(Number(v) >= 1980 && Number(v) <= 2100)) fail(400, 'წელი ჩაწერე ასე: 2010');
     if (['eco_seats', 'van_seats'].includes(key) && !(Number(v) >= 1 && Number(v) <= 20)) fail(400, 'ადგილები: 1-დან 20-მდე');
     save.push([key, v]);
   }
@@ -65,12 +64,37 @@ async function writeSettings(rows) {
   resetSettings();
 }
 
+// კატეგორიის ცვლილების შემდეგ ძველი შეთავაზებები ბრუნდება და შეკვეთები თავიდან ნაწილდება.
+async function moved(ids) {
+  if (!ids.length) return;
+  await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to = ANY($1::int[]) AND status='searching'`, [ids]);
+  await dispatch(true);
+}
+const recategorize = async (driver = null) => {
+  const ids = await reclassify(q, classRules(await getSettings()), driver);
+  await moved(ids);
+  return ids.length;
+};
+
 // ტარიფის ველები და მათი ზღვრები (თანხა თეთრებში, მანძილი მეტრებში).
 const TARIFF = { base: 100_000, per_km: 100_000, per_min: 100_000, min_price: 100_000, hourly: 100_000,
   free_m: 1_000_000, far_from_m: 1_000_000, far_per_km: 100_000, night_fee: 100_000, stop_fee: 100_000 };
 
 const ACTIONS = {
-  async settings(b) { await writeSettings(checkSettings(b)); },
+  async settings(b) {
+    const rows = checkSettings(b);
+    await writeSettings(rows);
+    if (rows.some(([key]) => ['eco_seats', 'van_seats'].includes(key))) await recategorize();
+  },
+  // მანქანების სია კატეგორიებისთვის: შენახვისას მძღოლები ავტომატურად გადანაწილდება.
+  async 'cars.save'(b) {
+    const list = String(b.list ?? '').replace(/\r/g, '').trim();
+    if (list.length > 12_000) fail(400, 'სია ძალიან გრძელია');
+    const { line } = parseCars(list);
+    if (line) fail(400, `სტრიქონი ${line} არასწორია. ჩაწერე ასე: Toyota Camry, 2012, -`);
+    await writeSettings([['car_list', list]]);
+    return { changed: await recategorize() };
+  },
   // ფასების გვერდი: ტარიფები, ნამატები და ფიქსირებული ფასები ერთად ინახება.
   async 'prices.save'(b) {
     const known = (await q('SELECT id FROM tariffs')).map((t) => t.id);
@@ -140,11 +164,12 @@ const ACTIONS = {
     await dispatch(true);
   },
   async 'driver.add'(b) {
-    if (!Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
+    if (b.class !== 'auto' && !Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
     const password = newPassword();
     try {
-      const [{ id }] = await q(`INSERT INTO drivers (name,phone,password,car,plate,class,status) VALUES ($1,$2,$3,$4,$5,$6,'approved') RETURNING id`,
-        [...driverFields(b, await hashPassword(password)), b.class]);
+      const manual = b.class !== 'auto';
+      const [{ id }] = await q(`INSERT INTO drivers (name,phone,password,car,plate,class,status,class_manual) VALUES ($1,$2,$3,$4,$5,$6,'approved',$7) RETURNING id`,
+        [...driverFields(b, await hashPassword(password)), manual ? b.class : 'eco', manual]);
       return { id, password };
     } catch (e) {
       if (e.code === '23505') fail(409, 'ეს ნომერი უკვე რეგისტრირებულია');
@@ -152,11 +177,17 @@ const ACTIONS = {
     }
   },
   async 'driver.save'(b) {
-    const [name, tel, , car, plate] = driverFields(b);
+    const [name, tel, , model, plate] = driverFields(b);
+    // მანქანის მონაცემები: შევსებულის მიხედვით კატეგორია ავტომატურად გადაითვლება.
+    const color = b.color ? (COLORS.includes(b.color) ? b.color : fail(400, 'აირჩიე ფერი')) : null;
+    const year = int(b.year, 'წელი', 0, 2100) || null, seats = int(b.seats, 'ადგილები', 0, 20) || null;
+    const car = color ? carName(model, color) : model;
     try {
-      const rows = await q('UPDATE drivers SET name=$2, phone=$3, car=$4, plate=$5, note=$6 WHERE id=$1 RETURNING id',
-        [int(b.id, 'id'), name, tel, car, plate, String(b.note ?? '').trim().slice(0, 500)]);
+      const rows = await q(`UPDATE drivers SET name=$2, phone=$3, car=$4, plate=$5, note=$6,
+          color=COALESCE($7,color), car_year=COALESCE($8,car_year), seats=COALESCE($9,seats), ac=COALESCE($10,ac) WHERE id=$1 RETURNING id`,
+        [int(b.id, 'id'), name, tel, car, plate, String(b.note ?? '').trim().slice(0, 500), color, year, seats, b.car_data ? ['on', '1', true].includes(b.ac) : null]);
       if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
+      await recategorize(rows[0].id);
     } catch (e) {
       if (e.code === '23505') fail(409, 'ეს ნომერი სხვა მძღოლს აქვს');
       throw e;
@@ -208,24 +239,27 @@ const ACTIONS = {
         [id, text(b.reason, 'მიზეზი', 200)]);
       return;
     }
-    if (!Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
+    // 'auto' ან ცარიელი: კატეგორია წესით; სხვა არჩევანი ხელით მინიჭებად რჩება.
+    const auto = classify({ ...r, model: r.car, year: r.car_year }, classRules(await getSettings()));
+    const cls = !b.class || b.class === 'auto' ? auto : b.class;
+    if (!Object.hasOwn(CAN_SERVE, cls)) fail(400, 'აირჩიე მანქანის კლასი');
     const rows = await q(`WITH r AS (UPDATE class_requests SET status='approved', granted=$2, decided_at=now()
         WHERE id=$1 AND status='pending' RETURNING *)
-      UPDATE drivers d SET class=$2, car=$3, plate=r.plate, color=r.color, car_year=r.car_year, seats=r.seats, ac=r.ac,
+      UPDATE drivers d SET class=$2, class_manual=$4, car=$3, plate=r.plate, color=r.color, car_year=r.car_year, seats=r.seats, ac=r.ac,
         status=CASE WHEN d.status='pending' THEN 'approved' ELSE d.status END
-      FROM r WHERE d.id=r.driver_id AND d.status <> 'blocked' RETURNING d.id`, [id, b.class, carName(r.car, r.color)]);
+      FROM r WHERE d.id=r.driver_id AND d.status <> 'blocked' RETURNING d.id`, [id, cls, carName(r.car, r.color), cls !== auto]);
     if (!rows.length) fail(409, 'მოთხოვნა უკვე განხილულია ან მძღოლი დაბლოკილია');
-    await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [rows[0].id]);
-    await dispatch(true);
+    await moved([rows[0].id]);
   },
-  // კლასის ხელით შეცვლა მძღოლის ბარათიდან.
+  // კატეგორიის ხელით მინიჭება მძღოლის ბარათიდან; 'auto' წესს უბრუნებს.
   async 'driver.class'(b) {
-    if (!Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
+    const auto = b.class === 'auto';
+    if (!auto && !Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
     const id = int(b.id, 'id');
-    const rows = await q('UPDATE drivers SET class=$2 WHERE id=$1 RETURNING id', [id, b.class]);
+    const rows = await q('UPDATE drivers SET class=COALESCE($2,class), class_manual=$3 WHERE id=$1 RETURNING id', [id, auto ? null : b.class, !auto]);
     if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
-    await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [id]);
-    await dispatch(true);
+    if (auto) await recategorize(id);
+    await moved([id]);
   },
   async 'driver.vip'(b) {
     const rows = await q('UPDATE drivers SET vip=$2 WHERE id=$1 RETURNING id', [int(b.id, 'id'), !!b.vip]);

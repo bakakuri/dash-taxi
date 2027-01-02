@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { gel, stamp, usePoll } from '@/lib/client';
-import { DOC_LABELS, docsFor, classChecks } from '@/lib/classes';
+import { COLORS, DOC_LABELS, docsFor, classChecks, carModel } from '@/lib/classes';
 import Earnings from '@/components/Earnings';
 import { CLASSES, Ico, Tag, Trip, Chips, Tiles, Sheet, Empty, Loading, Money, formData, tetri } from './ui';
 import { AdminMap } from './Orders';
@@ -58,16 +58,18 @@ export default function Drivers({ data, admin, save, go, find, setFind, filter, 
 
 // მძღოლის მოთხოვნა: პირობები, ფოტოები და გადაწყვეტილება.
 function RequestCard({ d, request, rules, docDates, save, notify }) {
-  const [cls, setCls] = useState(request.class);
-  useEffect(() => setCls(request.class), [request.id, request.class]);
-  const checks = classChecks(cls, request, rules), kinds = docsFor(cls);
+  // „auto“: კატეგორია წესით; სხვა არჩევანი ხელით მინიჭებაა.
+  const [pick, setPick] = useState('auto');
+  useEffect(() => setPick('auto'), [request.id]);
+  const cls = pick === 'auto' ? request.class : pick;
+  const { target, checks } = classChecks({ ...request, model: request.car }, rules), kinds = docsFor(cls);
   const ready = kinds.filter((k) => d.docs.includes(k)).length;
   const decide = async (body, done) => {
     if (await save('/api/admin/manage', { action: 'class.decide', request: request.id, ...body })) notify(done);
   };
   const accept = () => {
-    const short = ready < kinds.length || checks.some(([ok]) => ok === false);
-    if (confirm(short ? `პირობები ან ფოტოები სრული არ არის. მაინც დავადასტუროთ (${CLASSES[cls]})?` : `დავადასტუროთ: ${d.name}, ${CLASSES[cls]}?`)) decide({ approve: true, class: cls }, 'დადასტურდა');
+    const note = ready < kinds.length ? 'ფოტოები სრული არ არის. ' : cls !== request.class ? 'კატეგორიას ხელით ანიჭებ. ' : '';
+    if (confirm(`${note}დავადასტუროთ: ${d.name}, ${CLASSES[cls]}?`)) decide({ approve: true, class: pick }, 'დადასტურდა');
   };
   const reject = () => {
     const reason = window.prompt('უარის მიზეზი (მძღოლი დაინახავს):');
@@ -75,16 +77,15 @@ function RequestCard({ d, request, rules, docDates, save, notify }) {
   };
   return (
     <div className="acard areq">
-      <h3>კლასის მოთხოვნა: {CLASSES[request.class]}</h3>
+      <h3>მანქანის მოთხოვნა: {CLASSES[request.class]}</h3>
       <p className="who"><b>{request.car}</b>, {request.color} · {request.plate}</p>
       <p className="meta">{request.year} წელი · {request.seats} ადგილი · {request.ac ? 'კონდიციონერი აქვს' : 'კონდიციონერი არ აქვს'} · {stamp(request.created_at)}</p>
-      <label className="meta">რომელი კლასით დავადასტუროთ
-        <ClassSelect value={cls} key={cls} onChange={(e) => setCls(e.target.value)} />
+      <label className="meta">კატეგორია
+        <ClassSelect key={request.id} value="auto" auto={CLASSES[request.class]} onChange={(e) => setPick(e.target.value)} />
       </label>
+      <p className="meta">{target === 'eco' ? 'ეს მოდელი სიაში კომფორტი ან ბიზნესი არ არის.' : `${CLASSES[target].slice(0, -1)}ის პირობები:`}</p>
       <ul className="achecks">
-        {checks.map(([ok, label]) => (
-          <li key={label} className={ok === false ? 'no' : ok ? 'yes' : 'see'}><Ico name={ok === false ? 'x' : ok ? 'check' : 'eye'} size={18} /> {label}{ok === null && ' (ნახე ფოტოზე)'}</li>
-        ))}
+        {checks.map(([ok, label]) => <li key={label} className={ok ? 'yes' : 'no'}><Ico name={ok ? 'check' : 'x'} size={18} /> {label}</li>)}
         <li className={ready < kinds.length ? 'no' : 'yes'}><Ico name={ready < kinds.length ? 'x' : 'check'} size={18} /> ფოტოები {ready}/{kinds.length}</li>
       </ul>
       <Photos d={d} kinds={kinds} docDates={docDates} />
@@ -106,8 +107,13 @@ const Photos = ({ d, kinds, docDates }) => (
     ) : <span key={k}>— {DOC_LABELS[k]}</span>))}</div>
 );
 
-function ClassSelect({ value, ...rest }) {
-  return <select name="class" defaultValue={value} aria-label="მანქანის კლასი" {...rest}>{Object.entries(CLASSES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
+function ClassSelect({ value, auto, ...rest }) {
+  return (
+    <select name="class" defaultValue={value} aria-label="მანქანის კატეგორია" {...rest}>
+      <option value="auto">ავტომატურად{auto ? `: ${auto}` : ''}</option>
+      {Object.entries(CLASSES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+    </select>
+  );
 }
 
 export function AddDriver({ save, close, swap }) {
@@ -125,7 +131,7 @@ export function AddDriver({ save, close, swap }) {
         <input name="phone" placeholder="5XX XX XX XX" aria-label="ნომერი" inputMode="tel" required />
         <input name="car" placeholder="მანქანა, მაგ.: Toyota Prius" aria-label="მანქანა" required />
         <input name="plate" placeholder="სახელმწიფო ნომერი" aria-label="სახელმწიფო ნომერი" required />
-        <ClassSelect value="eco" />
+        <ClassSelect value="auto" />
         <p className="meta">მძღოლი დაემატება დადასტურებულად. შევა ამ ნომრით და მიღებული პაროლით.</p>
         <button className="btn">დამატება</button>
       </form>
@@ -155,8 +161,8 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
   };
   const submit = async (e) => {
     const f = formData(e);
-    if (f.class !== d.class && !(await save('/api/admin/manage', { action: 'driver.class', id: d.id, class: f.class }))) return;
-    if (await save('/api/admin/manage', { action: 'driver.save', id: d.id, ...f })) { setEdit(false); notify('შენახულია'); }
+    if (f.class !== (d.manual ? d.class : 'auto') && !(await save('/api/admin/manage', { action: 'driver.class', id: d.id, class: f.class }))) return;
+    if (await save('/api/admin/manage', { action: 'driver.save', id: d.id, ...f, car_data: true })) { setEdit(false); notify('შენახულია'); }
   };
   return (
     <Sheet title={d.name} onClose={close}>
@@ -165,7 +171,7 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
         <span className="meta">{d.online ? <><span className="live" />ხაზზეა</> : d.seen_at ? `ბოლოს: ${stamp(d.seen_at)}` : 'ხაზზე არ ყოფილა'}</span>
       </div>
       <div className="acard">
-        <p className="who"><b>{d.car}</b> {d.plate} · {CLASSES[d.class]}</p>
+        <p className="who"><b>{d.car}</b> {d.plate} · {CLASSES[d.class]}{d.manual ? ' (ხელით)' : ''}</p>
         <p className="meta">№{d.id} · დარეგისტრირდა {stamp(d.created_at).slice(0, 10)}{d.year ? ` · ${d.year} წელი · ${d.seats} ადგილი${d.ac ? ' · კონდიციონერი' : ''}` : ''}</p>
         {d.note && <p className="anote">{d.note}</p>}
         <div className="actions">
@@ -179,9 +185,15 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
         <form className="acard aform" onSubmit={submit}>
           <input name="name" defaultValue={d.name} aria-label="სახელი" required />
           <input name="phone" defaultValue={d.phone} aria-label="ნომერი" inputMode="tel" required />
-          <input name="car" defaultValue={d.car} aria-label="მანქანა" required />
+          <input name="car" defaultValue={carModel(d.car, d.color)} aria-label="მარკა და მოდელი" required />
           <input name="plate" defaultValue={d.plate} aria-label="სახელმწიფო ნომერი" required />
-          <ClassSelect value={d.class} />
+          <div className="pair">
+            <select name="color" defaultValue={d.color ?? ''} aria-label="ფერი"><option value="">ფერი</option>{COLORS.map((c) => <option key={c}>{c}</option>)}</select>
+            <input name="year" defaultValue={d.year ?? ''} placeholder="წელი" aria-label="გამოშვების წელი" inputMode="numeric" maxLength={4} />
+          </div>
+          <input name="seats" defaultValue={d.seats ?? ''} placeholder="მგზ. ადგილები" aria-label="სამგზავრო ადგილები" inputMode="numeric" maxLength={2} />
+          <label className="checkline"><input type="checkbox" name="ac" defaultChecked={d.ac} /> კონდიციონერი აქვს</label>
+          <ClassSelect value={d.manual ? d.class : 'auto'} />
           <textarea name="note" defaultValue={d.note} rows={3} maxLength={500} placeholder="შენიშვნა (მხოლოდ შენ ხედავ)" aria-label="შენიშვნა" />
           <button className="btn">შენახვა</button>
         </form>

@@ -85,9 +85,9 @@ export default function DriverPage() {
       <main className="center"><Logo /><h1>{data.me.name}</h1>
         <p className="notice">{data.me.status !== 'pending' ? 'ანგარიში დაბლოკილია. დაუკავშირდი ადმინისტრატორს.'
           : rejected ? <><b>განაცხადი არ დადასტურდა:</b> {request.reason}. შეასწორე და თავიდან გაგზავნე.</>
-            : `განაცხადი განიხილება (კლასი: ${CLASS_NAMES[wanted]}). ატვირთე ყველა ფოტო, რომ დაგიდასტურონ.`}</p>
+            : `განაცხადი განიხილება (კატეგორია: ${CLASS_NAMES[wanted]}). ატვირთე ყველა ფოტო, რომ დაგიდასტურონ.`}</p>
         {data.dispatcher && <a className="btn grey box" href={`tel:${data.dispatcher}`}><Icon name="phone" size={18} /> დარეკვა</a>}
-        {data.me.status === 'pending' && rejected && <CarRequest from={request} rules={data.rules} reload={reload} />}
+        {data.me.status === 'pending' && rejected && <CarRequest from={request} reload={reload} />}
         {data.me.status === 'pending' && <div className="box"><h3>ფოტოები</h3><DriverDocs docs={data.docs} kinds={docsFor(wanted)} reload={reload} /></div>}
         <button className="link" onClick={async () => { await api('/api/driver/logout', {}).catch(() => {}); reload(); }}>გასვლა</button>
       </main>
@@ -152,7 +152,7 @@ function AddAddress({ at, onClose }) {
 }
 
 function DriverApp({ data, offline, reload }) {
-  const { request, rules, me, docs, order, next, available, today, trips, rating, balance, overdue, payDay, payHour, wait, dispatcher } = data;
+  const { request, me, docs, order, next, available, today, trips, rating, balance, overdue, payDay, payHour, wait, dispatcher } = data;
   const { data: config } = usePoll('/api/config', 600_000);
   const [problem, setProblem] = useState('');
   const [gps, setGps] = useState('');
@@ -478,10 +478,10 @@ function DriverApp({ data, offline, reload }) {
             <details><summary><Icon name="chart" size={20} />ნამუშევარი</summary><Earnings url="/api/driver/earnings" /></details>
             <details onToggle={(e) => setRides(e.target.open)}><summary><Icon name="route" size={20} />ქალაქთაშორისი რეისები</summary>{rides && <DriverRides />}</details>
             <details onToggle={(e) => setHelp(e.target.open)}><summary><Icon name="headset" size={20} />საჩივრები და დისპეტჩერი{data.support > 0 && <em className="badge">{data.support}</em>}</summary>{help && <DriverSupport version={data.support} />}</details>
-            <details><summary><Icon name="car" size={20} />მანქანა და კლასი{request?.status === 'pending' && <em className="badge">1</em>}</summary>
-              {request?.status === 'pending' && <p className="note">მოთხოვნა განიხილება: <b>{CLASS_NAMES[request.class]}</b>. დადასტურებამდე რჩები კლასში „{CLASS_NAMES[me.class]}“. ახალი მანქანის ფოტოები „დოკუმენტებში“ ატვირთე.</p>}
+            <details><summary><Icon name="car" size={20} />ჩემი მანქანა{request?.status === 'pending' && <em className="badge">1</em>}</summary>
+              {request?.status === 'pending' && <p className="note">მოთხოვნა განიხილება: <b>{CLASS_NAMES[request.class]}</b>. დადასტურებამდე რჩები კატეგორიაში „{CLASS_NAMES[me.class]}“. ახალი მანქანის ფოტოები „დოკუმენტებში“ ატვირთე.</p>}
               {request?.status === 'rejected' && <p className="note">ბოლო მოთხოვნა არ დადასტურდა: {request.reason}</p>}
-              {request?.status !== 'pending' && <details className="inner"><summary>კლასის ან მანქანის შეცვლა</summary><CarRequest from={me} rules={rules} reload={reload} /></details>}
+              {request?.status !== 'pending' && <details className="inner"><summary>მანქანის შეცვლა</summary><CarRequest from={me} reload={reload} /></details>}
             </details>
             <details><summary><Icon name="file" size={20} />დოკუმენტები ({kinds.filter((k) => docs.includes(k)).length}/{kinds.length})</summary><DriverDocs docs={docs} kinds={kinds} reload={reload} /></details>
             <details><summary><Icon name="lock" size={20} />პაროლის შეცვლა</summary>

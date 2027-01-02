@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { classRules, reclassify } from './classes.js';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS tariffs (
@@ -426,10 +427,21 @@ CREATE TABLE IF NOT EXISTS class_requests (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS class_requests_open ON class_requests(driver_id) WHERE status='pending';
 CREATE INDEX IF NOT EXISTS class_requests_driver ON class_requests(driver_id);
+-- კატეგორია ავტომატურია; class_manual: ადმინმა ხელით მიანიჭა და აღარ იცვლება.
+ALTER TABLE drivers ADD COLUMN IF NOT EXISTS class_manual boolean NOT NULL DEFAULT false;
 ALTER TABLE driver_docs DROP CONSTRAINT IF EXISTS driver_docs_kind_check;
 ALTER TABLE driver_docs ADD CONSTRAINT driver_docs_kind_check
   CHECK (kind IN ('selfie','license','car','registration','salon','salon_back','seats'));
 `;
+
+// ერთხელ, ავტომატურ კატეგორიებზე გადასვლისას: უკვე რეგისტრირებული მძღოლები თავის კატეგორიაში გადადიან.
+async function autoClasses(c) {
+  const run = async (text, params) => (await c.query(text, params)).rows;
+  if ((await run("SELECT 1 FROM settings WHERE key='class_auto'")).length) return;
+  const saved = Object.fromEntries((await run('SELECT key,value FROM settings')).map((r) => [r.key, r.value]));
+  await reclassify(run, classRules(saved));
+  await run("INSERT INTO settings (key,value) VALUES ('class_auto','1')");
+}
 
 async function init() {
   const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
@@ -439,6 +451,7 @@ async function init() {
   try {
     await c.query('SELECT pg_advisory_lock(7421)');
     await c.query(SCHEMA);
+    await autoClasses(c);
   } finally {
     await c.query('SELECT pg_advisory_unlock(7421)').catch(() => {});
     c.release();

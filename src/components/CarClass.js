@@ -1,18 +1,30 @@
 'use client';
-// მანქანის ველები და კლასის ბარათები: რეგისტრაციისას და კლასის შეცვლისას.
-import { CLASS_IDS, CLASS_NAMES, COLORS, classChecks, qualifies, ruleText } from '@/lib/classes';
+// მანქანის ველები. კატეგორია მონაცემებით ავტომატურად დგინდება და მაშინვე ჩანს.
+import { CLASS_NAMES, COLORS, classChecks, classify } from '@/lib/classes';
 
-export const emptyCar = { car: '', plate: '', color: '', year: '', seats: '', ac: false, class: '' };
-const filled = (c) => String(c.year).length === 4 && Number(c.seats) > 0 && !!c.color;
-// არჩეული კლასი მხოლოდ მაშინ ითვლება, თუ მონაცემები მის პირობებს აკმაყოფილებს.
-export const picked = (car, rules) => (car.class && filled(car) && qualifies(car.class, car, rules) ? car.class : '');
+export const emptyCar = { car: '', plate: '', color: '', year: '', seats: '', ac: false };
+const filled = (c) => c.car.trim().length > 1 && String(c.year).length === 4 && Number(c.seats) > 0 && !!c.color;
+
+function Result({ value, rules }) {
+  const car = { ...value, model: value.car };
+  const cls = classify(car, rules), { target, checks } = classChecks(car, rules);
+  const missing = checks.filter(([ok]) => !ok).map(([, label]) => label);
+  return (
+    <div className="kauto" role="status">
+      <img src={`/img/${cls}.webp`} alt="" />
+      <div>
+        <b>კატეგორია: {CLASS_NAMES[cls]}</b>
+        <small>{missing.length ? `${CLASS_NAMES[target]}სთვის აკლია: ${missing.join(', ')}` : 'ადმინისტრატორი ფოტოებით შეამოწმებს.'}</small>
+      </div>
+    </div>
+  );
+}
 
 export default function CarClass({ value, onChange, rules }) {
   const set = (key) => (e) => onChange({ ...value, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
-  const chosen = picked(value, rules);
   return (
     <>
-      <input value={value.car} onChange={set('car')} placeholder="მარკა და მოდელი, მაგ.: Toyota Prius" aria-label="მარკა და მოდელი" maxLength={40} required />
+      <input value={value.car} onChange={set('car')} placeholder="მარკა და მოდელი, მაგ.: Toyota Camry" aria-label="მარკა და მოდელი" maxLength={40} required />
       <div className="pair">
         <input value={value.plate} onChange={set('plate')} placeholder="სახ. ნომერი" aria-label="სახელმწიფო ნომერი" maxLength={12} required />
         <select value={value.color} onChange={set('color')} aria-label="ფერი" required>
@@ -25,23 +37,8 @@ export default function CarClass({ value, onChange, rules }) {
         <input value={value.seats} onChange={set('seats')} placeholder="მგზ. ადგილები" aria-label="სამგზავრო ადგილების რაოდენობა (მძღოლის გარდა)" inputMode="numeric" pattern="[0-9]{1,2}" maxLength={2} required />
       </div>
       <label className="checkline"><input type="checkbox" checked={value.ac} onChange={set('ac')} /> კონდიციონერი აქვს</label>
-      {rules && (
-        <div className="kcards" role="radiogroup" aria-label="მანქანის კლასი">
-          {CLASS_IDS.map((id) => {
-            const bad = filled(value) && classChecks(id, value, rules).find(([ok]) => ok === false);
-            return (
-              <button type="button" role="radio" key={id} aria-checked={chosen === id} disabled={!!bad} onClick={() => onChange({ ...value, class: id })}>
-                <img src={`/img/${id}.webp`} alt="" />
-                <b>{CLASS_NAMES[id]}</b>
-                <small>{ruleText(id, rules)}</small>
-                {bad && <em>არ გადის: {bad[1]}</em>}
-              </button>
-            );
-          })}
-        </div>
-      )}
-      <p className="meta">{chosen ? `ითხოვ კლასს: ${CLASS_NAMES[chosen]}. ადმინისტრატორი ფოტოებით შეამოწმებს.`
-        : filled(value) ? 'აირჩიე კლასი.' : 'შეავსე წელი, ფერი და ადგილები, რომ ნახო, რომელ კლასში გადიხარ.'}</p>
+      {rules && filled(value) ? <Result value={value} rules={rules} />
+        : <p className="meta">შეავსე ველები და კატეგორია ავტომატურად გამოჩნდება.</p>}
     </>
   );
 }
