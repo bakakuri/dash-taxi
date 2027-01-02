@@ -108,6 +108,13 @@ export function findModel(model, cars) {
   return best;
 }
 
+// აკრეფისას: სიის მოდელები, რომლებსაც ნაწერი ემთხვევა.
+export function suggest(text, cars) {
+  const typed = words(text);
+  if (typed.join('').length < 2 || findModel(text, cars)) return [];
+  return cars.filter((c) => typed.every((t) => words(c.name).some((w) => w.startsWith(t)))).slice(0, 4);
+}
+
 // ადმინის პარამეტრებიდან.
 export const classRules = (s = {}) => ({
   ecoSeats: Number(s.eco_seats ?? 4), vanSeats: Number(s.van_seats ?? 6),

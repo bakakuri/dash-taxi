@@ -257,6 +257,8 @@ input[type=checkbox],input[type=radio]{accent-color:var(--brand)}
 /* მძღოლის რეგისტრაცია: მანქანის ველები და კლასის ბარათები. */
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair>*{min-width:0;width:100%}
 .checkline{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700}.checkline input{flex:none;width:22px;height:22px;margin:0}
+.hints{display:flex;flex-wrap:wrap;gap:6px}.hints button{min-height:36px;padding:6px 12px;border:0;border-radius:18px;background:var(--tint);color:var(--ink);font-weight:700;font-size:13px}
+.car-note{display:flex;align-items:center;justify-content:space-between;gap:10px}.car-note .link{flex:none;font-weight:800}
 .kauto{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:var(--tint)}
 .kauto img{flex:none;width:96px;height:48px;object-fit:contain}.kauto b{display:block}.kauto small{display:block;font-size:12px;color:var(--muted);line-height:1.35}
 .drawer details.inner{border:0}.drawer details.inner>summary{color:var(--brand);font-size:15px;min-height:44px}

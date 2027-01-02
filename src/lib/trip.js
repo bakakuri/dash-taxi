@@ -5,6 +5,7 @@ import { getSettings } from './settings.js';
 import { point, text } from './validate.js';
 import { fail } from './http.js';
 import { surgeAt } from './surge.js';
+import { staffed } from './staffed.js';
 
 export const KINDS = ['taxi', 'airport', 'intercity', 'delivery', 'hourly'];
 const PLACE_RADIUS = { village: 1.5, airport: 1.5, city: 4 };
@@ -60,7 +61,7 @@ export async function arrivalMin(o) {
 export async function quote(body) {
   const kind = KINDS.includes(body.kind) ? body.kind : 'taxi';
   const from = point(body.from, 'საიდან');
-  const tariffRows = await q('SELECT * FROM tariffs WHERE active ORDER BY sort');
+  const tariffRows = await staffed(await q('SELECT * FROM tariffs WHERE active ORDER BY sort'));
   let route, stops = [], to = from, fixed = {}, hours = 0;
 
   if (kind === 'hourly') {

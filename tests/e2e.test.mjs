@@ -8,7 +8,7 @@ import { createECDH, randomBytes } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import ece from 'http_ece';
-import { DEFAULT_CARS, classRules, classify, findModel, parseCars } from '../src/lib/classes.js';
+import { DEFAULT_CARS, classRules, classify, findModel, parseCars, suggest } from '../src/lib/classes.js';
 
 // შეტყობინებების სერვისის იმიტაცია: ინახავს მოსულს.
 const PUSH_PORT = 3997, pushed = [];
@@ -831,6 +831,13 @@ test('შეტყობინებები, რეისები, საჩ�
     await got('/p', 'Message from your driver');
     await call(`/api/orders/${token}/messages`, { body: { body: 'მოვდივარ' } });
     await got('/a', 'შეტყობინება მგზავრისგან');
+    // მანქანის მოთხოვნის პასუხი და კატეგორიის შეცვლა
+    assert.equal((await call('/api/driver/class', { body: { car: 'Toyota Camry', plate: 'pp-1', ...CAR }, cookie: A.cookie })).status, 200);
+    const [{ id: asked }] = await sql(`SELECT id FROM class_requests WHERE driver_id=$1 AND status='pending'`, [A.id]);
+    await manage({ action: 'class.decide', request: asked, approve: true });
+    await got('/a', 'მოთხოვნა დადასტურდა: კომფორტი');
+    await manage({ action: 'driver.class', id: A.id, class: 'eco' });
+    await got('/a', 'შენი კატეგორია შეიცვალა: ეკონომი');
     // გაუქმებული გამოწერა (410) იშლება
     assert.equal((await call('/api/push', { body: { subscription: sub(`${mine}/gone`) }, cookie: B.cookie })).status, 200);
     await manage({ action: 'settings', push_minutes: '0' });
@@ -1653,6 +1660,8 @@ test('კატეგორია მოდელის, წლისა და 
   assert.equal(of({ model: 'BMW X5' }), 'eco');
   assert.equal(of({ model: 'Mercedes Vito', seats: 8 }), 'van');
   assert.equal(findModel('Kia K5', rules.cars).name, 'Kia K5');
+  assert.deepEqual(suggest('cam', rules.cars).map((c) => c.name), ['Toyota Camry']);
+  assert.deepEqual([suggest('Toyota Camry', rules.cars), suggest('c', rules.cars), suggest('ტოიოტა', rules.cars)], [[], [], []]);
   assert.equal(parseCars('Toyota Camry, 2012, -\n\nრაღაც, abc, -').line, 3);
   assert.deepEqual(parseCars('Toyota Camry, 2012, -').cars, [{ name: 'Toyota Camry', comfort: 2012, business: 0 }]);
 });
@@ -1727,4 +1736,22 @@ test('მანქანის მოთხოვნა: ავტომატ�
   assert.deepEqual([saved.status, saved.data.changed >= 1, (await state()).me.class], [200, true, 'eco']);
   assert.equal((await manage({ action: 'cars.save', list: DEFAULT_CARS })).status, 200);
   assert.equal((await state()).me.class, 'comfort');
+});
+
+test('ცარიელი ტარიფი იმალება და მძღოლთან ერთად ბრუნდება', { skip }, async () => {
+  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await db.connect();
+  const sql = (text, params) => db.query(text, params).then((r) => r.rows);
+  const was = await sql('SELECT id,class FROM drivers');
+  const [{ id }] = await sql(`SELECT id FROM drivers WHERE status='approved' LIMIT 1`);
+  const shown = async () => (await call('/api/config')).data.tariffs.map((t) => t.id).sort();
+  const priced = async () => (await call('/api/quote', { body: { from: { lat: 42.0, lon: 43.0 }, to: { lat: 42.02, lon: 43.0 } } })).data.tariffs.map((t) => t.id).sort();
+  await sql(`UPDATE drivers SET class='eco'`);
+  assert.deepEqual([await shown(), await priced()], [['eco'], ['eco']]);
+  await sql(`UPDATE drivers SET class='business' WHERE id=$1`, [id]);
+  assert.deepEqual(await shown(), ['business', 'comfort', 'eco']);
+  await sql(`UPDATE drivers SET class='van' WHERE id=$1`, [id]);
+  assert.deepEqual(await priced(), ['eco', 'van']);
+  for (const d of was) await sql('UPDATE drivers SET class=$2 WHERE id=$1', [d.id, d.class]);
+  await db.end();
 });

@@ -5,6 +5,7 @@ import { fail } from './http.js';
 import { DICT } from './dict.js';
 import { getSettings } from './settings.js';
 import { extrasText } from './extras.js';
+import { CLASS_NAMES } from './classes.js';
 
 const SUBJECT = 'https://dashtaxi.online';
 const LANGS = { ru: 0, hy: 1, az: 2, en: 3 };
@@ -48,6 +49,14 @@ const when = (d) => new Date(d.getTime() + 4 * 3600_000).toISOString().slice(5, 
 
 // მოვლენა → ვის და რა. სათაური და ტექსტი ქართულია; მგზავრისთვის ითარგმნება.
 async function compose(e) {
+  // მძღოლის მანქანა და კატეგორია: შეკვეთა და ჯავშანი არ ახლავს.
+  if (e.event.startsWith('car_')) {
+    const [d] = await q('SELECT class FROM drivers WHERE id=$1', [e.driver_id]);
+    if (!d) return null;
+    const title = e.event === 'car_no' ? 'მანქანის მოთხოვნა არ დადასტურდა'
+      : `${e.event === 'car_ok' ? 'მოთხოვნა დადასტურდა' : 'შენი კატეგორია შეიცვალა'}: ${CLASS_NAMES[d.class]}`;
+    return { where: 'driver_id=$1', id: e.driver_id, title, body: '', url: '/driver', tag: 'car' };
+  }
   if (e.booking_id) {
     const [b] = await q(`SELECT b.token, b.seats, b.name, r.driver_id, r.from_label, r.to_label, r.departs_at
       FROM ride_bookings b JOIN rides r ON r.id=b.ride_id WHERE b.id=$1`, [e.booking_id]);

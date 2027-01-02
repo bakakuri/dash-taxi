@@ -70,9 +70,12 @@ async function moved(ids) {
   await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to = ANY($1::int[]) AND status='searching'`, [ids]);
   await dispatch(true);
 }
+// მძღოლს შეტყობინება (თუ გამოწერილი აქვს).
+const tell = (driver, event) => q('SELECT queue_driver($1,$2,NULL,NULL)', [event, driver]);
 const recategorize = async (driver = null) => {
   const ids = await reclassify(q, classRules(await getSettings()), driver);
   await moved(ids);
+  for (const id of ids) await tell(id, 'car_class');
   return ids.length;
 };
 
@@ -237,6 +240,7 @@ const ACTIONS = {
     if (!b.approve) {
       await q(`UPDATE class_requests SET status='rejected', reason=$2, decided_at=now() WHERE id=$1 AND status='pending'`,
         [id, text(b.reason, 'მიზეზი', 200)]);
+      await tell(r.driver_id, 'car_no');
       return;
     }
     // 'auto' ან ცარიელი: კატეგორია წესით; სხვა არჩევანი ხელით მინიჭებად რჩება.
@@ -250,15 +254,18 @@ const ACTIONS = {
       FROM r WHERE d.id=r.driver_id AND d.status <> 'blocked' RETURNING d.id`, [id, cls, carName(r.car, r.color), cls !== auto]);
     if (!rows.length) fail(409, 'მოთხოვნა უკვე განხილულია ან მძღოლი დაბლოკილია');
     await moved([rows[0].id]);
+    await tell(rows[0].id, 'car_ok');
   },
   // კატეგორიის ხელით მინიჭება მძღოლის ბარათიდან; 'auto' წესს უბრუნებს.
   async 'driver.class'(b) {
     const auto = b.class === 'auto';
     if (!auto && !Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
     const id = int(b.id, 'id');
-    const rows = await q('UPDATE drivers SET class=COALESCE($2,class), class_manual=$3 WHERE id=$1 RETURNING id', [id, auto ? null : b.class, !auto]);
+    const rows = await q(`WITH o AS (SELECT class AS was FROM drivers WHERE id=$1)
+      UPDATE drivers SET class=COALESCE($2,class), class_manual=$3 FROM o WHERE id=$1 RETURNING id, was`, [id, auto ? null : b.class, !auto]);
     if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
     if (auto) await recategorize(id);
+    else if (rows[0].was !== b.class) await tell(id, 'car_class');
     await moved([id]);
   },
   async 'driver.vip'(b) {

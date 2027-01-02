@@ -151,6 +151,27 @@ function AddAddress({ at, onClose }) {
   );
 }
 
+// მანქანის ამბავი: შესავსები მონაცემები, ადმინის პასუხი ან შეცვლილი კატეგორია (ნახვამდე რჩება).
+function CarNotice({ me, request, onOpen }) {
+  const now = `${me.class}|${request ? `${request.id}:${request.status}` : ''}`;
+  const [was, setWas] = useState(null);
+  useEffect(() => {
+    const saved = localStorage.getItem('dt-car');
+    if (saved === null) localStorage.setItem('dt-car', now);
+    setWas(saved ?? now);
+  }, [now]);
+  const seen = () => { localStorage.setItem('dt-car', now); setWas(now); };
+  const [cls, req] = (was ?? now).split('|');
+  const fresh = request && req !== `${request.id}:${request.status}`;
+  const news = fresh && request.status === 'rejected' ? `მანქანის მოთხოვნა არ დადასტურდა: ${request.reason}`
+    : cls !== me.class ? `შენი კატეგორია ახლა: ${CLASS_NAMES[me.class]}`
+      : fresh && request.status === 'approved' ? `მოთხოვნა დადასტურდა: ${CLASS_NAMES[me.class]}` : '';
+  const empty = (!me.year || !me.seats) && me.class !== 'van' && request?.status !== 'pending';
+  if (news) return <p className="note car-note" role="status"><span>{news}</span><button className="link" onClick={seen}>გასაგებია</button></p>;
+  if (empty) return <p className="note car-note"><span>შეავსე მანქანის მონაცემები, რომ კატეგორია მოგენიჭოს.</span><button className="link" onClick={onOpen}>შევსება</button></p>;
+  return null;
+}
+
 function DriverApp({ data, offline, reload }) {
   const { request, me, docs, order, next, available, today, trips, rating, balance, overdue, payDay, payHour, wait, dispatcher } = data;
   const { data: config } = usePoll('/api/config', 600_000);
@@ -163,6 +184,7 @@ function DriverApp({ data, offline, reload }) {
   const [seen, setSeen] = useState(0);
   const [note, setNote] = useState('');
   const [menu, setMenu] = useState(false);
+  const [carOpen, setCarOpen] = useState(false);
   const [view, setView] = useState(null);
   const [height, setHeight] = useState(200);
   const [tick, setTick] = useState(0);
@@ -363,6 +385,7 @@ function DriverApp({ data, offline, reload }) {
           {offline && <p className="banner" role="alert">კავშირი წყდება: {offline}</p>}
           {gps && <p className="banner" role="alert">{gps}</p>}
           {problem && <p className="error" role="alert">{problem}</p>}
+          {!done && !order && !offer && <CarNotice me={me} request={request} onOpen={() => { setCarOpen(true); setMenu(true); }} />}
 
           {done ? (
             <div className="rise center-text">
@@ -478,10 +501,10 @@ function DriverApp({ data, offline, reload }) {
             <details><summary><Icon name="chart" size={20} />ნამუშევარი</summary><Earnings url="/api/driver/earnings" /></details>
             <details onToggle={(e) => setRides(e.target.open)}><summary><Icon name="route" size={20} />ქალაქთაშორისი რეისები</summary>{rides && <DriverRides />}</details>
             <details onToggle={(e) => setHelp(e.target.open)}><summary><Icon name="headset" size={20} />საჩივრები და დისპეტჩერი{data.support > 0 && <em className="badge">{data.support}</em>}</summary>{help && <DriverSupport version={data.support} />}</details>
-            <details><summary><Icon name="car" size={20} />ჩემი მანქანა{request?.status === 'pending' && <em className="badge">1</em>}</summary>
+            <details open={carOpen} onToggle={(e) => setCarOpen(e.target.open)}><summary><Icon name="car" size={20} />ჩემი მანქანა{request?.status === 'pending' && <em className="badge">1</em>}</summary>
               {request?.status === 'pending' && <p className="note">მოთხოვნა განიხილება: <b>{CLASS_NAMES[request.class]}</b>. დადასტურებამდე რჩები კატეგორიაში „{CLASS_NAMES[me.class]}“. ახალი მანქანის ფოტოები „დოკუმენტებში“ ატვირთე.</p>}
               {request?.status === 'rejected' && <p className="note">ბოლო მოთხოვნა არ დადასტურდა: {request.reason}</p>}
-              {request?.status !== 'pending' && <details className="inner"><summary>მანქანის შეცვლა</summary><CarRequest from={me} reload={reload} /></details>}
+              {request?.status !== 'pending' && <details className="inner" open={!me.year || !me.seats}><summary>მანქანის შეცვლა</summary><CarRequest from={me} reload={reload} /></details>}
             </details>
             <details><summary><Icon name="file" size={20} />დოკუმენტები ({kinds.filter((k) => docs.includes(k)).length}/{kinds.length})</summary><DriverDocs docs={docs} kinds={kinds} reload={reload} /></details>
             <details><summary><Icon name="lock" size={20} />პაროლის შეცვლა</summary>
