@@ -7,6 +7,7 @@ import PlaceSheet, { PLACE_KEYS } from '@/components/PlaceSheet';
 import { api } from '@/lib/client';
 import { useMe } from '@/lib/me';
 import { useT } from '@/lib/i18n';
+import Icon from '@/components/Icon';
 
 export default function ProfileView() {
   const { t } = useT();
@@ -28,12 +29,12 @@ export default function ProfileView() {
         <div className="idcard"><b>{me.name}</b><span>{me.phone}</span><strong>ID {me.uid}</strong></div>
         {mine && <div className="myplaces">
           {PLACE_KEYS.map(([k, icon, name]) => (
-            <button type="button" key={k} onClick={() => setPlacing(k)}><b>{icon} {t(name)}</b><small>{mine[k]?.label ?? `+ ${t('დამატება')}`}</small></button>
+            <button type="button" key={k} onClick={() => setPlacing(k)}><b className="ih"><Icon name={icon} size={18} />{t(name)}</b><small>{mine[k]?.label ?? `+ ${t('დამატება')}`}</small></button>
           ))}
         </div>}
         <a className="btn" href="/">{t('ახალი შეკვეთა')}</a>
         <a className="btn grey" href="/history">{t('ჩემი შეკვეთები')}</a>
-        <button type="button" className="link" onClick={logout}>{t('ანგარიშიდან გასვლა')}</button>
+        <button type="button" className="btn ghost" onClick={logout}><Icon name="logout" size={18} />{t('ანგარიშიდან გასვლა')}</button>
         {error && <p className="error" role="alert">{t(error)}</p>}
       </>}
       {me === null && <AccountForm onDone={reload} />}

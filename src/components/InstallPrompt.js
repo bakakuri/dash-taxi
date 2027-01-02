@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { isIos, standalone } from './PushButton';
 import { useT } from '@/lib/i18n';
+import Icon from './Icon';
 
 // ბრაუზერი ამ მოვლენას ერთხელ, ადრე აგზავნის, ამიტომ მოდულის ჩატვირთვისთანავე ვიჭერთ.
 let deferred = null;
@@ -47,7 +48,7 @@ export default function InstallPrompt({ apk }) {
       </div>
       {mode === 'button' && <button type="button" className="add" onClick={install}>{t('დამატება')}</button>}
       {mode === 'apk' && <a className="add" href={apk} download>{t('ჩამოტვირთვა')}</a>}
-      <button type="button" className="close" onClick={close} aria-label={t('დახურვა')}>✕</button>
+      <button type="button" className="close" onClick={close} aria-label={t('დახურვა')}><Icon name="close" size={18} /></button>
     </aside>
   );
 }

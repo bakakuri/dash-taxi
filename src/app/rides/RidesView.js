@@ -7,6 +7,7 @@ import AccountForm from '@/components/AccountForm';
 import { useMe } from '@/lib/me';
 import { api, gel, stamp, usePoll } from '@/lib/client';
 import { useT } from '@/lib/i18n';
+import Icon from '@/components/Icon';
 
 const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 
@@ -73,9 +74,9 @@ export default function RidesView() {
       {rides?.map((r) => (
         <article className="job" key={r.id}>
           <div className="row"><h2>{r.from_label} → {r.to_label}</h2><b className="nowrap">{gel(r.price)}</b></div>
-          <p><b>🕑 {stamp(r.departs_at)}</b></p>
+          <p><b><Icon name="clock" size={16} /> {stamp(r.departs_at)}</b></p>
           <p className="meta">{r.driver} · {r.car}{r.rating ? ` · ★${r.rating}` : ''} · {r.left > 0 ? `${t('თავისუფალი ადგილი')}: ${r.left}` : t('ადგილები შევსებულია')}</p>
-          {r.comment && <p className="meta">💬 {r.comment}</p>}
+          {r.comment && <p className="meta"><Icon name="chat" size={15} /> {r.comment}</p>}
           {r.left > 0 && (open === r.id ? (me ? <Book ride={r} t={t} onFail={reload} account={me} /> : me === null && <AccountForm onDone={reloadMe} />)
             : <button type="button" className="btn" onClick={() => setOpen(r.id)}>{t('ადგილის დაჯავშნა')}</button>)}
         </article>

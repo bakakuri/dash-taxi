@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/client';
+import Icon from './Icon';
 
 export default function AddressField({ id, label, dot, value, onChoose, onFocus, onRemove, onPicked, onType, action, autoFocus, t }) {
   const [text, setText] = useState('');
@@ -41,7 +42,7 @@ export default function AddressField({ id, label, dot, value, onChoose, onFocus,
             autoFocus={autoFocus} onChange={(e) => type(e.target.value)} onFocus={(e) => { e.target.select(); onFocus?.(); }} />
         </span>
         {action}
-        {onRemove && <button type="button" className="remove" onClick={onRemove} aria-label={t('წაშლა')}>✕</button>}
+        {onRemove && <button type="button" className="remove" onClick={onRemove} aria-label={t('წაშლა')}><Icon name="close" size={18} /></button>}
       </label>
       {open && places.length > 0 && (
         <ul className="suggest">

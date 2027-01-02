@@ -9,7 +9,8 @@ export async function api(url, body) {
   if (!res.ok) throw Object.assign(new Error(data.error || 'ვერ მოხერხდა, სცადე თავიდან'), { status: res.status, data });
   return data;
 }
-export const gel = (tetri) => `${(tetri / 100).toFixed(2)} ₾`;
+// ფასი და ₾ სხვადასხვა ხაზზე არ უნდა გადავიდეს (შეუწყვეტელი ჰარი).
+export const gel = (tetri) => `${(tetri / 100).toFixed(2)}\u00a0₾`;
 
 // პერიოდული განახლება; შემდეგი მოთხოვნა მხოლოდ წინას დასრულების მერე.
 export function usePoll(url, ms = 3000) {

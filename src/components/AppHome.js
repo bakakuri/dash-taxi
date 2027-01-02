@@ -9,8 +9,9 @@ import InstallPrompt from '@/components/InstallPrompt';
 import { usePoll } from '@/lib/client';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
+import Icon from '@/components/Icon';
 
-const LINKS = [['/history', 'ჩემი შეკვეთები'], ['/rides', 'რეისები'], ['/prices', 'ფასები'], ['/terms', 'წესები და კონფიდენციალურობა']];
+const LINKS = [['/history', 'ჩემი შეკვეთები', 'list'], ['/rides', 'რეისები', 'route'], ['/prices', 'ფასები', 'tag'], ['/terms', 'წესები და კონფიდენციალურობა', 'file']];
 
 // ბმულები, რომლებიც მხოლოდ საიტზეა საჭირო (აპში არ ჩანს).
 function WebLinks() {
@@ -37,14 +38,14 @@ function Menu() {
   useEffect(() => { if (open) reload(); }, [open, reload]);
   return (
     <>
-      <button type="button" className="burger" onClick={() => setOpen(true)} aria-label={t('მენიუ')} aria-expanded={open}>☰</button>
+      <button type="button" className="burger" onClick={() => setOpen(true)} aria-label={t('მენიუ')} aria-expanded={open}><Icon name="menu" /></button>
       {open && (
         <div className="appmenu" onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
           <nav>
-            <div className="row"><Logo /><button type="button" className="shut" onClick={() => setOpen(false)} aria-label={t('დახურვა')}>✕</button></div>
-            <a href="/profile" className={me ? 'mecard' : ''}>{me ? <>{me.name}<small>ID {me.uid}</small></> : t('რეგისტრაცია / შესვლა')}</a>
-            {LINKS.map(([href, label]) => <a key={href} href={href}>{t(label)}</a>)}
-            {config?.dispatcher && <a href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}
+            <div className="row"><Logo /><button type="button" className="shut" onClick={() => setOpen(false)} aria-label={t('დახურვა')}><Icon name="close" size={18} /></button></div>
+            <a href="/profile" className={me ? 'mecard' : ''}><Icon name="user" size={20} /><span>{me ? <>{me.name}<small>ID {me.uid}</small></> : t('რეგისტრაცია / შესვლა')}</span></a>
+            {LINKS.map(([href, label, icon]) => <a key={href} href={href}><Icon name={icon} size={20} /><span>{t(label)}</span></a>)}
+            {config?.dispatcher && <a href={`tel:${config.dispatcher}`}><Icon name="headset" size={20} /><span>{t('დარეკე დისპეტჩერს')}</span></a>}
             <LangSwitch />
             <p className="meta">{t('გადახდა ნაღდი ანგარიშსწორებით, მძღოლთან.')}</p>
             <WebLinks />
@@ -74,7 +75,7 @@ export default function AppHome() {
         <Logo />
         <h1>{t('რეგისტრაცია')}</h1>
         <AccountForm onDone={reload} />
-        {config?.dispatcher && <a className="link" href={`tel:${config.dispatcher}`}>✆ {t('დარეკე დისპეტჩერს')}</a>}
+        {config?.dispatcher && <a className="btn ghost call" href={`tel:${config.dispatcher}`}><Icon name="headset" size={18} />{t('დარეკე დისპეტჩერს')}</a>}
         <WebLinks />
         <InstallPrompt apk="/dashtaxi.apk" />
       </main>

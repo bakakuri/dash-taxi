@@ -55,12 +55,15 @@ export default function PricesView({ tariffs, places, extra }) {
       })}
       <h2>{t('ტარიფები')}, ₾</h2>
       <p className="meta">{t('სხვა მისამართებზე ფასი ითვლება მანძილითა და დროით. ზუსტი ფასი ჩანს შეკვეთამდე.')}</p>
-      <div className="scroll"><table className="fares">
-        <thead><tr><th />{tariffs.map((x) => <th key={x.id}>{t(x.name)}</th>)}</tr></thead>
-        <tbody>{rows.map(([k, label, cell]) => (
-          <tr key={k}><th scope="row">{label}</th>{tariffs.map((x) => <td key={x.id}>{cell(x)}</td>)}</tr>
-        ))}</tbody>
-      </table></div>
+      <div className="farecards">
+        {tariffs.map((x) => (
+          <article className="farecard" key={x.id}>
+            <img src={`/img/${x.id}.webp`} alt="" />
+            <h3>{t(x.name)}</h3>
+            <dl>{rows.map(([k, label, cell]) => <div key={k}><dt>{label}</dt><dd>{cell(x)}</dd></div>)}</dl>
+          </article>
+        ))}
+      </div>
       {notes.map((n) => <p className="meta" key={n}>{n}</p>)}
       <a className="btn" href="/#order">{t('ტაქსის გამოძახება')}</a>
     </main>

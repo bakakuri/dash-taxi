@@ -47,7 +47,7 @@ button.atile:hover,button.alert:hover{outline:2px solid var(--yellow)}
 
 .asearch{width:100%;min-height:46px;border:0;border-radius:14px;background:#fff;box-shadow:var(--shadow);padding:8px 16px}
 .achips{display:flex;flex-wrap:wrap;gap:6px}
-.achips button{display:flex;flex:none;align-items:center;gap:6px;min-height:38px;padding:0 14px;border:0;border-radius:19px;background:#fff;box-shadow:var(--shadow);font-weight:700;font-size:14px}
+.achips button{display:flex;flex:none;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:0;border-radius:19px;background:#fff;box-shadow:var(--shadow);font-weight:700;font-size:14px}
 .achips button[aria-pressed=true]{background:var(--ink);color:#fff}
 .adates{display:flex;gap:10px}.adates label{flex:1;font-size:13px;color:var(--muted)}.adates input{background:#fff;min-height:44px;color:var(--ink)}
 
@@ -185,7 +185,7 @@ button.atile:hover,button.alert:hover{outline:2px solid var(--yellow)}
 .atabs button[aria-pressed=true]{background:var(--ink);color:#fff}
 .atabs button.off{text-decoration:line-through;opacity:.55}
 .atariff .row h3{margin:0;font-size:18px}
-.amain4{margin-top:10px}
+.amain4{margin-top:10px;align-items:start}
 .amain4 input{font-size:22px!important;min-height:52px!important}
 .afields small,.aplaces small{font-size:11px;color:var(--muted)}
 .afields label.changed input,.aprow label.changed input,.fold label.changed input{background:#fff3a6;box-shadow:inset 0 0 0 2px #e0b800}
@@ -264,6 +264,8 @@ button.aunsaved{width:100%;border:0;background:#fff3d6;color:#7a5200;font-weight
 @media(max-width:699px){
   .adm input:not([type=checkbox]),.adm select,.adm textarea,.adm .afields input{font-size:16px}
   .adm .atabs button{font-size:12px;letter-spacing:-.2px}
+  .adm .achips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 0 8px}
+  .asheet .achips,.aform .achips{flex-wrap:wrap;overflow:visible}
   .adm form.tariffrow>input[name=code],.adm form.tariffrow>input[name=name],.adm form.tariffrow>input[name=monthly_limit]{flex-basis:100%}
   .adm .afee{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:'name name act' 'plate plate act' 'sum fee act'}
 }

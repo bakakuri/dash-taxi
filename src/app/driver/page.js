@@ -18,7 +18,7 @@ import { api, gel, usePoll, stamp } from '@/lib/client';
 import { dueText } from '@/lib/due';
 import { meters, ARRIVE_M, inGeorgia } from '@/lib/nav';
 import './driver.css';
-import { extrasText } from '@/lib/extras';
+import Extras from '@/components/Extras';
 
 const Navigator = dynamic(() => import('@/components/Navigator'), { ssr: false });
 const Map = dynamic(() => import('@/components/DriverMap'), { ssr: false, loading: () => <div className="map" /> });
@@ -89,7 +89,7 @@ export default function DriverPage() {
         <p className="notice">{data.me.status === 'pending'
           ? 'განაცხადი განიხილება. დადასტურების შემდეგ შეძლებ შეკვეთების მიღებას.'
           : 'ანგარიში დაბლოკილია. დაუკავშირდი ადმინისტრატორს.'}</p>
-        {data.dispatcher && <a className="btn grey box" href={`tel:${data.dispatcher}`}>✆ დარეკვა</a>}
+        {data.dispatcher && <a className="btn grey box" href={`tel:${data.dispatcher}`}><Icon name="phone" size={18} /> დარეკვა</a>}
         {data.me.status === 'pending' && <div className="box"><h3>ატვირთე დოკუმენტები</h3><DriverDocs docs={data.docs} reload={reload} /></div>}
         <button className="link" onClick={async () => { await api('/api/driver/logout', {}).catch(() => {}); reload(); }}>გასვლა</button>
       </main>
@@ -102,8 +102,8 @@ function Info({ job }) {
   if (!job.scheduled_at && !job.stops?.length && !job.extras?.length) return null;
   return (
     <p className="note">
-      {job.extras?.length > 0 && <b>{extrasText(job.extras)} </b>}
-      {job.scheduled_at && <>🕑 {stamp(job.scheduled_at)} </>}
+      {job.extras?.length > 0 && <b><Extras list={job.extras} /> </b>}
+      {job.scheduled_at && <><Icon name="clock" size={15} /> {stamp(job.scheduled_at)} </>}
       {job.stops?.length > 0 && <>＋ {job.stops.length} გაჩერება: {job.stops.map((s) => s.label).join(' → ')}</>}
     </p>
   );
@@ -348,17 +348,17 @@ function DriverApp({ data, offline, reload }) {
       </div>
 
       <div className="drive-top">
-        <button className="round" onClick={() => setMenu(true)} aria-label="მენიუ">☰{data.support > 0 && <em className="unread">{data.support}</em>}</button>
+        <button className="round" onClick={() => setMenu(true)} aria-label="მენიუ"><Icon name="menu" />{data.support > 0 && <em className="unread">{data.support}</em>}</button>
         <button className="earn" onClick={() => setMenu(true)}><b>{gel(today.sum)}</b><small>დღეს · {today.count} მგზავრობა</small></button>
         <span className={`round state ${online ? 'on' : ''}`} title={online ? 'ხაზზე' : 'ხაზგარეშე'}>★ {rating?.toFixed(1) ?? '—'}</span>
       </div>
 
       <div className="drive-bottom">
         <div className="drive-tools">
-          {pickup && <button className="round" onClick={() => setView('overview')} aria-label="მთელი მარშრუტი">⤢</button>}
-          {!order && <button className="round" onClick={() => setGuide('search')} aria-label="ნავიგაცია">🧭</button>}
-          {pos && <button className="round" onClick={() => setAdding(true)} aria-label="მისამართის ჩაწერა">📍</button>}
-          <button className="round" onClick={() => setView('follow')} aria-label="ჩემი მდებარეობა">◎</button>
+          {pickup && <button className="round" onClick={() => setView('overview')} aria-label="მთელი მარშრუტი"><Icon name="overview" /></button>}
+          {!order && <button className="round" onClick={() => setGuide('search')} aria-label="ნავიგაცია"><Icon name="compass" /></button>}
+          {pos && <button className="round" onClick={() => setAdding(true)} aria-label="მისამართის ჩაწერა"><Icon name="pinAdd" /></button>}
+          <button className="round" onClick={() => setView('follow')} aria-label="ჩემი მდებარეობა"><Icon name="locate" /></button>
         </div>
         <section className="drive-sheet" ref={sheet}>
           {offline && <p className="banner" role="alert">კავშირი წყდება: {offline}</p>}
@@ -390,18 +390,18 @@ function DriverApp({ data, offline, reload }) {
               </div>
               <p className="address">{order.status === 'ongoing' ? order.to_label : order.from_label}</p>
               <Info job={order} />
-              {order.status === 'arrived' && order.arrived_far && <p className="note">📍 შორიდან მონიშნე: ლოდინი და საფასური ამ შეკვეთაზე არ ირიცხება.</p>}
+              {order.status === 'arrived' && order.arrived_far && <p className="note"><Icon name="pin" size={15} /> შორიდან მონიშნე: ლოდინი და საფასური ამ შეკვეთაზე არ ირიცხება.</p>}
               {order.status === 'arrived' && !order.arrived_far && order.kind !== 'hourly' && wait.perMin > 0 && (
-                <p className="note">⏱ ლოდინი {mmss(Math.max(0, order.waited))} · უფასო {wait.free} წთ
+                <p className="note"><Icon name="timer" size={15} /> ლოდინი {mmss(Math.max(0, order.waited))} · უფასო {wait.free} წთ
                   {order.waited > wait.free * 60 && <> · <b>+{gel(Math.ceil(order.waited / 60 - wait.free) * wait.perMin)}</b></>}</p>
               )}
               {order.wait_fee > 0 && <p className="note">ფასში შედის ლოდინი: {gel(order.wait_fee)}</p>}
               {order.debt > 0 && <p className="note">ფასში შედის წინა გაუქმების საფასური: {gel(order.debt)}</p>}
-              {next && <p className="note">⏭ შემდეგი: {next.from_label} · {gel(next.price)} <button className="link" onClick={() => confirm('უარი შემდეგ შეკვეთაზე?') && answer(next.id, 'release')}>უარი</button></p>}
+              {next && <p className="note"><Icon name="next" size={15} /> შემდეგი: {next.from_label} · {gel(next.price)} <button className="link" onClick={() => confirm('უარი შემდეგ შეკვეთაზე?') && answer(next.id, 'release')}>უარი</button></p>}
               {guide !== 'order' && offerCard}
               <PersonCard small name={order.customer_name} note={order.passenger ? `★ ${order.passenger}` : ''} sub={`ID ${order.uid}`} />
-              {order.details.recipient && <p className="note">📦 {order.details.item} · მიმღები: {order.details.recipient}, <a href={`tel:${order.details.recipientPhone}`}>{order.details.recipientPhone}</a></p>}
-              {order.comment && <p className="note">💬 {order.comment}</p>}
+              {order.details.recipient && <p className="note"><Icon name="box" size={15} /> {order.details.item} · მიმღები: {order.details.recipient}, <a href={`tel:${order.details.recipientPhone}`}>{order.details.recipientPhone}</a></p>}
+              {order.comment && <p className="note"><Icon name="chat" size={15} /> {order.comment}</p>}
               <div className="actions">
                 {target && <button onClick={() => setGuide('order')}><i><Icon name="navigate" /></i>ნავიგატორი</button>}
                 <a href={`tel:${order.customer_phone}`}><i><Icon name="phone" /></i>{order.customer_name}{order.passenger ? ` ★${order.passenger}` : ''}</a>
@@ -431,7 +431,7 @@ function DriverApp({ data, offline, reload }) {
               <h2>მოსაკრებელი გადასახდელია</h2>
               <p className="price">{gel(overdue)}</p>
               <p className="meta">გადაუხადე ადმინისტრატორს. დადასტურების შემდეგ ხაზზე ჩაირთვები.</p>
-              {dispatcher && <a className="btn accept" href={`tel:${dispatcher}`}>✆ დარეკვა</a>}
+              {dispatcher && <a className="btn accept" href={`tel:${dispatcher}`}><Icon name="phone" /> დარეკვა</a>}
             </div>
           ) : (
             <div className="center-text">
@@ -461,7 +461,7 @@ function DriverApp({ data, offline, reload }) {
       {menu && (
         <div className="drawer" onClick={() => setMenu(false)}>
           <aside onClick={(e) => e.stopPropagation()}>
-            <button className="round" onClick={() => setMenu(false)} aria-label="დახურვა">✕</button>
+            <button className="round" onClick={() => setMenu(false)} aria-label="დახურვა"><Icon name="close" /></button>
             <h2>{me.name}{me.vip && <> <span className="tag vip">VIP</span></>}</h2>
             <p className="meta">{me.car} · {me.plate} · {CLASSES.find(([v]) => v === me.class)?.[1]}</p>
             <div className="tiles">
@@ -476,11 +476,11 @@ function DriverApp({ data, offline, reload }) {
             </div>
             {balance < 0 && <p className="note">გადასახდელი მოსაკრებელი: <b>{gel(-balance)}</b>
               {overdue > 0 ? ' · ვადა გასულია' : ` · ვადა: ${dueText(payDay, payHour)}`}</p>}
-            <details><summary>ნამუშევარი</summary><Earnings url="/api/driver/earnings" /></details>
-            <details onToggle={(e) => setRides(e.target.open)}><summary>ქალაქთაშორისი რეისები</summary>{rides && <DriverRides />}</details>
-            <details onToggle={(e) => setHelp(e.target.open)}><summary>საჩივრები და დისპეტჩერი{data.support > 0 && <em className="badge">{data.support}</em>}</summary>{help && <DriverSupport version={data.support} />}</details>
-            <details><summary>დოკუმენტები ({docs.length}/4)</summary><DriverDocs docs={docs} reload={reload} /></details>
-            <details><summary>პაროლის შეცვლა</summary>
+            <details><summary><Icon name="chart" size={20} />ნამუშევარი</summary><Earnings url="/api/driver/earnings" /></details>
+            <details onToggle={(e) => setRides(e.target.open)}><summary><Icon name="route" size={20} />ქალაქთაშორისი რეისები</summary>{rides && <DriverRides />}</details>
+            <details onToggle={(e) => setHelp(e.target.open)}><summary><Icon name="headset" size={20} />საჩივრები და დისპეტჩერი{data.support > 0 && <em className="badge">{data.support}</em>}</summary>{help && <DriverSupport version={data.support} />}</details>
+            <details><summary><Icon name="file" size={20} />დოკუმენტები ({docs.length}/4)</summary><DriverDocs docs={docs} reload={reload} /></details>
+            <details><summary><Icon name="lock" size={20} />პაროლის შეცვლა</summary>
               <form className="box" onSubmit={changePassword}>
                 <input type="password" name="old" placeholder="ძველი პაროლი" aria-label="ძველი პაროლი" autoComplete="current-password" required />
                 <input type="password" name="password" placeholder="ახალი პაროლი (მინ. 8)" aria-label="ახალი პაროლი" autoComplete="new-password" minLength={8} required />
@@ -495,7 +495,7 @@ function DriverApp({ data, offline, reload }) {
               ))}</ul>
             )}
             <AppLink href="/dashtaxi-driver.apk" />
-            <button className="link" onClick={logout} disabled={!!order}>ანგარიშიდან გასვლა</button>
+            <button className="btn ghost" onClick={logout} disabled={!!order}><Icon name="logout" size={18} /> ანგარიშიდან გასვლა</button>
           </aside>
         </div>
       )}

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { dueText } from '@/lib/due';
 import { gel, usePoll } from '@/lib/client';
 import { LEDGER, Chips, Empty, Loading, Money, download } from './ui';
+import Icon from '@/components/Icon';
 
 const PERIODS = [['today', 'დღეს'], ['yesterday', 'გუშინ'], ['week', '7 დღე'], ['month', 'ამ თვეში']];
 
@@ -54,8 +55,8 @@ export default function Finance({ go, version }) {
         </>
       )}
       <div className="row"><h2>ბოლო ოპერაციები</h2>
-        {f.entries.length > 0 && <button className="link" onClick={() => download('ledger.csv', ['დრო', 'მძღოლი', 'სახე', 'თანხა ₾', 'შენიშვნა'],
-          f.entries.map((e) => [e.at, e.name, LEDGER[e.kind] ?? e.kind, (e.amount / 100).toFixed(2), e.note]))}>⬇ CSV</button>}</div>
+        {f.entries.length > 0 && <button className="abtn" onClick={() => download('ledger.csv', ['დრო', 'მძღოლი', 'სახე', 'თანხა ₾', 'შენიშვნა'],
+          f.entries.map((e) => [e.at, e.name, LEDGER[e.kind] ?? e.kind, (e.amount / 100).toFixed(2), e.note]))}><Icon name="download" size={16} /> CSV</button>}</div>
       <div className="acard">
         {f.entries.length === 0 && <Empty>ჯერ არ არის.</Empty>}
         {f.entries.map((e) => <div className="akv" key={e.id}><span>{e.at} · {e.name}<br />{LEDGER[e.kind] ?? e.kind}</span><span><Money value={e.amount} signed /></span></div>)}
@@ -69,7 +70,7 @@ export function Reports() {
   if (!data) return <Loading />;
   const table = (title, file, head, rows) => (
     <div className="acard">
-      <div className="row"><h3>{title}</h3><button className="link" onClick={() => download(file, head, rows)}>⬇ ჩამოტვირთვა (CSV)</button></div>
+      <div className="row"><h3>{title}</h3><button className="abtn" onClick={() => download(file, head, rows)}><Icon name="download" size={16} />CSV</button></div>
       <div className="scroll"><table>
         <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c}</td>)}</tr>)}</tbody>

@@ -8,7 +8,7 @@ import Chat from '@/components/Chat';
 import PushButton from '@/components/PushButton';
 import { api, gel, usePoll, stamp } from '@/lib/client';
 import { useT } from '@/lib/i18n';
-import { extrasText } from '@/lib/extras';
+import Extras from '@/components/Extras';
 
 const Map = dynamic(() => import('@/components/Map'), { ssr: false, loading: () => <div className="map" /> });
 const TITLES = {
@@ -45,7 +45,7 @@ export default function OrderPage({ params }) {
     try { await api(`/api/orders/${token}/${action}`, body); } catch (e) { setProblem(e.message); }
     reload();
   };
-  if (!o) return <main className="center"><Logo /><p>{t(error ? error.message : 'იტვირთება…')}</p></main>;
+  if (!o) return <main className="center"><Logo /><p>{t(error ? error.message : 'იტვირთება…')}</p>{error && <a className="btn box" href="/">{t('მთავარ გვერდზე')}</a>}</main>;
 
   const hourly = o.kind === 'hourly';
   const from = { lat: o.from_lat, lon: o.from_lon }, to = hourly ? null : { lat: o.to_lat, lon: o.to_lon };
@@ -95,12 +95,12 @@ export default function OrderPage({ params }) {
           <h1 role="status">{o.eta ? t('მძღოლი მოვა ~{n} წუთში').replace('{n}', o.eta) : t(TITLES[o.status])}</h1>
           <Progress status={o.status} />
         </header>
-        {answers > 0 && <button type="button" className="btn" onClick={() => setThread(o.support.find((r) => r.unread).id)}>✉ {t('დისპეტჩერმა გიპასუხა')}</button>}
+        {answers > 0 && <button type="button" className="btn" onClick={() => setThread(o.support.find((r) => r.unread).id)}><Icon name="mail" size={18} /> {t('დისპეტჩერმა გიპასუხა')}</button>}
         {o.status === 'assigned' && o.queued && <p className="tnote">{t('მძღოლი ასრულებს წინა მგზავრობას და მოვა შენთან.')}</p>}
         {o.cancelled_by === 'noshow' && <p className="tnote">{t('მძღოლი მოვიდა, მაგრამ მგზავრი არ გამოცხადდა.')}</p>}
-        {o.wait && <p className="tnote warn"><b>⏱ {mmss(o.wait.waited)}</b> · {t('უფასო ლოდინი')} {o.wait.free} {t('წთ')} · {t('შემდეგ')} {gel(o.wait.perMin)}/{t('წთ')}
+        {o.wait && <p className="tnote warn"><b><Icon name="timer" size={15} /> {mmss(o.wait.waited)}</b> · {t('უფასო ლოდინი')} {o.wait.free} {t('წთ')} · {t('შემდეგ')} {gel(o.wait.perMin)}/{t('წთ')}
           {o.wait.waited > o.wait.free * 60 && <> · <b>+{gel(Math.ceil(o.wait.waited / 60 - o.wait.free) * o.wait.perMin)}</b></>}</p>}
-        {o.scheduled_at && !done && <p className="tnote"><b>🕑 {stamp(o.scheduled_at)}</b></p>}
+        {o.scheduled_at && !done && <p className="tnote"><b><Icon name="clock" size={15} /> {stamp(o.scheduled_at)}</b></p>}
         {o.status === 'searching' && <div className="radar" aria-hidden="true"><img src="/img/eco.webp" alt="" /></div>}
         {o.status === 'completed' && <p className="tfare">{gel(o.price)}</p>}
         {o.driver_name && !['cancelled', 'expired'].includes(o.status) && (
@@ -125,11 +125,11 @@ export default function OrderPage({ params }) {
           <span>{t(o.tariff_name)} · {t(o.invoice ? 'ინვოისით' : 'ნაღდი')}</span>
           <b>{gel(o.price)}</b>
         </RouteCard>
-        {o.extras?.length > 0 && !done && <p className="tnote">{extrasText(o.extras, t)}</p>}
-        {o.comment && !done && <p className="tnote">💬 {o.comment}</p>}
+        {o.extras?.length > 0 && !done && <p className="tnote"><Extras list={o.extras} t={t} /></p>}
+        {o.comment && !done && <p className="tnote"><Icon name="chat" size={15} /> {o.comment}</p>}
         {cancellable && <PushButton target={{ order: token }} id={`order_${token}`} lang={lang} t={t} />}
         {done && <div className="two">
-          <a className="btn" href={`/?repeat=${token}#order`}>↻ {t('გაიმეორე შეკვეთა')}</a>
+          <a className="btn" href={`/?repeat=${token}#order`}><Icon name="repeat" size={18} />{t('გამეორება')}</a>
           <a className="btn grey" href="/">{t('ახალი შეკვეთა')}</a>
         </div>}
         <div className="tpills">

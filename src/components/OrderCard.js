@@ -8,6 +8,7 @@ import { useMe } from '@/lib/me';
 import { EXTRAS } from '@/lib/extras';
 import AddressField from './AddressField';
 import PlaceSheet, { PLACE_KEYS } from './PlaceSheet';
+import Icon from './Icon';
 
 const Map = dynamic(() => import('./Map'), { ssr: false, loading: () => <div className="map" /> });
 const CARS = { eco: '/img/eco.webp', comfort: '/img/comfort.webp', business: '/img/business.webp', van: '/img/van.webp' };
@@ -237,9 +238,9 @@ export default function OrderSection({ children }) {
   const quickChips = mine && (
     <>
       {PLACE_KEYS.map(([k, icon, name]) => (mine[k]
-        ? <button type="button" key={k} onClick={() => pickPlace(mine[k])}>{icon} {t(name)}</button>
-        : <button type="button" key={k} className="add" onClick={() => setPlacing(k)}>+ {icon} {t(name)}</button>))}
-      {recent.map((p) => <button type="button" key={p.label} className="recent" onClick={() => pickPlace(p)}>🕑 {p.label}</button>)}
+        ? <button type="button" key={k} onClick={() => pickPlace(mine[k])}><Icon name={icon} size={16} />{t(name)}</button>
+        : <button type="button" key={k} className="add" onClick={() => setPlacing(k)}>+ <Icon name={icon} size={16} />{t(name)}</button>))}
+      {recent.map((p) => <button type="button" key={p.label} className="recent" onClick={() => pickPlace(p)}><Icon name="clock" size={16} /><span>{p.label}</span></button>)}
     </>
   );
   // სრული სია (აკრეფისას და კომპიუტერზე): ჩემი, ★ შენახული და ადმინის ადგილები.
@@ -251,7 +252,7 @@ export default function OrderSection({ children }) {
           {saved.map((p) => (
             <span key={p.name} className="chipgroup">
               <button type="button" onClick={() => { assign(active, p); closeSearch(); }}>★ {p.name}</button>
-              <button type="button" onClick={() => forget(p.name)} aria-label={`${t('წაშლა')}: ${p.name}`}>✕</button>
+              <button type="button" onClick={() => forget(p.name)} aria-label={`${t('წაშლა')}: ${p.name}`}><Icon name="close" size={14} /></button>
             </span>
           ))}
           {!hourly && chips.map((p) => <button type="button" key={p.id} onClick={() => { setTo({ lat: p.lat, lon: p.lon, label: p.name }); closeSearch(); }}>{p.name}</button>)}
@@ -262,8 +263,8 @@ export default function OrderSection({ children }) {
   const toggle = (id) => setExtras((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   const extraRow = kind !== 'delivery' && (
     <div className="chips extras" role="group" aria-label={t('ნიშნები მძღოლისთვის')}>
-      {EXTRAS.map(([id, icon, label]) => (
-        <button type="button" key={id} aria-pressed={extras.includes(id)} onClick={() => toggle(id)}>{icon} {t(label)}</button>
+      {EXTRAS.map(([id, , label, icon]) => (
+        <button type="button" key={id} aria-pressed={extras.includes(id)} onClick={() => toggle(id)}><Icon name={icon} size={16} />{t(label)}</button>
       ))}
     </div>
   );
@@ -326,13 +327,13 @@ export default function OrderSection({ children }) {
       <div className="appmap">{map}{children}</div>
       <form className="appsheet" onSubmit={submit} onKeyDown={(e) => e.key === 'Enter' && e.target.tagName === 'INPUT' && e.preventDefault()}>
         <div className="appbody">
-          {search && <button type="button" className="link onmap" onClick={closeSearch}>← {t('რუკაზე არჩევა')}</button>}
+          {search && <button type="button" className="link onmap" onClick={closeSearch}><Icon name="back" size={16} /> {t('რუკაზე არჩევა')}</button>}
           {!search && running && <a className="resume" href={`/order/${last}`}>{t('ბოლო შეკვეთის ნახვა')} →</a>}
           {!search && !ready && services}
           <AddressField t={t} id="from" label={t('საიდან')} dot="" value={from} onChoose={setFrom} onType={stopGps}
             onPicked={() => { stopGps(); closeSearch(); }} onFocus={focus('from')}
             action={<button type="button" className="gps" onMouseDown={(e) => e.preventDefault()}
-              onClick={() => { closeSearch(); followGps(true); }} aria-label={t('ჩემი მდებარეობა')}>◎</button>} />
+              onClick={() => { closeSearch(); followGps(true); }} aria-label={t('ჩემი მდებარეობა')}><Icon name="locate" /></button>} />
           {!search && weak && <p className="meta">{t('GPS სუსტია, შეამოწმე მისამართი')}</p>}
           {!hourly && stops.map((s) => (
             <AddressField t={t} key={s.id} id={s.id} label={t('გაჩერება')} dot="mid" value={s.point} autoFocus={s.id === newStop}
@@ -340,8 +341,8 @@ export default function OrderSection({ children }) {
               onRemove={() => { setStops((list) => list.filter((x) => x.id !== s.id)); setActive('to'); closeSearch(); }} />
           ))}
           {!search && <div className="pills">
-            {!hourly && stops.length < 3 && <button type="button" className="pill" onClick={addStop}>+ {t('გაჩერება')}</button>}
-            <button type="button" className={`pill${when ? ' on' : ''}`} onClick={() => setPickWhen(true)}>🕑 {when || t('მოგვიანებით')}</button>
+            {!hourly && stops.length < 3 && <button type="button" className="pill" onClick={addStop}><Icon name="plus" size={16} />{t('გაჩერება')}</button>}
+            <button type="button" className={`pill${when ? ' on' : ''}`} onClick={() => setPickWhen(true)}><Icon name="clock" size={16} />{when || t('მოგვიანებით')}</button>
           </div>}
           {!hourly && <AddressField t={t} id="to" label={t('სად')} dot="gold" value={to} onChoose={setTo} onPicked={closeSearch} onFocus={focus('to')} />}
           {(search || wide) ? chipRow : !hourly && !to && quickChips && <div className="chips">{quickChips}</div>}
@@ -355,7 +356,7 @@ export default function OrderSection({ children }) {
                 {near && (near.eta ? `${t('უახლოესი მანქანა')} ~${near.eta} ${t('წთ')}` : t('თავისუფალი მანქანა ახლოს ჯერ არ ჩანს'))}
               </p>
               {current?.surge > 1 && <p className="meta"><b>{t('პიკის საათი')} ×{Number(current.surge.toFixed(2))}</b></p>}
-              {current?.night > 0 && <p className="meta"><b>🌙 {t('ღამის ნამატი')} +{gel(current.night)}</b></p>}
+              {current?.night > 0 && <p className="meta"><b><Icon name="moon" size={15} /> {t('ღამის ნამატი')} +{gel(current.night)}</b></p>}
               {debt > 0 && <p className="error">{t('წინა გაუქმების საფასური')}: +{gel(debt)}</p>}
               {deliveryFields}
             </>}
@@ -370,7 +371,7 @@ export default function OrderSection({ children }) {
                 : `${t('შეკვეთა')}${ready && current?.price != null ? ` · ${gel(current.price + debt)}` : ''}`}
             </button>
             <button type="button" className={`moreopt${form.comment || form.promo || form.companyCode ? ' on' : ''}`}
-              onClick={() => setOptions(true)} aria-label={t('დამატებით')}>⋯</button>
+              onClick={() => setOptions(true)} aria-label={t('დამატებით')}><Icon name="dots" size={24} /></button>
           </div>
         </div>}
       </form>

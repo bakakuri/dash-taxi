@@ -3,8 +3,10 @@ import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, gel, stamp, usePoll } from '@/lib/client';
 import { CAN_SERVE, PARTS } from '@/lib/pricing';
-import { EXTRAS, extrasText } from '@/lib/extras';
+import { EXTRAS } from '@/lib/extras';
+import Extras from '@/components/Extras';
 import { STATUS, CLASSES, KINDS, LEDGER, ACTIVE, Ico, Tag, Trip, Kv, Chips, Sheet, Empty, Loading, Money, formData, download } from './ui';
+import Icon from '@/components/Icon';
 
 export const AdminMap = dynamic(() => import('@/components/AdminMap'), { ssr: false, loading: () => <div className="map" /> });
 
@@ -32,9 +34,9 @@ export function OrderCard({ o, go, children }) {
       <button className="aplain" onClick={() => go(`orders/${o.id}`)}>
         <span className="row"><span><b>№{o.id}</b> <small>{stamp(o.created_at)}</small></span><Tag status={o.status} /></span>
         <Trip from={o.from_label} to={o.to_label} stops={o.stops} />
-        {o.scheduled_at && <small>🕑 {stamp(o.scheduled_at)}</small>}
-        {o.extras?.length > 0 && <small>{extrasText(o.extras)}</small>}
-        {o.comment && <small>💬 {o.comment}</small>}
+        {o.scheduled_at && <small><Icon name="clock" size={14} /> {stamp(o.scheduled_at)}</small>}
+        {o.extras?.length > 0 && <small><Extras list={o.extras} /></small>}
+        {o.comment && <small><Icon name="chat" size={14} /> {o.comment}</small>}
         <span className="row"><small>{o.kind !== 'taxi' && <b>{KINDS[o.kind]} · </b>}{o.customer_name} · ID {o.uid} · {o.customer_phone}</small><b>{gel(o.price)}</b></span>
         <small>{o.driver_name ? `მძღოლი: ${o.driver_name}${o.queued && o.status === 'assigned' ? ' (შემდეგი რიგში)' : ''}`
           : o.status === 'searching' ? (o.offered_name ? `ეთავაზება: ${o.offered_name}` : 'თავისუფალ მძღოლს ველოდებით') : ''}
@@ -80,7 +82,7 @@ function History({ state, find, go, version }) {
         <>
           <div className="row">
             <span className="meta">სულ {data.total.count} · შესრულდა {data.total.completed}{data.total.turnover != null && ` · ბრუნვა ${gel(data.total.turnover)}`}</span>
-            {data.total.count > 0 && <button className="link" onClick={csv}>⬇ CSV</button>}
+            {data.total.count > 0 && <button className="abtn" onClick={csv}><Icon name="download" size={16} /> CSV</button>}
           </div>
           {data.orders.length === 0 && <Empty>ასეთი შეკვეთა არ არის.</Empty>}
           <div className="alist">{data.orders.map((o) => <OrderCard key={o.id} o={o} go={go} />)}</div>
@@ -141,7 +143,7 @@ export function OrderSheet({ id, data, config, admin, save, go, close, notify, r
       <div className="acard">
         <Trip from={o.from_label} to={o.to_label} stops={o.stops} />
         {o.scheduled_at && <Kv k="დანიშნული დრო">{stamp(o.scheduled_at)}</Kv>}
-        {o.extras?.length > 0 && <Kv k="ნიშნები">{extrasText(o.extras)}</Kv>}
+        {o.extras?.length > 0 && <Kv k="ნიშნები"><Extras list={o.extras} /></Kv>}
         {o.comment && <Kv k="კომენტარი">{o.comment}</Kv>}
         {o.details.recipient && <Kv k="მიწოდება">{o.details.item} · {o.details.recipient} <a href={`tel:${o.details.recipientPhone}`}>{o.details.recipientPhone}</a></Kv>}
       </div>
@@ -313,9 +315,9 @@ export function NewOrder({ config, data, save, go, prefill, notify }) {
           })}
         </select>
         <div className="achips" role="group" aria-label="ნიშნები მძღოლისთვის">
-          {EXTRAS.map(([id, icon, label]) => (
+          {EXTRAS.map(([id, , label, icon]) => (
             <button type="button" key={id} aria-pressed={extras.includes(id)}
-              onClick={() => setExtras((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))}>{icon} {label}</button>
+              onClick={() => setExtras((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))}><Icon name={icon} size={16} />{label}</button>
           ))}
         </div>
         <input name="comment" placeholder="კომენტარი" aria-label="კომენტარი" />

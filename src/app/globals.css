@@ -30,17 +30,18 @@ button{cursor:pointer}
 .suggest button{width:100%;min-height:44px;text-align:start;background:none;border:0;border-radius:8px;padding:6px 10px}.suggest button:hover{background:var(--soft)}
 .tariffs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .tariffs button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;background:var(--soft);border:2px solid transparent;border-radius:14px;transition:transform .2s,background .2s}
-.tariffs button:hover{transform:translateY(-3px)}
+@media(hover:hover){.tariffs button:hover{transform:translateY(-3px)}}
+.tariffs button:active{transform:scale(.96)}
 .tariffs button[aria-pressed=true]{background:#fff6c2;border-color:var(--ink)}
 .tariffs button[aria-pressed=true] img{animation:drive .6s ease-out}
 .tariffs img{width:100%;max-width:84px;aspect-ratio:3/1;object-fit:contain}
 .tariffs b{font-size:12px}.tariffs span{font-size:13px}.tariffs s{font-size:11px;color:var(--muted)}
-.services{display:flex;flex-wrap:wrap;gap:6px}.services button,.chips button{flex:none;border:0;border-radius:20px;background:var(--soft);padding:6px 12px;font-size:13px;font-weight:700}
+.services{display:flex;flex-wrap:wrap;gap:6px}.services button,.chips button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border:0;border-radius:20px;background:var(--soft);padding:0 12px;font-size:13px;font-weight:700}
 .services button[aria-pressed=true]{background:var(--ink);color:#fff}
 .tools{display:flex;flex-wrap:wrap;gap:0 14px}.tools .link{font-size:14px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}.chips button{font-weight:500}
-.chipgroup{display:flex;flex:none}.chipgroup button:first-child{border-radius:20px 0 0 20px}.chipgroup button:last-child{border-radius:0 20px 20px 0;padding-inline:8px}
-.remove{border:0;background:none;width:36px;height:36px;flex:none}
+.chipgroup{display:flex;flex:none}.chipgroup button:first-child{border-radius:20px 0 0 20px}.chipgroup button:last-child{border-radius:0 20px 20px 0;padding-inline:12px}
+.remove{border:0;background:none;width:40px;height:40px;flex:none;display:grid;place-items:center}
 .labelled{display:block;font-size:14px;color:var(--muted)}.labelled input,.labelled select{color:var(--ink);margin-top:2px}
 .dot.mid{border-color:var(--muted)}
 .lang{width:auto;flex:none;min-height:40px;padding:4px 8px}
@@ -123,7 +124,7 @@ td button{min-height:36px;border:0;border-radius:10px;background:var(--soft);pad
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01s!important;animation-iteration-count:1!important;transition:none!important}}
 
 @media(max-width:420px){.band h2,.drivers h2{font-size:28px}.stats span{font-size:12px}.stats div{padding:12px}}
-@media(max-width:700px){.top .dark{display:none}.top nav{order:3;flex-basis:100%;font-size:14px}.top{justify-content:space-between}}
+@media(max-width:700px){.top .dark{display:none}.top nav{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:10px;font-size:12.5px;white-space:nowrap}.top nav a{padding:9px 0}.top{justify-content:space-between}}
 .docs{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .docs label{display:block;border:2px dashed #c9c8c4;border-radius:14px;padding:10px 14px;cursor:pointer;text-align:start;position:relative}
 .docs label.done{border-style:solid;border-color:#1a9b4a;background:#eef8f1}
@@ -151,14 +152,19 @@ td select{min-height:36px;width:auto}
 /* რეისები, საჩივარი, ინსტალაციის შეთავაზება */
 .book{display:flex;flex-direction:column;gap:8px;margin-top:8px}
 .nowrap{white-space:nowrap;flex:none}
-.fares{min-width:0;table-layout:fixed}.fares th:first-child{width:28%}.fares th,.fares td{padding:8px 2px;font-size:12px}.fares td{white-space:nowrap}.fares thead th{font-size:9.5px;font-weight:600;letter-spacing:-.3px;padding-inline:1px;vertical-align:bottom;overflow-wrap:anywhere}
+.farecards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.farecard{background:var(--soft);border-radius:18px;padding:10px 12px}
+.farecard img{display:block;width:100%;max-width:150px;aspect-ratio:3/1;object-fit:contain;margin:0 auto}
+.farecard h3{margin:4px 0 6px;font-size:15px;text-align:center}
+.farecard dl{margin:0}.farecard dl div{display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:5px 0;border-top:1px solid #e2e0d9;font-size:12px;line-height:1.35}
+.farecard dt{color:var(--muted);font-size:12px}.farecard dd{margin:0;font-weight:700;font-size:13px;white-space:nowrap}
 textarea{width:100%;border:2px solid transparent;border-radius:14px;background:var(--soft);padding:10px 14px;font:inherit;color:inherit;resize:vertical}
 textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
-.install{position:fixed;z-index:1000;left:12px;right:12px;bottom:12px;max-width:520px;margin:0 auto;display:flex;gap:12px;align-items:center;background:var(--ink);color:#fff;border-radius:18px;padding:12px;box-shadow:0 12px 30px rgba(0,0,0,.35);animation:rise .5s ease-out both}
-.install img{width:44px;height:44px;border-radius:12px}.install div{flex:1;min-width:0}.install small{display:block;color:#d5d5da;line-height:1.35}
+.install{position:fixed;z-index:1000;left:12px;right:12px;bottom:12px;max-width:520px;margin:0 auto;display:flex;gap:8px;align-items:center;background:var(--ink);color:#fff;border-radius:18px;padding:10px;box-shadow:0 12px 30px rgba(0,0,0,.35);animation:rise .5s ease-out both}
+.install img{width:40px;height:40px;border-radius:12px}.install b{display:block;font-size:14px;line-height:1.3}.install div{flex:1;min-width:0}.install small{display:block;color:#d5d5da;line-height:1.35}
 .install a.add{text-decoration:none}
-.install .add{flex:none;border:0;border-radius:12px;background:var(--yellow);color:var(--ink);font-weight:700;padding:10px 14px}
-.install .close{flex:none;border:0;background:none;color:#fff;width:32px;height:32px}
+.install .add{flex:none;border:0;border-radius:12px;background:var(--yellow);color:var(--ink);font-weight:700;font-size:13px;padding:10px 12px}
+.install .close{flex:none;display:grid;place-items:center;border:0;background:none;color:#fff;width:32px;height:40px}
 .cardlink{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 @media(max-width:700px){.top nav a[href^="#"]{display:none}}
 @media(min-width:900px){.tabs{flex-wrap:wrap}}
@@ -177,7 +183,7 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .appsheet .field input:focus-visible{outline:none}.appsheet .field label:focus-within{box-shadow:inset 0 0 0 2px var(--ink)}
 .appsheet .field label{padding:4px 14px}.appsheet input{min-height:44px}.appsheet .field input{min-height:28px}
 .appsheet .chips{flex:none;scrollbar-width:none}
-.burger{position:absolute;z-index:600;width:48px;height:48px;border:0;border-radius:50%;background:#fff;box-shadow:0 4px 14px rgba(23,23,26,.22);font-size:22px;display:grid;place-items:center}
+.burger{position:absolute;z-index:600;width:48px;height:48px;border:0;border-radius:50%;background:#fff;box-shadow:0 4px 14px rgba(23,23,26,.22);display:grid;place-items:center}
 .burger{left:12px;top:12px}
 .onmap{align-self:flex-start;text-decoration:none;font-weight:700}
 /* მისამართის აკრეფა: პანელი მთელ ეკრანზე, სია ველის ქვემოთ. */
@@ -187,9 +193,9 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .searching .suggest{position:static;box-shadow:none;padding:4px 0}
 .appmenu{position:fixed;inset:0;z-index:900;background:rgba(23,23,26,.45)}
 .appmenu nav{width:min(300px,82%);height:100%;overflow:auto;background:#fff;padding:16px;display:flex;flex-direction:column;gap:4px}
-.appmenu nav>a:not(.logo){padding:12px 0;font-weight:700;font-size:17px;text-decoration:none;border-bottom:1px solid #eceae4}
+.appmenu nav>a:not(.logo){display:flex;align-items:center;gap:14px;min-height:52px;padding:8px 0;font-weight:700;font-size:16px;line-height:1.35;text-decoration:none;border-bottom:1px solid #eceae4}
 .appmenu .lang{margin-top:12px;align-self:flex-start}
-.appmenu .shut{border:0;background:var(--soft);width:40px;height:40px;border-radius:50%}
+.appmenu .shut{display:grid;place-items:center;border:0;background:var(--soft);width:44px;height:44px;border-radius:50%}
 .appmenu .row{margin-bottom:8px}
 /* შეკვეთის გვერდი აპში: ლოგოსა და ენის ზოლი ზედმეტია. */
 /* მგზავრის ანგარიში. */
@@ -199,19 +205,19 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 .myplaces button{display:flex;flex-direction:column;gap:2px;text-align:start;border:0;border-radius:14px;background:var(--soft);padding:10px 14px;font:inherit;color:inherit}
 .myplaces small{color:var(--muted);overflow-wrap:anywhere}
 .chips button.add{background:none;box-shadow:inset 0 0 0 1.5px #cfccc4;color:var(--muted)}
-.chips button.recent{max-width:200px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.chips button.recent{max-width:200px}.chips button.recent span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .extras button[aria-pressed=true]{background:var(--ink);color:#fff}
 .placesheet .suggest{position:static;box-shadow:none;padding:4px 0}
 .placesheet .pill.here{height:auto;min-height:38px;padding:8px 14px;text-align:start}
 .job .link-card{display:flex;flex-direction:column;gap:4px}.job .link-card .meta{margin:0}
 .job .link-card .row>.meta:first-child{flex:none;white-space:nowrap}.job .link-card .tag{min-width:0;white-space:normal;text-align:end;font-size:13px}.job .link-card strong{flex:none}
 .appmenu nav>a.mecard small{display:block;font-size:13px;font-weight:500;color:var(--muted)}
-.gps{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:#fff;font-size:20px;display:grid;place-items:center}
+.gps{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:#fff;display:grid;place-items:center}
 .pills{display:flex;flex-wrap:wrap;gap:8px}
-.pill{min-height:38px;border:0;border-radius:20px;background:var(--soft);padding:0 16px;font-size:14px;font-weight:700}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;border:0;border-radius:20px;background:var(--soft);padding:0 16px;font-size:14px;font-weight:700}
 .pill.on{background:var(--ink);color:#fff}
 .orderrow{display:flex;gap:8px}.orderrow .btn{flex:1}
-.moreopt{position:relative;flex:none;width:52px;min-height:52px;border:0;border-radius:14px;background:var(--soft);font-size:24px;font-weight:700}
+.moreopt{position:relative;flex:none;display:grid;place-items:center;width:52px;min-height:52px;border:0;border-radius:14px;background:var(--soft)}
 .moreopt.on::after{content:'';position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:#2f6bea}
 .optsheet{position:fixed;inset:0;z-index:950;display:flex;align-items:flex-end;background:rgba(23,23,26,.45)}
 .optsheet>div{width:100%;max-height:85%;overflow:auto;display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:24px 24px 0 0;padding:16px 14px 14px}
@@ -231,3 +237,18 @@ textarea:focus-visible{outline:3px solid #1d6fe0;outline-offset:2px}
 }
 .gate:has(.install){padding-bottom:96px}
 .thread{margin-bottom:8px}.thread>.btn{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 0 6px}
+
+/* ღილაკების ერთი სისტემა: ერთნაირი დაჭერის ეფექტი, გათიშული მდგომარეობა და ხატულები. */
+.ico{flex:none;vertical-align:-.18em}
+button,.btn,.abtn,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.btn,.abtn,.pill,.chips button,.services button,.round,.burger,.moreopt,.gps,.achips button,.atabs button,.atile,.alinks>*,.appmenu .shut,.remove{transition:transform .12s,filter .15s,background-color .15s}
+.btn,.abtn{gap:8px}
+:is(.btn,.abtn,.pill,.chips button,.services button,.round,.burger,.moreopt,.gps,.achips button,.atabs button,.atile,.alinks>*,.appmenu .shut,.remove):not(:disabled):active{transform:scale(.96)}
+@media(hover:hover){:is(.btn,.abtn,.pill,.chips button,.services button,.achips button,.round,.burger,.moreopt):not(:disabled):hover{filter:brightness(.96)}}
+button:disabled,.btn:disabled,.abtn:disabled{cursor:default}
+.btn.ghost{background:none;border:1.5px solid #e2e0d9;color:#b3261e;min-height:48px;font-size:15px}
+.btn.ghost.call{color:var(--ink)}
+.ih{display:flex;align-items:center;gap:8px}
+.extralist{display:inline-flex;flex-wrap:wrap;gap:4px 12px;white-space:nowrap}
+input{text-overflow:ellipsis}
+input[type=checkbox],input[type=radio]{accent-color:var(--ink)}

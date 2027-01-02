@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/client';
+import Icon from './Icon';
 
 const recent = () => { try { return JSON.parse(localStorage.getItem('dtPlaces')) ?? []; } catch { return []; } };
 
@@ -26,7 +27,7 @@ export default function NavSearch({ me, onPick, onClose }) {
   return (
     <div className="search-screen">
       <div className="search-bar">
-        <button className="round" onClick={onClose} aria-label="დახურვა">✕</button>
+        <button className="round" onClick={onClose} aria-label="დახურვა"><Icon name="close" size={20} /></button>
         <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="სად მივდივართ?" aria-label="მისამართი" />
       </div>
       <ul className="trips">{list.map((p) => (

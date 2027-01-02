@@ -5,6 +5,7 @@ import LangSwitch from '@/components/LangSwitch';
 import { useT } from '@/lib/i18n';
 import { gel, stamp } from '@/lib/client';
 import { useMe } from '@/lib/me';
+import Icon from '@/components/Icon';
 
 const STATUS = { scheduled: 'წინასწარი', searching: 'ეძებს მძღოლს', assigned: 'მძღოლი გზაშია', arrived: 'მძღოლი ადგილზეა',
   ongoing: 'გზაში', completed: 'დასრულდა', cancelled: 'გაუქმდა', expired: 'მძღოლი ვერ მოიძებნა' };
@@ -34,7 +35,7 @@ export default function HistoryPage() {
               {!['cancelled', 'expired'].includes(o.status) && <strong>{gel(o.price)}</strong>}
             </span>}
           </a>
-          <a className="btn grey" href={`/?repeat=${o.token}#order`}>↻ {t('გაიმეორე შეკვეთა')}</a>
+          <a className="btn grey" href={`/?repeat=${o.token}#order`}><Icon name="repeat" size={18} /> {t('გაიმეორე შეკვეთა')}</a>
         </div>
       ))}
       <a className="btn" href="/">{t('ახალი შეკვეთა')}</a>

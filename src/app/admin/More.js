@@ -73,7 +73,7 @@ export function Promos({ promos, companies, run }) {
       {promos.map((p) => (
         <div className="tariffrow" key={p.code}>
           <b>{p.code}</b><span>{p.percent ? `${p.percent}% ` : ''}{p.amount ? gel(p.amount) : ''} · გამოყენებული {p.used}{p.max_uses ? `/${p.max_uses}` : ''}{p.expires_on ? ` · ${p.expires_on}-მდე` : ''}</span>
-          <button className="link" onClick={() => confirm(`წავშალოთ ${p.code}?`) && run('/api/admin/manage', { action: 'promo.delete', code: p.code })}>წაშლა</button>
+          <button className="abtn danger" onClick={() => confirm(`წავშალოთ ${p.code}?`) && run('/api/admin/manage', { action: 'promo.delete', code: p.code })}>წაშლა</button>
         </div>
       ))}
       </div>
@@ -88,7 +88,7 @@ export function Promos({ promos, companies, run }) {
       {companies.map((c) => (
         <div className="tariffrow" key={c.id}>
           <b>{c.name}</b><span>კოდი {c.code} · ამ თვეში {gel(c.spent)}{c.monthly_limit ? ` / ${gel(c.monthly_limit)}` : ''}{!c.active && ' · გათიშული'}</span>
-          {c.active && <button className="link" onClick={() => confirm(`გავთიშოთ ${c.name}?`) && run('/api/admin/manage', { action: 'company.disable', id: c.id })}>გათიშვა</button>}
+          {c.active && <button className="abtn danger" onClick={() => confirm(`გავთიშოთ ${c.name}?`) && run('/api/admin/manage', { action: 'company.disable', id: c.id })}>გათიშვა</button>}
         </div>
       ))}
       </div>

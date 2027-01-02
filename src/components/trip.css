@@ -81,6 +81,6 @@ a.burger{color:var(--ink);text-decoration:none}
 .tsheet.tplain{padding:0}
 .trip .tripmap{min-height:150px}.trip .tsheet{max-height:78dvh}
 .tsheet .two{gap:8px}.tsheet .two .btn{padding:0 8px;font-size:14px;line-height:1.3;text-align:center}
-@media(max-height:700px){.tsheet{gap:8px;padding-top:12px}.tsheet .taction i{width:46px;height:46px}.tsheet .tperson{padding:8px 12px}.tsheet .troute li{padding-bottom:6px;font-size:14px}.tsheet .tpills>*{min-height:38px}.tsheet .tfare{font-size:30px}}
+@media(max-height:700px){.tsheet{gap:8px;padding-top:12px}.tsheet .taction i{width:46px;height:46px}.tsheet .tperson{padding:8px 12px}.tsheet .troute li{padding-bottom:6px;font-size:14px}.tsheet .tpills>*{min-height:38px}.tsheet .tfare{font-size:30px}.tsheet .btn{min-height:44px}.trip .tripmap{min-height:104px}.trip .tsheet{max-height:84dvh}}
 @media(min-width:900px){.trip .tsheet{max-height:none}}
 .trip .tripmap{position:relative}

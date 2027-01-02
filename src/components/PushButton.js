@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/client';
+import Icon from './Icon';
 
 const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 export const standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -53,12 +54,12 @@ export default function PushButton({ target = {}, id, lang = 'ka', t = (s) => s,
   };
 
   if (state === null) return null;
-  if (state === 'on') return <p className="meta">🔔 {t('შეტყობინებები ჩართულია')}</p>;
-  if (state === 'ios') return <p className="meta">🔔 {t('iPhone-ზე შეტყობინებისთვის ჯერ საიტი მთავარ ეკრანზე დაამატე და იქიდან გახსენი.')}</p>;
-  if (state === 'denied') return <p className="meta">🔕 {t('შეტყობინებები ბრაუზერში გამორთულია. ჩართე ბრაუზერის პარამეტრებში.')}</p>;
+  if (state === 'on') return <p className="meta"><Icon name="bell" size={15} /> {t('შეტყობინებები ჩართულია')}</p>;
+  if (state === 'ios') return <p className="meta"><Icon name="bell" size={15} /> {t('iPhone-ზე შეტყობინებისთვის ჯერ საიტი მთავარ ეკრანზე დაამატე და იქიდან გახსენი.')}</p>;
+  if (state === 'denied') return <p className="meta"><Icon name="bellOff" size={15} /> {t('შეტყობინებები ბრაუზერში გამორთულია. ჩართე ბრაუზერის პარამეტრებში.')}</p>;
   return (
     <>
-      <button type="button" className="btn grey" onClick={enable} disabled={state === 'wait'}>🔔 {t('ჩართე შეტყობინებები')}</button>
+      <button type="button" className="btn grey" onClick={enable} disabled={state === 'wait'}><Icon name="bell" size={18} /> {t('ჩართე შეტყობინებები')}</button>
       {state === 'failed' && <p className="error" role="alert">{t('შეტყობინებების ჩართვა ვერ მოხერხდა')}</p>}
     </>
   );
