@@ -1551,3 +1551,29 @@ test('აუდიტი 2: გაჭედილი რიგი, ანგა�
     await db.end();
   }
 });
+
+test('შენახული მისამართები, შეკვეთის ნიშნები და ისტორია ფასით', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  await call('/api/admin/manage', { body: { action: 'settings', max_active_orders: '5', cancel_fee: '0' }, cookie: admin });
+  const me = await account({ phone: '555930001' });
+  const places = async () => (await call('/api/passenger?places=1', { cookie: me })).data.places;
+  assert.deepEqual(await places(), { home: null, work: null, recent: [] });
+  const save = (body, cookie = me) => call('/api/passenger', { body: { action: 'place', ...body }, cookie, guest: true });
+  assert.equal((await save({ key: 'home', point: from }, null)).status, 401);
+  assert.equal((await save({ key: '__proto__', point: from })).status, 400);
+  assert.equal((await save({ key: 'home', point: { lat: 1, lon: 1, label: 'შორს' } })).status, 400);
+  assert.equal((await save({ key: 'home', point: { ...from, label: 'ჩემი სახლი' } })).status, 200);
+  await save({ key: 'work', point: { ...to, label: 'ოფისი' } });
+  assert.deepEqual([(await places()).home.label, (await places()).work.label], ['ჩემი სახლი', 'ოფისი']);
+  await save({ key: 'work', point: null });
+  assert.equal((await places()).work, null);
+
+  const order = await call('/api/orders', { body: { from, to, tariff: 'eco', name: 'ნინო', phone: '555930001', extras: ['pet', 'child', 'rocket', 'pet'] }, cookie: me });
+  assert.equal(order.status, 200);
+  assert.deepEqual((await call(`/api/orders/${order.data.token}`)).data.extras, ['pet', 'child']);
+  assert.equal((await places()).recent[0].label, to.label);
+  const [row] = (await call('/api/passenger?history=1', { cookie: me })).data.orders;
+  assert.ok(row.status && row.price > 0);
+  assert.equal(row.token, order.data.token);
+  await call(`/api/orders/${order.data.token}/cancel`, { body: {} });
+});

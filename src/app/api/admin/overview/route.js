@@ -49,7 +49,7 @@ export const GET = route(async ({ req, query }) => {
 
   // სია: ყველა მიმდინარე და ბოლო 100; ძველები ძებნით.
   const orders = await q(`SELECT o.id,o.status,o.kind,o.tariff,o.price,o.wait_fee,o.debt,o.surge,o.queued,o.cancelled_by,
-      o.from_label,o.from_lat,o.from_lon,o.to_label,o.stops,o.comment,o.details,o.scheduled_at,o.customer_name,o.customer_phone,o.rating,o.created_at,
+      o.from_label,o.from_lat,o.from_lon,o.to_label,o.stops,o.comment,o.extras,o.details,o.scheduled_at,o.customer_name,o.customer_phone,o.rating,o.created_at,
       (SELECT y.uid FROM passengers y WHERE y.phone=o.customer_phone) AS uid,
       d.name AS driver_name,c.name AS company, ofd.name AS offered_name
     FROM orders o LEFT JOIN drivers d ON d.id=o.driver_id LEFT JOIN companies c ON c.id=o.company_id

@@ -7,7 +7,7 @@ import { tick, offerSeconds, missedLimit } from '@/lib/dispatch';
 import { overdueSql, balanceSql, dueOf } from '@/lib/money';
 
 const FIELDS = `id,status,kind,tariff,price,distance_m,stops,comment,details,scheduled_at,arrived_at,arrived_far,wait_fee,debt,surge,night,
-  (company_id IS NOT NULL) AS invoice,discount,from_label,from_lat,from_lon,to_label,to_lat,to_lon`;
+  (company_id IS NOT NULL) AS invoice,discount,from_label,from_lat,from_lon,to_label,to_lat,to_lon,extras`;
 // მგზავრის საშუალო შეფასება მძღოლებისგან
 const PASSENGER = `(SELECT round(avg(p.passenger_rating),1)::float FROM orders p WHERE p.customer_phone=o.customer_phone)`;
 // მგზავრის ID: ცნობისთვის (საჩივარი, დარჩენილი ნივთი).

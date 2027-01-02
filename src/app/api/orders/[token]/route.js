@@ -18,7 +18,7 @@ export const GET = route(async ({ params }) => {
             (SELECT count(*)::int FROM messages m WHERE m.order_id=o.id AND m.sender='driver') AS messages,
             o.tariff, t.name AS tariff_name, o.price, o.rating, o.details->>'hours' AS hours,
             o.id, (SELECT count(*)::int FROM reports r WHERE r.order_id=o.id AND r.author='passenger') AS reports,
-            o.from_label, o.from_lat, o.from_lon, o.to_label, o.to_lat, o.to_lon,
+            o.from_label, o.from_lat, o.from_lon, o.to_label, o.to_lat, o.to_lon, o.extras,
             d.name AS driver_name, d.phone AS driver_phone, d.car, d.plate,
             (SELECT round(avg(x.rating),1)::float FROM orders x WHERE x.driver_id=d.id AND x.rating IS NOT NULL) AS driver_rating,
             o.driver_id, (o.status='assigned' AND d.seen_at > now() - interval '2 minutes'

@@ -4,6 +4,7 @@ import { q } from './db.js';
 import { fail } from './http.js';
 import { DICT } from './dict.js';
 import { getSettings } from './settings.js';
+import { extrasText } from './extras.js';
 
 const SUBJECT = 'https://dashtaxi.online';
 const LANGS = { ru: 0, hy: 1, az: 2, en: 3 };
@@ -58,7 +59,7 @@ async function compose(e) {
     return { where: 'driver_id=$1', id: e.driver_id, title: e.event === 'booked' ? `ახალი ჯავშანი: ${b.seats} ადგილი` : 'ჯავშანი გაუქმდა',
       body: trip, url: '/driver', tag: `booking-${e.booking_id}` };
   }
-  const [o] = await q(`SELECT o.token, o.status, o.price, o.from_label, o.offered_to, d.car, d.plate
+  const [o] = await q(`SELECT o.token, o.status, o.price, o.from_label, o.offered_to, o.extras, d.car, d.plate
     FROM orders o LEFT JOIN drivers d ON d.id=o.driver_id WHERE o.id=$1`, [e.order_id]);
   if (!o) return null;
   const toDriver = (title, body, extra) => ({ where: 'driver_id=$1', id: e.driver_id, title, body, url: '/driver', tag: `job-${e.order_id}`, ...extra });
@@ -67,8 +68,8 @@ async function compose(e) {
   switch (e.event) {
     // დაგვიანებული შეთავაზება (უკვე სხვას გადაეცა) აღარ იგზავნება.
     case 'offer': return o.status === 'searching' && o.offered_to === e.driver_id
-      ? toDriver('ახალი შეკვეთა', `${money(o.price)} · ${o.from_label}`, { urgent: true }) : null;
-    case 'job': return toDriver('შეკვეთა მოგაბეს', o.from_label, { urgent: true });
+      ? toDriver('ახალი შეკვეთა', [money(o.price), o.from_label, extrasText(o.extras)].filter(Boolean).join(' · '), { urgent: true }) : null;
+    case 'job': return toDriver('შეკვეთა მოგაბეს', [o.from_label, extrasText(o.extras)].filter(Boolean).join(' · '), { urgent: true });
     case 'dropped': return toDriver('შეკვეთა გაუქმდა', o.from_label);
     case 'chat_driver': return toDriver('შეტყობინება მგზავრისგან', '', { tag: `chat-${e.order_id}` });
     case 'assigned': return toPassenger('მძღოლი გზაშია', car);

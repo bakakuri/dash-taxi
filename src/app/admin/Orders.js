@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, gel, stamp, usePoll } from '@/lib/client';
 import { CAN_SERVE, PARTS } from '@/lib/pricing';
+import { EXTRAS, extrasText } from '@/lib/extras';
 import { STATUS, CLASSES, KINDS, LEDGER, ACTIVE, Ico, Tag, Trip, Kv, Chips, Sheet, Empty, Loading, Money, formData, download } from './ui';
 
 export const AdminMap = dynamic(() => import('@/components/AdminMap'), { ssr: false, loading: () => <div className="map" /> });
@@ -32,6 +33,7 @@ export function OrderCard({ o, go, children }) {
         <span className="row"><span><b>№{o.id}</b> <small>{stamp(o.created_at)}</small></span><Tag status={o.status} /></span>
         <Trip from={o.from_label} to={o.to_label} stops={o.stops} />
         {o.scheduled_at && <small>🕑 {stamp(o.scheduled_at)}</small>}
+        {o.extras?.length > 0 && <small>{extrasText(o.extras)}</small>}
         {o.comment && <small>💬 {o.comment}</small>}
         <span className="row"><small>{o.kind !== 'taxi' && <b>{KINDS[o.kind]} · </b>}{o.customer_name} · ID {o.uid} · {o.customer_phone}</small><b>{gel(o.price)}</b></span>
         <small>{o.driver_name ? `მძღოლი: ${o.driver_name}${o.queued && o.status === 'assigned' ? ' (შემდეგი რიგში)' : ''}`
@@ -139,6 +141,7 @@ export function OrderSheet({ id, data, config, admin, save, go, close, notify, r
       <div className="acard">
         <Trip from={o.from_label} to={o.to_label} stops={o.stops} />
         {o.scheduled_at && <Kv k="დანიშნული დრო">{stamp(o.scheduled_at)}</Kv>}
+        {o.extras?.length > 0 && <Kv k="ნიშნები">{extrasText(o.extras)}</Kv>}
         {o.comment && <Kv k="კომენტარი">{o.comment}</Kv>}
         {o.details.recipient && <Kv k="მიწოდება">{o.details.item} · {o.details.recipient} <a href={`tel:${o.details.recipientPhone}`}>{o.details.recipientPhone}</a></Kv>}
       </div>
@@ -252,6 +255,7 @@ export function NewOrder({ config, data, save, go, prefill, notify }) {
   const [quote, setQuote] = useState(null);
   const [tariff, setTariff] = useState(prefill?.tariff ?? 'eco');
   const [time, setTime] = useState('');
+  const [extras, setExtras] = useState(prefill?.extras ?? []);
   const [tel, setTel] = useState(prefill?.phone ?? '');
   const [name, setName] = useState(prefill?.name ?? '');
   const [known, setKnown] = useState(null);
@@ -281,7 +285,7 @@ export function NewOrder({ config, data, save, go, prefill, notify }) {
   const submit = async (e) => {
     const f = formData(e);
     if (!from || !to) return alert('აირჩიე საიდან და სად');
-    const r = await save('/api/admin/manage', { action: 'order.create', ...f, name, phone: tel, tariff, from, to, scheduledAt: time ? new Date(time).toISOString() : null });
+    const r = await save('/api/admin/manage', { action: 'order.create', ...f, name, phone: tel, tariff, from, to, extras, scheduledAt: time ? new Date(time).toISOString() : null });
     if (r) { notify(`შეკვეთა №${r.id} შეიქმნა`); go(`orders/${r.id}`); }
   };
   return (
@@ -308,6 +312,12 @@ export function NewOrder({ config, data, save, go, prefill, notify }) {
             return <option key={t.id} value={t.id}>{t.name}{q ? ` · ${gel(q.price)}${q.night ? ' (ღამის)' : ''}` : ''}</option>;
           })}
         </select>
+        <div className="achips" role="group" aria-label="ნიშნები მძღოლისთვის">
+          {EXTRAS.map(([id, icon, label]) => (
+            <button type="button" key={id} aria-pressed={extras.includes(id)}
+              onClick={() => setExtras((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))}>{icon} {label}</button>
+          ))}
+        </div>
         <input name="comment" placeholder="კომენტარი" aria-label="კომენტარი" />
         <label className="labelled">წინასწარი შეკვეთის დრო (არასავალდებულო)<input type="datetime-local" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <button className="btn">შეკვეთის შექმნა</button>

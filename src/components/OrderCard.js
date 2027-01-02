@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { api, gel, usePoll } from '@/lib/client';
 import { useT } from '@/lib/i18n';
 import { useMe } from '@/lib/me';
+import { EXTRAS } from '@/lib/extras';
+import AddressField from './AddressField';
+import PlaceSheet, { PLACE_KEYS } from './PlaceSheet';
 
 const Map = dynamic(() => import('./Map'), { ssr: false, loading: () => <div className="map" /> });
 const CARS = { eco: '/img/eco.webp', comfort: '/img/comfort.webp', business: '/img/business.webp', van: '/img/van.webp' };
@@ -12,59 +15,6 @@ const SERVICES = [['taxi', 'ტაქსი'], ['airport', 'აეროპო�
 const PLACE_KIND = { taxi: 'village', airport: 'airport', intercity: 'city', delivery: 'village' };
 const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* არ არის კრიტიკული */ } };
-
-function AddressField({ id, label, dot, value, onChoose, onFocus, onRemove, onPicked, onType, action, autoFocus, t }) {
-  const [text, setText] = useState('');
-  const [places, setPlaces] = useState([]);
-  const [open, setOpen] = useState(false);
-  const timer = useRef();
-  const seq = useRef(0);
-  const typing = useRef(false);
-  // აკრეფისას არჩეული მისამართი უქმდება, აკრეფილი ტექსტი კი რჩება.
-  useEffect(() => {
-    if (typing.current && !value) return;
-    typing.current = false;
-    setText(value?.label || '');
-  }, [value]);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const type = (v) => {
-    onType?.();
-    setText(v);
-    setOpen(true);
-    if (value) { typing.current = true; onChoose(null); }
-    clearTimeout(timer.current);
-    const n = ++seq.current;
-    timer.current = setTimeout(async () => {
-      if (v.trim().length < 2) return setPlaces([]);
-      const r = await api(`/api/geocode?q=${encodeURIComponent(v)}`).catch(() => ({ places: [] }));
-      if (n === seq.current) setPlaces(r.places);
-    }, 350);
-  };
-
-  return (
-    <div className="field" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}>
-      <label htmlFor={id}>
-        <span className={`dot ${dot}`} aria-hidden="true" />
-        <span className="fieldbody">
-          <small>{label}</small>
-          <input id={id} value={text} autoComplete="off" placeholder={t('მისამართი ან დააჭირე რუკას')}
-            autoFocus={autoFocus} onChange={(e) => type(e.target.value)} onFocus={(e) => { e.target.select(); onFocus?.(); }} />
-        </span>
-        {action}
-        {onRemove && <button type="button" className="remove" onClick={onRemove} aria-label={t('წაშლა')}>✕</button>}
-      </label>
-      {open && places.length > 0 && (
-        <ul className="suggest">
-          {places.map((p, i) => (
-            <li key={i}><button type="button" onMouseDown={(e) => e.preventDefault()}
-              onClick={() => { onChoose(p); setText(p.label); setOpen(false); setPlaces([]); onPicked?.(); }}>{p.label}</button></li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 // შეკვეთის ეკრანი: რუკა და პანელი, გვერდის გადახვევის გარეშე. children რუკაზე ჩანს (მენიუ).
 export default function OrderSection({ children }) {
@@ -84,6 +34,9 @@ export default function OrderSection({ children }) {
   const [form, setForm] = useState({ name: '', phone: '', recipient: '', recipientPhone: '', item: '', comment: '', when: '', promo: '', companyCode: '' });
   const [hours, setHours] = useState(2);
   const [saved, setSaved] = useState([]);
+  const [mine, setMine] = useState(null); // სახლი, სამსახური, ბოლო მისამართები (ანგარიშიდან)
+  const [placing, setPlacing] = useState(''); // რომელი მისამართი ინახება
+  const [extras, setExtras] = useState([]); // ბარგი, ცხოველი, ბავშვი
   const [near, setNear] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -124,6 +77,7 @@ export default function OrderSection({ children }) {
   // შესულს სახელი და ნომერი ანგარიშიდან ევსება.
   useEffect(() => { if (me) setForm((f) => ({ ...f, name: me.name, phone: me.phone.replace('+995', '') })); }, [me?.uid]);
   const hourly = kind === 'hourly';
+  useEffect(() => { if (me) api('/api/passenger?places=1').then((r) => setMine(r.places)).catch(() => {}); }, [me?.uid]);
 
   useEffect(() => {
     api('/api/places').then((r) => setPlaces(r.places)).catch(() => {});
@@ -147,6 +101,7 @@ export default function OrderSection({ children }) {
         setStops(o.stops.map((point, i) => ({ id: `stop${i}`, point })));
       }
       setTariff(o.tariff);
+      setExtras(o.extras ?? []);
       setActive('to');
       if (o.comment) setForm((f) => ({ ...f, comment: o.comment }));
     }).catch(() => {});
@@ -248,7 +203,7 @@ export default function OrderSection({ children }) {
     setBusy(true); setError('');
     try {
       const { token } = await api('/api/orders', {
-        ...form, ...(me && { name: form.name || me.name, phone: form.phone || me.phone }), kind, from, to, stops: filled, hours, tariff: current?.id, expectedPrice: current?.price, acceptDebt: debt,
+        ...form, ...(me && { name: form.name || me.name, phone: form.phone || me.phone }), kind, from, to, stops: filled, hours, tariff: current?.id, expectedPrice: current?.price, acceptDebt: debt, extras: kind === 'delivery' ? [] : extras,
         scheduledAt: form.when ? new Date(form.when).toISOString() : null,
       });
       store('dt_me', { name: form.name, phone: form.phone, companyCode: form.companyCode });
@@ -273,10 +228,26 @@ export default function OrderSection({ children }) {
       </div>
     </>
   );
+  // სახლი, სამსახური და ბოლო მისამართები: ერთი შეხებით, აკრეფის გარეშე.
+  const pickPlace = (p) => {
+    const point = { lat: p.lat, lon: p.lon, label: p.label };
+    if (search || wide) { assign(active, point); closeSearch(); } else setTo(point);
+  };
+  const recent = (mine?.recent ?? []).filter((r) => r.label !== mine.home?.label && r.label !== mine.work?.label).slice(0, 3);
+  const quickChips = mine && (
+    <>
+      {PLACE_KEYS.map(([k, icon, name]) => (mine[k]
+        ? <button type="button" key={k} onClick={() => pickPlace(mine[k])}>{icon} {t(name)}</button>
+        : <button type="button" key={k} className="add" onClick={() => setPlacing(k)}>+ {icon} {t(name)}</button>))}
+      {recent.map((p) => <button type="button" key={p.label} className="recent" onClick={() => pickPlace(p)}>🕑 {p.label}</button>)}
+    </>
+  );
+  // სრული სია (აკრეფისას და კომპიუტერზე): ჩემი, ★ შენახული და ადმინის ადგილები.
   const chipRow = (
     <>
-      {(saved.length > 0 || (!hourly && chips.length > 0)) && (
+      {(quickChips || saved.length > 0 || (!hourly && chips.length > 0)) && (
         <div className="chips">
+          {quickChips}
           {saved.map((p) => (
             <span key={p.name} className="chipgroup">
               <button type="button" onClick={() => { assign(active, p); closeSearch(); }}>★ {p.name}</button>
@@ -287,6 +258,14 @@ export default function OrderSection({ children }) {
         </div>
       )}
     </>
+  );
+  const toggle = (id) => setExtras((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
+  const extraRow = kind !== 'delivery' && (
+    <div className="chips extras" role="group" aria-label={t('ნიშნები მძღოლისთვის')}>
+      {EXTRAS.map(([id, icon, label]) => (
+        <button type="button" key={id} aria-pressed={extras.includes(id)} onClick={() => toggle(id)}>{icon} {t(label)}</button>
+      ))}
+    </div>
   );
   const hoursField = (
     <>
@@ -365,11 +344,12 @@ export default function OrderSection({ children }) {
             <button type="button" className={`pill${when ? ' on' : ''}`} onClick={() => setPickWhen(true)}>🕑 {when || t('მოგვიანებით')}</button>
           </div>}
           {!hourly && <AddressField t={t} id="to" label={t('სად')} dot="gold" value={to} onChoose={setTo} onPicked={closeSearch} onFocus={focus('to')} />}
-          {(search || wide) && chipRow}
+          {(search || wide) ? chipRow : !hourly && !to && quickChips && <div className="chips">{quickChips}</div>}
           {!search && <>
             {hoursField}
             {tariffRow}
             {ready && <>
+              {extraRow}
               <p className="meta">
                 {trip && !hourly && `${(trip.distanceM / 1000).toFixed(1)} ${t('კმ')} · ${Math.max(1, Math.round(trip.durationS / 60))} ${t('წთ')} · `}
                 {near && (near.eta ? `${t('უახლოესი მანქანა')} ~${near.eta} ${t('წთ')}` : t('თავისუფალი მანქანა ახლოს ჯერ არ ჩანს'))}
@@ -412,6 +392,8 @@ export default function OrderSection({ children }) {
           </div>
         </div>
       )}
+      {placing && <PlaceSheet t={t} which={placing} saved={mine?.[placing]} current={to ?? from}
+        onClose={() => setPlacing('')} onSaved={(places, point) => { setMine(places); setPlacing(''); if (point && !to && !hourly && point.label !== from?.label) setTo(point); }} />}
       {options && (
         <div className="optsheet" onClick={close(setOptions)}>
           <div>

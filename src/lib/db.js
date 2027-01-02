@@ -374,6 +374,9 @@ ALTER TABLE sessions ADD COLUMN IF NOT EXISTS passenger_uid int REFERENCES passe
 -- რომელი ანგარიშიდან გაკეთდა შეკვეთა (მგზავრის „ჩემი შეკვეთები“).
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS account_uid int;
 CREATE INDEX IF NOT EXISTS orders_account ON orders(account_uid, id DESC) WHERE account_uid IS NOT NULL;
+-- შენახული მისამართები (სახლი, სამსახური) და შეკვეთის ნიშნები (ბარგი, ცხოველი, ბავშვი).
+ALTER TABLE passengers ADD COLUMN IF NOT EXISTS places jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS extras text[] NOT NULL DEFAULT '{}';
 -- ვინც შეუკვეთავს ან დაჯავშნის (საიტიდან, აპიდან, დისპეტჩერით), ID ავტომატურად ეძლევა.
 CREATE OR REPLACE FUNCTION passenger_seen(tel text, who text, seen timestamptz) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN

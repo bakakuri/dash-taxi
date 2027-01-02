@@ -3,8 +3,11 @@ import { useEffect, useState } from 'react';
 import Logo from '@/components/Logo';
 import LangSwitch from '@/components/LangSwitch';
 import { useT } from '@/lib/i18n';
-import { stamp } from '@/lib/client';
+import { gel, stamp } from '@/lib/client';
 import { useMe } from '@/lib/me';
+
+const STATUS = { scheduled: 'წინასწარი', searching: 'ეძებს მძღოლს', assigned: 'მძღოლი გზაშია', arrived: 'მძღოლი ადგილზეა',
+  ongoing: 'გზაში', completed: 'დასრულდა', cancelled: 'გაუქმდა', expired: 'მძღოლი ვერ მოიძებნა' };
 
 export default function HistoryPage() {
   const { t } = useT();
@@ -24,8 +27,12 @@ export default function HistoryPage() {
       {list.map((o) => (
         <div className="job" key={o.token}>
           <a className="link-card" href={`/order/${o.token}`}>
+            <span className="row"><small className="meta">{stamp(o.at)}</small>{o.status && <span className={`tag ${o.status}`}>{t(STATUS[o.status])}</span>}</span>
             <b>{o.from}{o.to && ` → ${o.to}`}</b>
-            <p className="meta">{stamp(o.at)}</p>
+            {o.status && <span className="row">
+              <small className="meta">{o.driver && `${o.driver} · ${o.car} · ${o.plate}`}{o.rating ? ` · ★${o.rating}` : ''}</small>
+              {!['cancelled', 'expired'].includes(o.status) && <strong>{gel(o.price)}</strong>}
+            </span>}
           </a>
           <a className="btn grey" href={`/?repeat=${o.token}#order`}>↻ {t('გაიმეორე შეკვეთა')}</a>
         </div>

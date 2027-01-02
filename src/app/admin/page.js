@@ -90,7 +90,7 @@ function Panel({ data, run, problem, find, setFind, filter, setFilter, route }) 
     go(to);
   };
   const newOrder = (values) => { setPrefill({ ...values, key: Date.now() }); go('new'); };
-  const repeat = (o) => newOrder({ name: o.customer_name, phone: o.customer_phone, tariff: o.tariff,
+  const repeat = (o) => newOrder({ name: o.customer_name, phone: o.customer_phone, tariff: o.tariff, extras: o.extras,
     from: { lat: o.from_lat, lon: o.from_lon, label: o.from_label },
     ...(o.kind !== 'hourly' && { to: { lat: o.to_lat, lon: o.to_lon, label: o.to_label } }) });
 

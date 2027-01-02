@@ -18,6 +18,7 @@ import { api, gel, usePoll, stamp } from '@/lib/client';
 import { dueText } from '@/lib/due';
 import { meters, ARRIVE_M, inGeorgia } from '@/lib/nav';
 import './driver.css';
+import { extrasText } from '@/lib/extras';
 
 const Navigator = dynamic(() => import('@/components/Navigator'), { ssr: false });
 const Map = dynamic(() => import('@/components/DriverMap'), { ssr: false, loading: () => <div className="map" /> });
@@ -98,9 +99,10 @@ export default function DriverPage() {
 }
 
 function Info({ job }) {
-  if (!job.scheduled_at && !job.stops?.length) return null;
+  if (!job.scheduled_at && !job.stops?.length && !job.extras?.length) return null;
   return (
     <p className="note">
+      {job.extras?.length > 0 && <b>{extrasText(job.extras)} </b>}
       {job.scheduled_at && <>🕑 {stamp(job.scheduled_at)} </>}
       {job.stops?.length > 0 && <>＋ {job.stops.length} გაჩერება: {job.stops.map((s) => s.label).join(' → ')}</>}
     </p>

@@ -8,6 +8,7 @@ import Chat from '@/components/Chat';
 import PushButton from '@/components/PushButton';
 import { api, gel, usePoll, stamp } from '@/lib/client';
 import { useT } from '@/lib/i18n';
+import { extrasText } from '@/lib/extras';
 
 const Map = dynamic(() => import('@/components/Map'), { ssr: false, loading: () => <div className="map" /> });
 const TITLES = {
@@ -124,6 +125,7 @@ export default function OrderPage({ params }) {
           <span>{t(o.tariff_name)} · {t(o.invoice ? 'ინვოისით' : 'ნაღდი')}</span>
           <b>{gel(o.price)}</b>
         </RouteCard>
+        {o.extras?.length > 0 && !done && <p className="tnote">{extrasText(o.extras, t)}</p>}
         {o.comment && !done && <p className="tnote">💬 {o.comment}</p>}
         {cancellable && <PushButton target={{ order: token }} id={`order_${token}`} lang={lang} t={t} />}
         {done && <div className="two">
