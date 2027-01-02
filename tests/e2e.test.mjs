@@ -1595,3 +1595,42 @@ test('დაცვა: სათაურები, ყალბი X-Forwarded-
   for (let i = 0; i < 120_000; i++) rateLimit(`t:flood:${i}`, 5, 60_000);
   assert.throws(guess, 'დატბორვა მთვლელს არ ანულებს');
 });
+
+test('ადმინის კოდი ტელეფონის აპიდან და შესვლების ჟურნალი', { skip }, async () => {
+  const { totp, currentStep } = await import('../src/lib/totp.js');
+  assert.equal(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 1), '287082', 'RFC 6238');
+  const login = (body) => call('/api/admin/login', { body });
+  const admin = (await login({ password: ADMIN })).cookie;
+  const security = (body, cookie = admin) => call('/api/admin/security', { body, cookie });
+  const logins = async () => (await call('/api/admin/alerts', { cookie: admin })).data.items.filter((i) => i.type === 'login');
+
+  assert.equal((await call('/api/admin/security')).status, 401);
+  assert.equal((await security({ action: 'start', password: 'x' })).status, 400);
+  const { secret, url } = (await security({ action: 'start', password: ADMIN })).data;
+  assert.match(url, /^otpauth:\/\/totp\//);
+  assert.equal((await security({ action: 'confirm', code: 'abc' })).status, 400);
+  const other = (await login({ password: ADMIN })).cookie; // დადასტურებამდე კოდი არ სჭირდება
+
+  const step = currentStep();
+  assert.equal((await security({ action: 'confirm', code: totp(secret, step - 1) })).status, 200);
+  assert.equal((await call('/api/admin/security', { cookie: other })).status, 401, 'სხვა შესვლები გაუქმდა');
+
+  const ask = await login({ password: ADMIN });
+  assert.deepEqual([ask.status, ask.data.needCode, ask.cookie], [401, true, undefined]);
+  assert.equal((await login({ password: 'არასწორი პაროლი', code: totp(secret, step) })).data.needCode, undefined);
+  assert.equal((await login({ password: ADMIN, code: 'abc' })).status, 401);
+  assert.equal((await login({ password: ADMIN, code: totp(secret, step) })).status, 200);
+  assert.equal((await login({ password: ADMIN, code: totp(secret, step) })).status, 401, 'კოდი ერთხელ მუშაობს');
+
+  const titles = (await logins()).map((i) => i.title);
+  assert.ok(titles.includes('ადმინში ახალი შესვლა'));
+  assert.ok(titles.includes('სწორი პაროლი, არასწორი კოდი'));
+  const journal = (await call('/api/admin/security', { cookie: admin })).data;
+  assert.equal(journal.totp, true);
+  assert.ok(journal.logins.some((l) => !l.ok && l.note === 'კოდი'));
+  assert.ok(journal.logins.every((l) => l.ip && l.device && !('session' in l)));
+
+  assert.equal((await security({ action: 'off', code: '12' })).status, 400);
+  assert.equal((await security({ action: 'off', code: totp(secret, step + 1) })).status, 200);
+  assert.equal((await login({ password: ADMIN })).status, 200);
+});

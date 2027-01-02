@@ -171,6 +171,13 @@ export default function AdminPage() {
   // ძებნა მძღოლების გვერდზე მძღოლებს ფილტრავს, სხვაგან შეკვეთებს.
   const { data, error, reload } = usePoll(`/api/admin/overview?q=${encodeURIComponent(find)}&f=${route.section === 'drivers' ? filter : ''}&t=${route.section === 'drivers' ? 'drivers' : 'orders'}`, 5000);
   const [problem, setProblem] = useState('');
+  const [needCode, setNeedCode] = useState(false);
+  const login = async (e) => {
+    const f = formData(e);
+    setProblem('');
+    try { await api('/api/admin/login', f); setNeedCode(false); await reload(); }
+    catch (err) { if (err.data?.needCode) setNeedCode(true); setProblem(err.message); }
+  };
   const run = async (url, body) => {
     setProblem('');
     try { const r = await api(url, body); await reload(); return r ?? {}; } catch (e) { setProblem(e.message); reload(); return null; }
@@ -184,10 +191,11 @@ export default function AdminPage() {
     if (error?.status !== 401) return <main className="center"><Logo /><p>{error ? error.message : 'იტვირთება…'}</p></main>;
     return (
       <main className="center"><Logo />
-        <form className="box" onSubmit={(e) => { run('/api/admin/login', formData(e)); }}>
+        <form className="box" onSubmit={login}>
           <h1>ადმინ პანელი</h1>
           <input name="name" placeholder="სახელი (დისპეტჩერისთვის)" aria-label="სახელი" autoComplete="username" maxLength={40} />
           <input name="password" id="password" type="password" placeholder="პაროლი" aria-label="პაროლი" autoComplete="current-password" required />
+          {needCode && <input name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="კოდი ტელეფონის აპიდან" aria-label="კოდი" maxLength={7} autoFocus required />}
           {problem && <p className="error" role="alert">{problem}</p>}
           <button className="btn">შესვლა</button>
         </form>

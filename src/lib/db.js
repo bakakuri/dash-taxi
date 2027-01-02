@@ -377,6 +377,11 @@ CREATE INDEX IF NOT EXISTS orders_account ON orders(account_uid, id DESC) WHERE 
 -- შენახული მისამართები (სახლი, სამსახური) და შეკვეთის ნიშნები (ბარგი, ცხოველი, ბავშვი).
 ALTER TABLE passengers ADD COLUMN IF NOT EXISTS places jsonb NOT NULL DEFAULT '{}';
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS extras text[] NOT NULL DEFAULT '{}';
+-- ადმინში და დისპეტჩერში შესვლების ჟურნალი.
+CREATE TABLE IF NOT EXISTS admin_logins (
+  id serial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), ok boolean NOT NULL,
+  name text NOT NULL, note text NOT NULL, ip text NOT NULL, device text NOT NULL, session text
+);
 -- ვინც შეუკვეთავს ან დაჯავშნის (საიტიდან, აპიდან, დისპეტჩერით), ID ავტომატურად ეძლევა.
 CREATE OR REPLACE FUNCTION passenger_seen(tel text, who text, seen timestamptz) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN

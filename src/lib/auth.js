@@ -28,13 +28,14 @@ const readCookie = (req, role) =>
 
 // დისპეტჩერი ადმინის გვერდზე შედის, ამიტომ იგივე ქუქი აქვს.
 const jar = (role) => (role === 'dispatcher' ? 'admin' : role);
-export async function startSession(role, driverId = null, staffId = null, passengerUid = null) {
+export async function startSession(role, driverId = null, staffId = null, passengerUid = null, seen) {
   const token = randomToken();
   // მგზავრს აპში ხელახლა შესვლა არ უნდა დასჭირდეს.
   const days = passengerUid ? 365 : 30;
   await q('DELETE FROM sessions WHERE expires_at < now()');
   await q(`INSERT INTO sessions (token_hash,role,driver_id,staff_id,passenger_uid,expires_at) VALUES ($1,$2,$3,$4,$5, now() + make_interval(days => $6))`,
     [sessionHash(role, token), role, driverId, staffId, passengerUid, days]);
+  await seen?.(sessionHash(role, token));
   return Response.json({ ok: true }, { headers: { 'Set-Cookie': cookie(jar(role), token, days * 86400) } });
 }
 export async function endSession(req, role) {
@@ -72,12 +73,14 @@ export async function canWork(d) {
 export async function requireStaff(req) {
   const token = readCookie(req, 'admin');
   const [s] = token ? await q(
-    `SELECT s.role, t.name FROM sessions s LEFT JOIN staff t ON t.id=s.staff_id WHERE s.expires_at > now()
+    `SELECT s.role, s.token_hash, t.name FROM sessions s LEFT JOIN staff t ON t.id=s.staff_id WHERE s.expires_at > now()
       AND ((s.role='admin' AND s.token_hash=$1) OR (s.role='dispatcher' AND s.token_hash=$2 AND t.id IS NOT NULL))`,
     [sessionHash('admin', token), sha(token)]) : [];
   if (!s) fail(401, 'შედი სისტემაში');
   return s;
 }
 export async function requireAdmin(req) {
-  if ((await requireStaff(req)).role !== 'admin') fail(403, 'ეს მოქმედება მხოლოდ ადმინისტრატორს შეუძლია');
+  const staff = await requireStaff(req);
+  if (staff.role !== 'admin') fail(403, 'ეს მოქმედება მხოლოდ ადმინისტრატორს შეუძლია');
+  return staff;
 }

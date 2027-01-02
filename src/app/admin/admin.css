@@ -267,3 +267,13 @@ button.aunsaved{width:100%;border:0;background:#fff3d6;color:#7a5200;font-weight
   .adm form.tariffrow>input[name=code],.adm form.tariffrow>input[name=name],.adm form.tariffrow>input[name=monthly_limit]{flex-basis:100%}
   .adm .afee{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:'name name act' 'plate plate act' 'sum fee act'}
 }
+
+/* უსაფრთხოება */
+.asec code{display:block;margin-top:6px;font-size:15px;font-weight:700;color:var(--ink);overflow-wrap:anywhere;user-select:all}
+.asec a.abtn{text-align:center;text-decoration:none}
+.alogins{list-style:none;margin:6px 0 0;padding:0;max-height:320px;overflow-y:auto}
+.alogins li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:8px 0;border-top:1px solid #eceae5;font-size:13px}
+.alogins li span{grid-column:1/-1;color:var(--muted);overflow-wrap:anywhere}
+.alogins li small{color:var(--muted)}
+.alogins li.bad b{color:#b3261e}
+@media(max-width:699px){.asec form.tariffrow>input{flex-basis:100%}}

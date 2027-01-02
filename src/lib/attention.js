@@ -6,7 +6,8 @@ import { overdueSql, cutoffSql, dueOf } from './money.js';
 const money = (tetri) => `${(tetri / 100).toFixed(2)} ₾`;
 const KINDS = { lost: 'დარჩენილი ნივთი', complaint: 'საჩივარი', other: 'შეტყობინება' };
 
-export async function attention(role) {
+// session: საკუთარ შესვლაზე შეტყობინება არ გვჭირდება. hours: რამდენ ხანს ჩანს ახალი შესვლა.
+export async function attention(role, { session = null, hours = 1 } = {}) {
   const items = [];
   const add = (type, id, key, title, text) => items.push({ type, id, key, title, text });
 
@@ -26,6 +27,17 @@ export async function attention(role) {
       lost ? `№${o.id}: მძღოლი ვერ მოიძებნა` : `№${o.id}: მძღოლი ჯერ არ ჩანს`, o.from_label);
   }
   if (role === 'admin') {
+    for (const l of await q(`SELECT id,name,ip,device, to_char(at AT TIME ZONE 'Asia/Tbilisi','HH24:MI') AS time FROM admin_logins
+        WHERE ok AND at > now() - make_interval(hours => $1) AND session IS DISTINCT FROM $2 ORDER BY id DESC LIMIT 5`, [hours, session])) {
+      add('login', l.id, `login-${l.id}`, l.name ? `დისპეტჩერი ${l.name} შევიდა` : 'ადმინში ახალი შესვლა', `${l.device} · ${l.ip} · ${l.time}`);
+    }
+    // გამოცნობის მცდელობა: 5+ შეცდომა საათში, ან სწორი პაროლი არასწორი კოდით.
+    const [bad] = await q(`SELECT count(*)::int AS n, count(*) FILTER (WHERE note='კოდი')::int AS code
+      FROM admin_logins WHERE NOT ok AND at > now() - interval '1 hour'`);
+    if (bad.n >= 5 || bad.code) {
+      add('login', 0, `badlogin-${Math.floor(Date.now() / 3600_000)}-${bad.code ? 1 : 0}`,
+        bad.code ? 'სწორი პაროლი, არასწორი კოდი' : 'ადმინის პაროლს ცდილობენ', `ბოლო საათში ${bad.n} წარუმატებელი ცდა`);
+    }
     for (const d of await q(`SELECT id,name,car,plate FROM drivers WHERE status='pending' ORDER BY id DESC LIMIT 20`)) {
       add('driver', d.id, `driver-${d.id}`, 'ახალი მძღოლი ელოდება დადასტურებას', `${d.name} · ${d.car} · ${d.plate}`);
     }

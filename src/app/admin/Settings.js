@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { gel } from '@/lib/client';
 import { Ico, formData, tetri } from './ui';
+import Security from './Security';
 
 const MONEY = ['debt_limit', 'vip_min_price']; // ბაზაში თეთრებში ინახება
 const TEXT = ['dispatcher_phone', 'company_name', 'company_id', 'company_address', 'company_email', 'auto_assign'];
@@ -63,6 +64,7 @@ export default function Settings({ settings, blocked, fees, addresses, staff, ru
         <button onClick={() => go('fees')}><Ico name="coins" />მოსაკრებელი</button>
         <a href="/poster" target="_blank" rel="noreferrer"><Ico name="file" />პოსტერები QR კოდით</a>
       </div>
+      <Security notify={notify} />
       <form className="asettings" onSubmit={submit}>
         <Card icon="phone" title="კომპანია" hint="ეს ჩანს საიტზე და ინვოისებზე">
           {input('dispatcher_phone', 'დისპეტჩერის ნომერი', { type: 'tel', placeholder: '5XX XX XX XX', hint: 'მგზავრი და მძღოლი ამ ნომერზე რეკავენ' })}
