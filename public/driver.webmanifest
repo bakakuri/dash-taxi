@@ -1,6 +1,6 @@
 {
   "id": "/driver", "name": "Dash Taxi მძღოლი", "short_name": "Dash მძღოლი", "description": "მძღოლის კაბინეტი", "lang": "ka",
-  "start_url": "/driver", "scope": "/driver", "display": "standalone", "background_color": "#ffffff", "theme_color": "#ffd60a",
+  "start_url": "/driver", "scope": "/driver", "display": "standalone", "background_color": "#ffffff", "theme_color": "#23663b",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }

@@ -26,7 +26,7 @@ export default function BookingView({ token }) {
       <header><Logo /><LangSwitch /></header>
       <div className="tsheet tplain">
         <h1 role="status">{t(TITLES[b.state])}</h1>
-        <p className="tnote warn"><b><Icon name="clock" size={15} /> {stamp(b.departs_at)}</b></p>
+        <p className="tnote hl"><b><Icon name="clock" size={15} /> {stamp(b.departs_at)}</b></p>
         <RouteCard t={t} from={b.from_label} to={b.to_label}>
           <span>{t('ადგილები')}: {b.seats} · {t('ნაღდი')}</span>
           <b>{gel(b.price * b.seats)}</b>

@@ -21,7 +21,7 @@ const ROUTE = [
   { id: 'done', type: 'line', source: 'done', layout: round, paint: { 'line-color': '#b7c3da', 'line-width': zoomed(10, 3, 18, 11) } },
   { id: 'route-casing', type: 'line', source: 'route', layout: round, paint: { 'line-color': jam('#2257c9', '#c77400', '#b3261e'), 'line-width': zoomed(10, 6, 18, 18) } },
   { id: 'route', type: 'line', source: 'route', layout: round, paint: { 'line-color': jam('#4a8cff', '#ffa928', '#f4514b'), 'line-width': zoomed(10, 4, 18, 13) } },
-  { id: 'turn', type: 'line', source: 'turn', layout: round, paint: { 'line-color': '#ffd60a', 'line-width': zoomed(10, 3, 18, 10) } },
+  { id: 'turn', type: 'line', source: 'turn', layout: round, paint: { 'line-color': '#1f8f4a', 'line-width': zoomed(10, 3, 18, 10) } },
 ];
 const geo = () => ({ type: 'geojson', data: EMPTY });
 const routeSources = () => ({ route: geo(), done: geo(), turn: geo() });

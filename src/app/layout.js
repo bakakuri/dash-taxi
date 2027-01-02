@@ -21,7 +21,7 @@ export const metadata = {
   },
   twitter: { card: 'summary_large_image', title: TITLE, description: DESCRIPTION, images: ['/og.png'] },
 };
-export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#ffd60a' };
+export const viewport = { width: 'device-width', initialScale: 1, themeColor: '#23663b' };
 
 export default function RootLayout({ children }) {
   return (

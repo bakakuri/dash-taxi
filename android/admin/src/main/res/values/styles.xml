@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#FFD60A</color>
+    <color name="brand">#23663B</color>
     <color name="dark">#17171A</color>
     <style name="App" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">@color/brand</item>
