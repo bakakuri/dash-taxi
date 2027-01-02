@@ -9,7 +9,8 @@ import { parseWindows, clockMinutes } from '@/lib/surge';
 import { overdueSql, balanceSql, dueOf, COMPLETE_SQL } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { CAN_SERVE } from '@/lib/pricing';
-import { carName, classRules, classify, reclassify, parseCars, COLORS } from '@/lib/classes';
+import { carName, classify, reclassify, COLORS } from '@/lib/classes';
+import { catalog, classRules, listed, ownCars } from '@/lib/classrules';
 import { phone, point, text } from '@/lib/validate';
 
 const int = (v, name, min = 0, max = 10_000_000) => {
@@ -33,12 +34,22 @@ const newPassword = () => randomBytes(6).toString('base64url') + '1a';
 const driverFields = (b, password = null) => [text(b.name, 'სახელი', 60), phone(b.phone), password,
   text(b.car, 'მანქანა', 60), text(b.plate, 'სახელმწიფო ნომერი', 12).toUpperCase()];
 
+// სიიდან არჩეული მანქანა (brand, model); მათ გარეშე რჩება გადმოცემული სახელი.
+const fromList = async (b) => (b.brand
+  ? { ...b, car: listed(classRules(await getSettings()), b.brand, b.model) ?? fail(400, 'აირჩიე მარკა და მოდელი სიიდან') } : b);
+// მანქანის მონაცემები ადმინის ფორმიდან; შეუვსებელი არ იცვლება.
+const carData = (b) => ({
+  color: b.color ? (COLORS.includes(b.color) ? b.color : fail(400, 'აირჩიე ფერი')) : null,
+  year: int(b.year, 'წელი', 0, 2100) || null, seats: int(b.seats, 'ადგილები', 0, 20) || null,
+  ac: b.car_data ? ['on', '1', true].includes(b.ac) : null,
+});
+
 // ჯერ ყველა მოწმდება, მერე ინახება: ერთი შეცდომა ნახევარს არ შეინახავს.
 function checkSettings(b) {
   const save = [];
   const TEXT = ['dispatcher_phone', 'company_name', 'company_id', 'company_address', 'company_email', 'surge_windows', 'night_from', 'night_to'];
   for (const key of Object.keys(DEFAULTS)) {
-    if (b[key] === undefined || key === 'car_list') continue;
+    if (b[key] === undefined) continue;
     const v = String(b[key]).trim().slice(0, 200);
     if (!TEXT.includes(key) && !(Number(v) >= 0 && Number(v) <= 10_000_000)) fail(400, 'არასწორი რიცხვი');
     if (WHOLE.includes(key) && !Number.isInteger(Number(v))) fail(400, 'წუთები, წამები და რაოდენობა მთელი რიცხვით ჩაწერე');
@@ -89,13 +100,27 @@ const ACTIONS = {
     await writeSettings(rows);
     if (rows.some(([key]) => ['eco_seats', 'van_seats'].includes(key))) await recategorize();
   },
-  // მანქანების სია კატეგორიებისთვის: შენახვისას მძღოლები ავტომატურად გადანაწილდება.
-  async 'cars.save'(b) {
-    const list = String(b.list ?? '').replace(/\r/g, '').trim();
-    if (list.length > 12_000) fail(400, 'სია ძალიან გრძელია');
-    const { line } = parseCars(list);
-    if (line) fail(400, `სტრიქონი ${line} არასწორია. ჩაწერე ასე: Toyota Camry, 2012, -`);
-    await writeSettings([['car_list', list]]);
+  // ერთი მარკის მოდელების წლები. ინახება მხოლოდ კატალოგისგან განსხვავებული (და დამატებული) მოდელები.
+  async 'cars.set'(b) {
+    const brand = String(b.brand ?? '');
+    const base = Object.hasOwn(catalog(), brand) ? new Map(catalog()[brand].map(([m, c, x]) => [m, [c, x]])) : fail(400, 'აირჩიე მარკა');
+    const rows = Array.isArray(b.rows) && b.rows.length <= 400 ? b.rows : fail(400, 'სია არასწორია');
+    const year = (v) => { const n = int(v, 'წელი', 0, 2100); return !n || n >= 1980 ? n : fail(400, 'წელი ჩაწერე ასე: 2015'); };
+    const own = ownCars(await getSettings());
+    const mine = { ...own[brand] };
+    for (const row of rows) {
+      const typed = text(row[0], 'მოდელი', 30, 1), years = [year(row[1]), year(row[2])];
+      // უკვე არსებული (სხვა რეგისტრით ჩაწერილიც) იგივე მოდელია.
+      const model = [...base.keys(), ...Object.keys(mine)].find((m) => m.toLowerCase() === typed.toLowerCase()) ?? typed;
+      if (/[;=]/.test(model) || !/[a-z0-9]/i.test(model)) fail(400, 'მოდელი ლათინურად ჩაწერე');
+      const was = base.get(model);
+      if (was && was[0] === years[0] && was[1] === years[1]) delete mine[model];
+      else mine[model] = years;
+    }
+    if (Object.keys(mine).length) own[brand] = mine; else delete own[brand];
+    const saved = JSON.stringify(own);
+    if (saved.length > 60_000) fail(400, 'ცვლილება ძალიან ბევრია');
+    await writeSettings([['car_overrides', saved]]);
     return { changed: await recategorize() };
   },
   // ფასების გვერდი: ტარიფები, ნამატები და ფიქსირებული ფასები ერთად ინახება.
@@ -168,11 +193,15 @@ const ACTIONS = {
   },
   async 'driver.add'(b) {
     if (b.class !== 'auto' && !Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
+    const values = await fromList(b), data = carData(b);
+    const title = data.color && values.car ? carName(values.car, data.color) : values.car;
     const password = newPassword();
     try {
       const manual = b.class !== 'auto';
       const [{ id }] = await q(`INSERT INTO drivers (name,phone,password,car,plate,class,status,class_manual) VALUES ($1,$2,$3,$4,$5,$6,'approved',$7) RETURNING id`,
-        [...driverFields(b, await hashPassword(password)), manual ? b.class : 'eco', manual]);
+        [...driverFields({ ...values, car: title }, await hashPassword(password)), manual ? b.class : 'eco', manual]);
+      await q('UPDATE drivers SET color=$2, car_year=$3, seats=$4, ac=$5 WHERE id=$1', [id, data.color, data.year, data.seats, data.ac]);
+      if (!manual) await reclassify(q, classRules(await getSettings()), id);
       return { id, password };
     } catch (e) {
       if (e.code === '23505') fail(409, 'ეს ნომერი უკვე რეგისტრირებულია');
@@ -180,15 +209,14 @@ const ACTIONS = {
     }
   },
   async 'driver.save'(b) {
-    const [name, tel, , model, plate] = driverFields(b);
+    const [name, tel, , model, plate] = driverFields(await fromList(b));
     // მანქანის მონაცემები: შევსებულის მიხედვით კატეგორია ავტომატურად გადაითვლება.
-    const color = b.color ? (COLORS.includes(b.color) ? b.color : fail(400, 'აირჩიე ფერი')) : null;
-    const year = int(b.year, 'წელი', 0, 2100) || null, seats = int(b.seats, 'ადგილები', 0, 20) || null;
+    const { color, year, seats, ac } = carData(b);
     const car = color ? carName(model, color) : model;
     try {
       const rows = await q(`UPDATE drivers SET name=$2, phone=$3, car=$4, plate=$5, note=$6,
           color=COALESCE($7,color), car_year=COALESCE($8,car_year), seats=COALESCE($9,seats), ac=COALESCE($10,ac) WHERE id=$1 RETURNING id`,
-        [int(b.id, 'id'), name, tel, car, plate, String(b.note ?? '').trim().slice(0, 500), color, year, seats, b.car_data ? ['on', '1', true].includes(b.ac) : null]);
+        [int(b.id, 'id'), name, tel, car, plate, String(b.note ?? '').trim().slice(0, 500), color, year, seats, ac]);
       if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
       await recategorize(rows[0].id);
     } catch (e) {

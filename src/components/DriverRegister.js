@@ -1,9 +1,9 @@
 'use client';
 // მძღოლის რეგისტრაცია ორ ნაბიჯად, და მანქანის შეცვლის მოთხოვნა.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import CarClass, { emptyCar } from '@/components/CarClass';
 import { api, usePoll } from '@/lib/client';
-import { carModel } from '@/lib/classes';
+import { carModel, carTitle, findCar, OTHER } from '@/lib/classes';
 
 export default function DriverRegister({ onDone, onLogin }) {
   const { data: rules } = usePoll('/api/driver/rules', 600_000);
@@ -47,9 +47,16 @@ export default function DriverRegister({ onDone, onLogin }) {
 export function CarRequest({ from, reload }) {
   const { data: rules } = usePoll('/api/driver/rules', 600_000);
   const [car, setCar] = useState(() => ({
-    car: carModel(from.car ?? '', from.color), plate: from.plate ?? '', color: from.color ?? '',
+    brand: '', model: '', plate: from.plate ?? '', color: from.color ?? '',
     year: String(from.year ?? ''), seats: String(from.seats ?? ''), ac: !!from.ac,
   }));
+  // ახლანდელი მანქანა სიაში: ძველად ხელით ჩაწერილს მარკა მაინც ეპოვება.
+  useEffect(() => {
+    const name = carModel(from.car ?? '', from.color), found = rules && findCar(name, rules.brands);
+    if (!found) return;
+    const model = found.model !== OTHER || name === carTitle(found.brand, OTHER) ? found.model : '';
+    setCar((c) => (c.brand ? c : { ...c, brand: found.brand, model }));
+  }, [rules]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {

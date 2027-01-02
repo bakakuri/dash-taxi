@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { gel, stamp, usePoll } from '@/lib/client';
-import { COLORS, DOC_LABELS, docsFor, classChecks, carModel } from '@/lib/classes';
+import { COLORS, DOC_LABELS, docsFor, carModel, carTitle, findCar, OTHER } from '@/lib/classes';
+import { CAN_SERVE, accepts } from '@/lib/pricing';
+import CarSelect from '@/components/CarSelect';
 import Earnings from '@/components/Earnings';
 import { CLASSES, Ico, Tag, Trip, Chips, Tiles, Sheet, Empty, Loading, Money, formData, tetri } from './ui';
 import { AdminMap } from './Orders';
@@ -57,12 +59,12 @@ export default function Drivers({ data, admin, save, go, find, setFind, filter, 
 }
 
 // მძღოლის მოთხოვნა: პირობები, ფოტოები და გადაწყვეტილება.
-function RequestCard({ d, request, rules, docDates, save, notify }) {
+function RequestCard({ d, request, check, docDates, save, notify }) {
   // „auto“: კატეგორია წესით; სხვა არჩევანი ხელით მინიჭებაა.
   const [pick, setPick] = useState('auto');
   useEffect(() => setPick('auto'), [request.id]);
   const cls = pick === 'auto' ? request.class : pick;
-  const { target, checks } = classChecks({ ...request, model: request.car }, rules), kinds = docsFor(cls);
+  const { target, checks } = check, kinds = docsFor(cls);
   const ready = kinds.filter((k) => d.docs.includes(k)).length;
   const decide = async (body, done) => {
     if (await save('/api/admin/manage', { action: 'class.decide', request: request.id, ...body })) notify(done);
@@ -116,10 +118,41 @@ function ClassSelect({ value, auto, ...rest }) {
   );
 }
 
+// მარკა-მოდელი სიიდან. car: ახლანდელი სახელი; სანამ სიიდან არ აირჩევ, ის რჩება.
+function CarFields({ car }) {
+  const { data: rules } = usePoll('/api/driver/rules', 600_000);
+  const [pick, setPick] = useState({ brand: '', model: '' });
+  useEffect(() => {
+    const found = car && rules && findCar(car, rules.brands);
+    if (found && (found.model !== OTHER || car === carTitle(found.brand, OTHER))) setPick((p) => (p.brand ? p : { brand: found.brand, model: found.model }));
+  }, [rules]);
+  return (
+    <>
+      {car && <input type="hidden" name="car" value={car} />}
+      {car && !pick.brand && <p className="meta">ახლა: {car}. სიიდან აირჩიე, რომ შეიცვალოს.</p>}
+      <CarSelect named brands={rules?.brands} value={pick} onChange={setPick} required={!car} />
+    </>
+  );
+}
+
+// წელი, ფერი, ადგილები, კონდიციონერი: კატეგორია ამით დგინდება.
+function CarData({ d = {} }) {
+  return (
+    <>
+      <div className="pair">
+        <select name="color" defaultValue={d.color ?? ''} aria-label="ფერი"><option value="">ფერი</option>{COLORS.map((c) => <option key={c}>{c}</option>)}</select>
+        <input name="year" defaultValue={d.year ?? ''} placeholder="წელი" aria-label="გამოშვების წელი" inputMode="numeric" maxLength={4} />
+      </div>
+      <input name="seats" defaultValue={d.seats ?? ''} placeholder="მგზ. ადგილები" aria-label="სამგზავრო ადგილები" inputMode="numeric" maxLength={2} />
+      <label className="checkline"><input type="checkbox" name="ac" defaultChecked={d.ac} /> კონდიციონერი აქვს</label>
+    </>
+  );
+}
+
 export function AddDriver({ save, close, swap }) {
   const submit = async (e) => {
     const f = formData(e);
-    const r = await save('/api/admin/manage', { action: 'driver.add', ...f });
+    const r = await save('/api/admin/manage', { action: 'driver.add', ...f, car_data: true });
     if (!r) return;
     window.prompt('მძღოლი დაემატა. დროებითი პაროლი (გადაეცი მძღოლს):', r.password);
     swap(`drivers/${r.id}`);
@@ -129,8 +162,9 @@ export function AddDriver({ save, close, swap }) {
       <form className="acard aform" onSubmit={submit}>
         <input name="name" placeholder="სახელი და გვარი" aria-label="სახელი" required />
         <input name="phone" placeholder="5XX XX XX XX" aria-label="ნომერი" inputMode="tel" required />
-        <input name="car" placeholder="მანქანა, მაგ.: Toyota Prius" aria-label="მანქანა" required />
+        <CarFields />
         <input name="plate" placeholder="სახელმწიფო ნომერი" aria-label="სახელმწიფო ნომერი" required />
+        <CarData />
         <ClassSelect value="auto" />
         <p className="meta">მძღოლი დაემატება დადასტურებულად. შევა ამ ნომრით და მიღებული პაროლით.</p>
         <button className="btn">დამატება</button>
@@ -172,6 +206,7 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
       </div>
       <div className="acard">
         <p className="who"><b>{d.car}</b> {d.plate} · {CLASSES[d.class]}{d.manual ? ' (ხელით)' : ''}</p>
+        {d.status === 'approved' && CAN_SERVE[d.class].length > 1 && <p className="meta">იღებს: {accepts({ class: d.class, tariffs_off: d.off }).map((t) => CLASSES[t]).join(', ')}</p>}
         <p className="meta">№{d.id} · დარეგისტრირდა {stamp(d.created_at).slice(0, 10)}{d.year ? ` · ${d.year} წელი · ${d.seats} ადგილი${d.ac ? ' · კონდიციონერი' : ''}` : ''}</p>
         {d.note && <p className="anote">{d.note}</p>}
         <div className="actions">
@@ -180,19 +215,14 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
           {admin && <button className="abtn" aria-expanded={edit} onClick={() => setEdit(!edit)}>რედაქტირება</button>}
         </div>
       </div>
-      {request && <RequestCard d={d} request={request} rules={data.rules} docDates={data.docDates} save={save} notify={notify} />}
+      {request && <RequestCard d={d} request={request} check={data.check} docDates={data.docDates} save={save} notify={notify} />}
       {edit && (
         <form className="acard aform" onSubmit={submit}>
           <input name="name" defaultValue={d.name} aria-label="სახელი" required />
           <input name="phone" defaultValue={d.phone} aria-label="ნომერი" inputMode="tel" required />
-          <input name="car" defaultValue={carModel(d.car, d.color)} aria-label="მარკა და მოდელი" required />
+          <CarFields car={carModel(d.car, d.color)} />
           <input name="plate" defaultValue={d.plate} aria-label="სახელმწიფო ნომერი" required />
-          <div className="pair">
-            <select name="color" defaultValue={d.color ?? ''} aria-label="ფერი"><option value="">ფერი</option>{COLORS.map((c) => <option key={c}>{c}</option>)}</select>
-            <input name="year" defaultValue={d.year ?? ''} placeholder="წელი" aria-label="გამოშვების წელი" inputMode="numeric" maxLength={4} />
-          </div>
-          <input name="seats" defaultValue={d.seats ?? ''} placeholder="მგზ. ადგილები" aria-label="სამგზავრო ადგილები" inputMode="numeric" maxLength={2} />
-          <label className="checkline"><input type="checkbox" name="ac" defaultChecked={d.ac} /> კონდიციონერი აქვს</label>
+          <CarData d={d} />
           <ClassSelect value={d.manual ? d.class : 'auto'} />
           <textarea name="note" defaultValue={d.note} rows={3} maxLength={500} placeholder="შენიშვნა (მხოლოდ შენ ხედავ)" aria-label="შენიშვნა" />
           <button className="btn">შენახვა</button>

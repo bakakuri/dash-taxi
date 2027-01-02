@@ -59,7 +59,7 @@ async function run() {
   // თავისუფალი მძღოლები და ისინი, ვინც მგზავრობას ამთავრებს (შემდეგი შეკვეთა დანიშნულების ადგილთან).
   // შეტყობინებებჩართული მძღოლი საიტის დახურვის შემდეგაც push_minutes წუთს ითვლება, ბოლო ადგილით.
   const away = Math.min(60, Math.max(0, Math.trunc(Number(s.push_minutes)) || 0));
-  const pool = await q(`SELECT d.id, d.class, d.vip, d.lat, d.lon, c.to_lat, c.to_lon, (c.id IS NOT NULL) AS busy,
+  const pool = await q(`SELECT d.id, d.class, d.tariffs_off, d.vip, d.lat, d.lon, c.to_lat, c.to_lon, (c.id IS NOT NULL) AS busy,
       (d.seen_at < now() - interval '45 seconds') AS asleep,
       GREATEST(COALESCE(d.online_since, d.created_at), COALESCE((SELECT f.finished_at FROM orders f
         WHERE f.driver_id=d.id AND f.status='completed' ORDER BY f.finished_at DESC LIMIT 1), d.created_at)) AS idle_since

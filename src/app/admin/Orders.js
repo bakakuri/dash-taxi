@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { api, gel, stamp, usePoll } from '@/lib/client';
-import { CAN_SERVE, PARTS } from '@/lib/pricing';
+import { accepts, PARTS } from '@/lib/pricing';
 import { EXTRAS } from '@/lib/extras';
 import Extras from '@/components/Extras';
 import { STATUS, CLASSES, KINDS, LEDGER, ACTIVE, Ico, Tag, Trip, Kv, Chips, Sheet, Empty, Loading, Money, formData, download } from './ui';
@@ -13,13 +13,13 @@ export const AdminMap = dynamic(() => import('@/components/AdminMap'), { ssr: fa
 // მძღოლის მიბმა ხელით: ჯერ შესაბამისი კლასის და ხაზზე მყოფები.
 function Assign({ order, drivers, save }) {
   const free = drivers.filter((d) => d.status === 'approved' && !d.busy)
-    .map((d) => ({ ...d, fits: CAN_SERVE[d.class].includes(order.tariff) }))
+    .map((d) => ({ ...d, fits: accepts(d).includes(order.tariff) }))
     .sort((a, b) => b.fits - a.fits || b.online - a.online);
   return (
     <select value="" aria-label={`მძღოლი შეკვეთისთვის ${order.id}`} onChange={(e) => {
       const id = Number(e.target.value), d = free.find((x) => x.id === id);
       if (!d) return;
-      const warn = [!d.fits && 'მანქანის კლასი არ შეესაბამება შეკვეთას.', !d.online && 'მძღოლი ხაზზე არ არის.'].filter(Boolean);
+      const warn = [!d.fits && 'მძღოლი ამ კატეგორიის შეკვეთებს არ იღებს.', !d.online && 'მძღოლი ხაზზე არ არის.'].filter(Boolean);
       if (confirm([...warn, `მივაბათ მძღოლი ${d.name}?`].join('\n'))) save('/api/admin/manage', { action: 'order.assign', id: order.id, driver: id });
     }}>
       <option value="">მძღოლის მიბმა…</option>

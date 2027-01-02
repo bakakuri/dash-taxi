@@ -10,6 +10,7 @@ import DriverSupport from '@/components/DriverSupport';
 import DriverDocs from '@/components/DriverDocs';
 import DriverRegister, { CarRequest } from '@/components/DriverRegister';
 import { CLASS_NAMES, docsFor } from '@/lib/classes';
+import { CAN_SERVE, accepts } from '@/lib/pricing';
 import Earnings from '@/components/Earnings';
 import NavSearch from '@/components/NavSearch';
 import DriverRides from '@/components/DriverRides';
@@ -170,6 +171,27 @@ function CarNotice({ me, request, onOpen }) {
   if (news) return <p className="note car-note" role="status"><span>{news}</span><button className="link" onClick={seen}>გასაგებია</button></p>;
   if (empty) return <p className="note car-note"><span>შეავსე მანქანის მონაცემები, რომ კატეგორია მოგენიჭოს.</span><button className="link" onClick={onOpen}>შევსება</button></p>;
   return null;
+}
+
+// რომელი კატეგორიის შეკვეთები მივიღო. ჩანს მხოლოდ მაშინ, როცა მანქანა ერთზე მეტში გადის.
+function Tariffs({ me, save }) {
+  const mine = CAN_SERVE[me.class];
+  if (mine.length < 2) return null;
+  const on = accepts({ class: me.class, tariffs_off: me.off });
+  const flip = (t) => {
+    const next = on.includes(t) ? on.filter((x) => x !== t) : [...on, t];
+    if (next.length) save(mine.filter((x) => !next.includes(x)));
+  };
+  return (
+    <div className="mytariffs" role="group" aria-label="რომელ შეკვეთებს იღებ">
+      <small>შეკვეთები</small>
+      <div>{mine.map((t) => (
+        <button type="button" key={t} aria-pressed={on.includes(t)} onClick={() => flip(t)}>
+          {on.includes(t) && <Icon name="check" size={14} />}{CLASS_NAMES[t]}
+        </button>
+      ))}</div>
+    </div>
+  );
 }
 
 function DriverApp({ data, offline, reload }) {
@@ -359,6 +381,7 @@ function DriverApp({ data, offline, reload }) {
   useEffect(() => { if (guide === 'order' && (done || !goal)) setGuide(null); }, [guide, done, !goal]);
   useEffect(() => { if (order && typeof guide === 'object' && guide) setGuide('order'); }, [order?.id]);
   const push = <PushButton id="driver" onChange={setPushed} />;
+  const tariffs = <Tariffs me={me} save={(off) => run('/api/driver/tariffs', { off })} />;
   const offerCard = offer && <Offer key={offer.id} offer={offer} onAccept={() => { setDone(null); answer(offer.id, 'accept'); }} onSkip={() => answer(offer.id, 'decline')} />;
 
   return (
@@ -445,6 +468,7 @@ function DriverApp({ data, offline, reload }) {
                 : !me.located ? 'ველოდებით GPS-ს: შეკვეთები მდებარეობის გარეშე არ მოვა'
                 : window.DashDriver ? 'აპი შეგიძლია ჩაკეცო: ახალ შეკვეთაზე დარეკავს'
                 : pushed ? 'ეკრანი რომც ჩააქრო, ახალ შეკვეთაზე შეტყობინება მოგივა' : 'არ დახურო ეს გვერდი'}</p>
+              {tariffs}
               {push}
               <button className="btn grey" onClick={toggle}>ხაზიდან გასვლა</button>
             </div>
@@ -461,6 +485,7 @@ function DriverApp({ data, offline, reload }) {
               {me.paused
                 ? <p className="note" role="alert">{me.paused} შეთავაზება ზედიზედ უპასუხოდ დარჩა, ამიტომ ხაზიდან გამოხვედი. ჩაირთე, როცა მზად იქნები.</p>
                 : <p className="meta">ჩაირთე, რომ შეკვეთები მიიღო</p>}
+              {tariffs}
               {push}
               <button className="btn go cta" onClick={toggle}>ხაზზე ჩართვა</button>
             </div>

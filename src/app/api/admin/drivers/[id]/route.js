@@ -5,7 +5,8 @@ import { route, fail } from '@/lib/http';
 import { requireAdmin, requireStaff } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { overdueSql, dueOf } from '@/lib/money';
-import { classRules } from '@/lib/classes';
+import { classChecks } from '@/lib/classes';
+import { classRules } from '@/lib/classrules';
 import { REQUEST_FIELDS } from '@/lib/carrequest';
 
 export const POST = route(async ({ req, params, body }) => {
@@ -42,7 +43,7 @@ export const GET = route(async ({ req, params }) => {
   const id = rowId(params.id);
   const settings = await getSettings();
   const due = dueOf(settings);
-  const [d] = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.color,d.car_year AS year,d.seats,d.ac,d.class_manual AS manual,d.status,d.vip,d.note,d.online,d.seen_at,d.lat,d.lon,d.created_at,
+  const [d] = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.color,d.car_year AS year,d.seats,d.ac,d.class_manual AS manual,d.tariffs_off AS off,d.status,d.vip,d.note,d.online,d.seen_at,d.lat,d.lon,d.created_at,
       d.balance, ${overdueSql('d.id', due)} AS overdue, (d.seen_at > now() - interval '2 minutes') AS fresh,
       ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs
     FROM drivers d WHERE d.id=$1`, [id]);
@@ -61,5 +62,7 @@ export const GET = route(async ({ req, params }) => {
     [request = null] = await q(`SELECT ${REQUEST_FIELDS} FROM class_requests WHERE driver_id=$1 AND status='pending'`, [id]);
     docDates = Object.fromEntries((await q('SELECT kind,uploaded_at FROM driver_docs WHERE driver_id=$1', [id])).map((r) => [r.kind, r.uploaded_at]));
   }
-  return { driver: d, stats, orders, request, docDates, rules: classRules(settings) };
+  // პირობები აქვე ითვლება, რომ კატალოგი ყოველ განახლებაზე არ გაიგზავნოს.
+  const check = request && classChecks({ ...request, model: request.car }, classRules(settings));
+  return { driver: d, stats, orders, request, docDates, check };
 });

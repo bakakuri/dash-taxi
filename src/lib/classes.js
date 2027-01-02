@@ -1,10 +1,11 @@
-// მანქანის კატეგორია ავტომატურად დგინდება მოდელის, წლისა და მონაცემების მიხედვით. საერთოა სერვერისა და ბრაუზერისთვის.
+// მანქანის კატეგორია ავტომატურად: მარკა-მოდელი, წელი, ფერი, ადგილები. საერთოა სერვერისა და ბრაუზერისთვის (კატალოგის გარეშე).
 export const CLASS_NAMES = { eco: 'ეკონომი', comfort: 'კომფორტი', business: 'ბიზნესი', van: 'მინივენი' };
 export const CLASS_IDS = Object.keys(CLASS_NAMES);
 
 export const COLORS = ['თეთრი', 'შავი', 'ვერცხლისფერი', 'ნაცრისფერი', 'მუქი ნაცრისფერი', 'ლურჯი', 'მუქი ლურჯი',
   'წითელი', 'შინდისფერი', 'ყვითელი', 'მწვანე', 'მუქი მწვანე', 'სხვა'];
 const DARK = new Set(['შავი', 'მუქი ნაცრისფერი', 'მუქი ლურჯი', 'შინდისფერი', 'მუქი მწვანე']);
+export const isDark = (color) => DARK.has(color);
 
 export const DOC_LABELS = {
   selfie: 'სახის ფოტო', license: 'მართვის მოწმობა', car: 'მანქანის ფოტო', registration: 'ტექპასპორტი',
@@ -13,121 +14,41 @@ export const DOC_LABELS = {
 const EXTRA_DOCS = { eco: [], comfort: ['salon'], business: ['salon', 'salon_back'], van: ['seats'] };
 export const docsFor = (cls) => ['selfie', 'license', 'car', 'registration', ...(EXTRA_DOCS[cls] ?? [])];
 
-// საწყისი სია: „მოდელი, კომფორტის წელი, ბიზნესის წელი“ („-“ ნიშნავს, რომ ამ კატეგორიაში არ გადის). ადმინიდან იცვლება.
-export const DEFAULT_CARS = `Audi A4, 2012, -
-Audi A6, 2010, 2017
-Audi A8, 2010, 2017
-BMW 3, 2012, -
-BMW 5, 2010, 2017
-BMW 7, 2010, 2017
-Chevrolet Cruze, -, -
-Chevrolet Malibu, 2013, -
-Ford Focus, -, -
-Ford Fusion, 2013, -
-Ford Transit, -, -
-Genesis G80, 2017, 2017
-Honda Accord, 2012, -
-Honda Civic, 2016, -
-Honda Fit, -, -
-Honda Odyssey, -, -
-Hyundai Accent, -, -
-Hyundai Elantra, 2014, -
-Hyundai Grandeur, 2012, -
-Hyundai Santa Fe, 2013, -
-Hyundai Sonata, 2011, -
-Hyundai Starex, -, -
-Kia Cerato, 2014, -
-Kia K5, 2011, -
-Kia K8, 2012, -
-Kia Optima, 2011, -
-Kia Rio, -, -
-Lexus ES, 2010, 2017
-Lexus GS, 2010, 2017
-Lexus LS, 2010, 2017
-Lexus RX, 2012, -
-Mazda 3, -, -
-Mazda 6, 2012, -
-Mercedes-Benz B, -, -
-Mercedes-Benz C, 2010, -
-Mercedes-Benz E, 2010, 2017
-Mercedes-Benz S, 2010, 2017
-Mercedes-Benz V, -, -
-Mercedes-Benz Vito, -, -
-Mitsubishi Delica, -, -
-Mitsubishi Lancer, -, -
-Nissan Altima, 2012, -
-Nissan Note, -, -
-Nissan Teana, 2010, -
-Nissan Tiida, -, -
-Opel Astra, -, -
-Opel Zafira, -, -
-Skoda Octavia, 2013, -
-Skoda Superb, 2010, -
-Subaru Legacy, 2012, -
-Toyota Alphard, -, -
-Toyota Aqua, -, -
-Toyota Avensis, 2010, -
-Toyota Camry, 2010, -
-Toyota Corolla, 2014, -
-Toyota Highlander, 2012, -
-Toyota Prius, -, -
-Toyota RAV4, 2013, -
-Toyota Sienna, -, -
-Toyota Yaris, -, -
-Volkswagen Golf, -, -
-Volkswagen Jetta, 2014, -
-Volkswagen Passat, 2010, -
-Volkswagen Transporter, -, -`;
+// სიაში არმყოფი მანქანისთვის: მძღოლი ხელით არაფერს წერს.
+export const OTHER = 'სხვა მოდელი';
+export const OTHER_BRAND = 'სხვა';
+export const carTitle = (brand, model) => (model !== OTHER ? `${brand} ${model}` : brand === OTHER_BRAND ? 'სხვა მარკა' : brand);
 
-const year = (s) => (s === '-' ? 0 : /^(19|20)\d\d$/.test(s) ? Number(s) : null);
-// [{ name, comfort, business }] ; შეცდომისას { line } (რომელი სტრიქონია არასწორი).
-export function parseCars(text) {
-  const cars = [];
-  const lines = String(text ?? '').split('\n');
-  for (let i = 0; i < lines.length; i++) {
-    if (!lines[i].trim()) continue;
-    const [name, comfort, business, extra] = lines[i].split(',').map((x) => x.trim());
-    const c = year(comfort), b = year(business);
-    if (!name || name.length > 40 || c === null || b === null || extra !== undefined) return { line: i + 1 };
-    cars.push({ name, comfort: c, business: b });
-  }
-  return { cars };
-}
+const words = (s) => String(s).toLowerCase().replace(/mercedes[- ]benz/g, 'mercedes').replace(/\+/g, ' plus ').split(/[^a-z0-9]+/).filter(Boolean);
+const memo = new Map();
+const tokens = (s) => { let t = memo.get(s); if (!t) memo.set(s, (t = words(s))); return t; };
 
-const words = (s) => String(s).toLowerCase().replace(/mercedes[- ]benz/g, 'mercedes').split(/[^a-z0-9]+/).filter(Boolean);
-// სახელი სიის მოდელს ემთხვევა დასაწყისიდან; „E“, „ES“ ან „5“ ინდექსსაც ფარავს (E200, ES350, 528i).
-export function findModel(model, cars) {
-  const have = words(model);
+// მანქანის სახელი -> სიის ჩანაწერი. brands: { მარკა: [[მოდელი, კომფორტის წელი, ბიზნესის წელი]] }.
+// ძველად ხელით ჩაწერილსაც ცნობს: „mercedes E200“ -> E-Class, „BMW 528i“ -> 5 Series.
+export function findCar(name, brands) {
+  if (name === carTitle(OTHER_BRAND, OTHER)) return { brand: OTHER_BRAND, model: OTHER, comfort: 0, business: 0 };
+  const have = words(name);
   let best = null, size = 0;
-  for (const car of cars) {
-    const want = words(car.name);
-    const fits = want.length && want.every((w, i) => have[i] === w
-      || (i === want.length - 1 && /^([a-z]{1,2}|\d)$/.test(w) && new RegExp(`^${w}\\d{2,3}[a-z]{0,2}$`).test(have[i] ?? '')));
-    if (fits && want.join('').length > size) { best = car; size = want.join('').length; }
+  for (const [brand, models] of Object.entries(brands)) {
+    const start = tokens(brand);
+    if (!start.length || start[0] !== have[0]) continue;
+    if (!best && have.length === start.length && start.every((w, i) => have[i] === w)) best = { brand, model: OTHER, comfort: 0, business: 0 };
+    for (const [model, comfort, business] of models) {
+      let want = tokens(`${brand} ${model}`);
+      if (['class', 'series'].includes(want[want.length - 1])) want = want.slice(0, -1);
+      const fits = want.every((w, i) => have[i] === w
+        || (i === want.length - 1 && /^([a-z]{1,2}|\d)$/.test(w) && new RegExp(`^${w}\\d{2,3}[a-z]{0,2}$`).test(have[i] ?? '')));
+      if (fits && want.join('').length > size) { best = { brand, model, comfort, business }; size = want.join('').length; }
+    }
   }
   return best;
 }
 
-// აკრეფისას: სიის მოდელები, რომლებსაც ნაწერი ემთხვევა.
-export function suggest(text, cars) {
-  const typed = words(text);
-  if (typed.join('').length < 2 || findModel(text, cars)) return [];
-  return cars.filter((c) => typed.every((t) => words(c.name).some((w) => w.startsWith(t)))).slice(0, 4);
-}
-
-// ადმინის პარამეტრებიდან.
-export const classRules = (s = {}) => ({
-  ecoSeats: Number(s.eco_seats ?? 4), vanSeats: Number(s.van_seats ?? 6),
-  cars: parseCars(s.car_list || DEFAULT_CARS).cars ?? parseCars(DEFAULT_CARS).cars,
-});
-
-export const isDark = (color) => DARK.has(color);
-
-// car: { model, color, year, seats, ac }
+// car: { model (სრული სახელი), color, year, seats, ac }
 export function classify(car, r) {
   const y = Number(car.year) || 0, seats = Number(car.seats) || 0;
   if (seats >= r.vanSeats) return 'van';
-  const m = findModel(car.model, r.cars);
+  const m = findCar(car.model, r.brands);
   if (!m || !car.ac || seats < r.ecoSeats) return 'eco';
   if (m.business && y >= m.business && isDark(car.color)) return 'business';
   return m.comfort && y >= m.comfort ? 'comfort' : 'eco';
@@ -138,7 +59,7 @@ export function classChecks(car, r) {
   const y = Number(car.year) || 0, seats = Number(car.seats) || 0;
   if (seats >= r.vanSeats) return { target: 'van', checks: [[true, `${r.vanSeats}+ სამგზავრო ადგილი (აქვს ${seats})`]] };
   const seat = [seats >= r.ecoSeats, `${r.ecoSeats}+ სამგზავრო ადგილი (აქვს ${seats})`];
-  const m = findModel(car.model, r.cars);
+  const m = findCar(car.model, r.brands);
   const target = m?.business ? 'business' : m?.comfort ? 'comfort' : 'eco';
   if (target === 'eco') return { target, checks: [seat] };
   const min = m[target];

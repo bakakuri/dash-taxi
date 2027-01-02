@@ -61,3 +61,8 @@ export function fare(t, s, { kind = 'taxi', distanceM = 0, durationS = 0, hours 
 export const CAN_SERVE = {
   eco: ['eco'], comfort: ['eco', 'comfort'], business: ['eco', 'comfort', 'business'], van: ['eco', 'van'],
 };
+// რომელ ტარიფებს იღებს მძღოლი: კატეგორიის ფარგლებში, რაც თვითონ არ გამოურთავს.
+export const accepts = (d) => {
+  const on = CAN_SERVE[d.class].filter((t) => !d.tariffs_off?.includes(t));
+  return on.length ? on : CAN_SERVE[d.class];
+};

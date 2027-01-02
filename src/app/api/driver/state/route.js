@@ -23,7 +23,7 @@ export const GET = route(async ({ req }) => {
   const d = await requireDriver(req);
   const s = await getSettings();
   const me = { name: d.name, car: d.car, plate: d.plate, class: d.class, status: d.status, online: d.online, located: d.lat != null,
-    color: d.color, year: d.car_year, seats: d.seats, ac: d.ac,
+    color: d.color, year: d.car_year, seats: d.seats, ac: d.ac, off: d.tariffs_off,
     vip: d.vip, paused: !d.online && missedLimit(s) > 0 && d.missed >= missedLimit(s) ? d.missed : 0 };
   const docs = (await q('SELECT kind FROM driver_docs WHERE driver_id=$1', [d.id])).map((r) => r.kind);
   const [request = null] = await q(`SELECT ${REQUEST_FIELDS} FROM class_requests WHERE driver_id=$1 ORDER BY id DESC LIMIT 1`, [d.id]);

@@ -13,6 +13,11 @@
 .drive-sheet{background:#fff;border-radius:26px 26px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));max-height:70dvh;overflow:auto;box-shadow:0 -8px 30px rgba(0,0,0,.18)}
 .drive-sheet h2{margin:0;font-size:21px}.drive-sheet p{margin:4px 0}
 .center-text{text-align:center}.wide{display:block;width:100%;text-align:center}
+.mytariffs{margin:10px 0}.mytariffs small{display:block;margin-bottom:6px;color:var(--muted);font-weight:700}
+.mytariffs div{display:flex;gap:6px}
+.mytariffs button{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;justify-content:center;gap:3px;padding:6px 2px;border:1.5px solid #d9d8d3;border-radius:12px;background:#fff;color:var(--muted);font:inherit;font-size:13px;font-weight:700}
+.mytariffs button[aria-pressed="true"]{border-color:var(--brand);background:var(--tint);color:var(--ink)}
+.mytariffs button svg{flex:none}
 .banner{background:#ffd9cc;border-radius:12px;padding:8px 12px;font-size:14px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .next-offer{border:2px solid var(--brand);border-radius:16px;padding:10px;margin:8px 0}

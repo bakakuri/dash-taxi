@@ -2,7 +2,7 @@
 // წესი: ყველაზე ახლო მძღოლი; რეიტინგი მანძილს მაქსიმუმ 20%-ით „ამოკლებს“, ამიტომ შორეული ახლოს ვერ აჯობებს.
 import { q } from './db.js';
 import { straightKm, roadKm } from './geo.js';
-import { CAN_SERVE } from './pricing.js';
+import { accepts } from './pricing.js';
 
 const RATING_WEIGHT = 0.2;
 const SAME_PLACE_KM = 0.3; // უფრო ახლო მძღოლები თანაბრად ითვლება: წყვეტს რეიტინგი, შემდეგ ლოდინის ხანგრძლივობა
@@ -15,7 +15,7 @@ export const vipKm = (s) => Math.min(5, Math.max(0, Number(s.vip_radius_km) || 0
 // შეკვეთის კანდიდატები სწორი ხაზით მანძილით. withDeclined: უარის მთქმელებიც.
 export function candidates(order, drivers, radius, withDeclined = false) {
   const pickup = { lat: order.from_lat, lon: order.from_lon };
-  return drivers.filter((d) => CAN_SERVE[d.class].includes(order.tariff) && (withDeclined || !order.declined.includes(d.id)))
+  return drivers.filter((d) => accepts(d).includes(order.tariff) && (withDeclined || !order.declined.includes(d.id)))
     .map((d) => {
       const origin = d.busy ? { lat: d.to_lat, lon: d.to_lon } : { lat: d.lat, lon: d.lon };
       const extra = d.busy ? straightKm(d, origin) + NEXT_ORDER_KM : 0;

@@ -69,7 +69,7 @@ export const GET = route(async ({ req, query }) => {
     where.push(`d.id IN (SELECT d.id FROM drivers d WHERE d.status='pending' OR ${WAITING} OR ${ONLINE}
       UNION (SELECT id FROM drivers ORDER BY id DESC LIMIT 200))`);
   }
-  const drivers = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.vip,d.lat,d.lon,
+  const drivers = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.tariffs_off,d.status,d.vip,d.lat,d.lon,
       (${ONLINE}) AS online,
       ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs,
       d.balance, ${overdueSql('d.id', due)} AS overdue,

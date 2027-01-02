@@ -1,12 +1,13 @@
 'use client';
 // მანქანის ველები. კატეგორია მონაცემებით ავტომატურად დგინდება და მაშინვე ჩანს.
-import { CLASS_NAMES, COLORS, classChecks, classify, suggest } from '@/lib/classes';
+import { CLASS_NAMES, COLORS, classChecks, classify, carTitle } from '@/lib/classes';
+import CarSelect from '@/components/CarSelect';
 
-export const emptyCar = { car: '', plate: '', color: '', year: '', seats: '', ac: false };
-const filled = (c) => c.car.trim().length > 1 && String(c.year).length === 4 && Number(c.seats) > 0 && !!c.color;
+export const emptyCar = { brand: '', model: '', plate: '', color: '', year: '', seats: '', ac: false };
+const filled = (c) => !!c.model && String(c.year).length === 4 && Number(c.seats) > 0 && !!c.color;
 
 function Result({ value, rules }) {
-  const car = { ...value, model: value.car };
+  const car = { ...value, model: carTitle(value.brand, value.model) };
   const cls = classify(car, rules), { target, checks } = classChecks(car, rules);
   const missing = checks.filter(([ok]) => !ok).map(([, label]) => label);
   return (
@@ -22,14 +23,9 @@ function Result({ value, rules }) {
 
 export default function CarClass({ value, onChange, rules }) {
   const set = (key) => (e) => onChange({ ...value, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
-  const hints = rules ? suggest(value.car, rules.cars) : [];
   return (
     <>
-      <input value={value.car} onChange={set('car')} placeholder="მარკა და მოდელი, მაგ.: Toyota Camry" aria-label="მარკა და მოდელი" maxLength={40} required />
-      {hints.length > 0 && (
-        <div className="hints">{hints.map((c) => <button type="button" key={c.name} onClick={() => onChange({ ...value, car: c.name })}>{c.name}</button>)}</div>
-      )}
-      {/[ა-ჰ]/.test(value.car) && <p className="meta">მოდელი ლათინურად ჩაწერე, მაგ.: Toyota Camry</p>}
+      <CarSelect brands={rules?.brands} value={value} onChange={(car) => onChange({ ...value, ...car })} />
       <div className="pair">
         <input value={value.plate} onChange={set('plate')} placeholder="სახ. ნომერი" aria-label="სახელმწიფო ნომერი" maxLength={12} required />
         <select value={value.color} onChange={set('color')} aria-label="ფერი" required>

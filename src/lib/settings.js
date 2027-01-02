@@ -1,5 +1,4 @@
 import { q } from './db.js';
-import { DEFAULT_CARS } from './classes.js';
 
 // ადმინიდან სამართავი პარამეტრები და საწყისი მნიშვნელობები.
 export const DEFAULTS = {
@@ -14,8 +13,8 @@ export const DEFAULTS = {
   vip_radius_km: '5', vip_min_price: '0', missed_limit: '3',
   // დახურული საიტის მქონე მძღოლს (შეტყობინებებით) რამდენ წუთს ვთვლით ხაზზე; 0 = მხოლოდ გახსნილი.
   push_minutes: '10', ride_commission_percent: '0',
-  // მანქანის კატეგორიები: სამგზავრო ადგილები და მოდელების სია (წლებით).
-  eco_seats: '4', van_seats: '6', car_list: DEFAULT_CARS,
+  // მანქანის კატეგორიები: სამგზავრო ადგილები (მოდელების წლები: car_overrides, cars.set-ით).
+  eco_seats: '4', van_seats: '6',
 };
 
 // ესენი მთელი რიცხვებია (წუთები, წამები, ცალობა, თეთრები): SQL-ში int-ად გადაეცემა.
