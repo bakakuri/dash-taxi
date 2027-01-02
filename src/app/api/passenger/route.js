@@ -54,6 +54,7 @@ export const POST = route(async ({ req, body }) => {
     return startSession('passenger', null, null, p.uid);
   }
   const name = text(body.name, 'სახელი', 40);
+  rateLimit(`pass-new:${clientIp(req)}`, 20, 3600_000); // ყალბი ანგარიშების ნაკადი
   const [made] = await q(`INSERT INTO passengers (phone,name,pin,registered_at) VALUES ($1,$2,$3,now())
     ON CONFLICT (phone) DO UPDATE SET name=$2, pin=$3, registered_at=now() WHERE passengers.pin IS NULL RETURNING uid`,
     [tel, name, await hashPassword(pin)]);

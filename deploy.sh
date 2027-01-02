@@ -28,6 +28,8 @@ if ! grep -q '^COMPOSE_PROFILES=' .env; then
   printf 'APP_PORT=%s\nCOMPOSE_PROFILES=%s\n' "$PORT" "$PROFILE" >> .env
 fi
 
+chmod 600 .env   # პაროლებს მხოლოდ root უნდა კითხულობდეს
+
 # განახლებამდე ვინახავთ ბაზის ასლს.
 if [ -n "$(docker compose ps -q db 2>/dev/null)" ]; then ./scripts/backup.sh; fi
 

@@ -3,12 +3,21 @@ export class HttpError extends Error {
 }
 export const fail = (status, message, extra) => { throw new HttpError(status, message, extra); };
 
-export const clientIp = (req) => (req.headers.get('x-forwarded-for') || 'local').split(',')[0].trim();
+// ბოლო მნიშვნელობა წერს ჩვენი პროქსი; წინა ნაწილი კლიენტს შეუძლია გააყალბოს.
+export const clientIp = (req) => (req.headers.get('x-forwarded-for') || 'local').split(',').at(-1).trim();
 
 const hits = (globalThis.__dtHits ??= new Map());
+const MAX_KEYS = 50_000;
+// უამრავი შემთხვევითი გასაღებით მეხსიერება არ უნდა გაივსოს. ჯერ ერთჯერადები იშლება,
+// რომ შეტევის „დატბორვამ“ პაროლის გამოცნობის მთვლელი არ გაანულოს.
+function trim(now) {
+  for (const [k, v] of hits) if (v.until < now || v.n === 1) hits.delete(k);
+  for (const k of hits.keys()) { if (hits.size <= MAX_KEYS / 2) break; hits.delete(k); }
+}
 export function rateLimit(key, max, windowMs) {
   const now = Date.now();
-  if (hits.size > 10000) for (const [k, v] of hits) if (v.until < now) hits.delete(k);
+  if (hits.size >= MAX_KEYS) trim(now);
+  key = key.slice(0, 120);
   let h = hits.get(key);
   if (!h || h.until < now) hits.set(key, (h = { n: 0, until: now + windowMs }));
   if (++h.n > max) fail(429, 'ძალიან ბევრი მოთხოვნა. ცოტა ხანში სცადე.');

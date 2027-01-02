@@ -1577,3 +1577,21 @@ test('შენახული მისამართები, შეკვ�
   assert.equal(row.token, order.data.token);
   await call(`/api/orders/${order.data.token}/cancel`, { body: {} });
 });
+
+test('დაცვა: სათაურები, ყალბი X-Forwarded-For, ლიმიტი დატბორვისას', { skip }, async () => {
+  const csp = (await fetch(BASE + '/')).headers.get('content-security-policy');
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /object-src 'none'/);
+  assert.ok(!csp.includes('unsafe-eval'));
+
+  // კლიენტის მიწერილი მისამართი პაროლის ლიმიტს ვერ ანულებს.
+  let last;
+  for (let i = 0; i < 9; i++) last = await call('/api/admin/login', { body: { password: 'x' }, headers: { 'x-forwarded-for': `9.9.9.${i}, 198.51.100.7` } });
+  assert.equal(last.status, 429);
+
+  const { rateLimit } = await import('../src/lib/http.js');
+  const guess = () => rateLimit('t:auth', 2, 60_000);
+  guess(); guess();
+  for (let i = 0; i < 120_000; i++) rateLimit(`t:flood:${i}`, 5, 60_000);
+  assert.throws(guess, 'დატბორვა მთვლელს არ ანულებს');
+});
