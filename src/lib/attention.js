@@ -2,6 +2,8 @@
 import { q } from './db.js';
 import { getSettings } from './settings.js';
 import { overdueSql, cutoffSql, dueOf } from './money.js';
+import { WAITING } from './carrequest.js';
+import { CLASS_NAMES } from './classes.js';
 
 const money = (tetri) => `${(tetri / 100).toFixed(2)} ₾`;
 const KINDS = { lost: 'დარჩენილი ნივთი', complaint: 'საჩივარი', other: 'შეტყობინება' };
@@ -38,8 +40,12 @@ export async function attention(role, { session = null, hours = 1 } = {}) {
       add('login', 0, `badlogin-${Math.floor(Date.now() / 3600_000)}-${bad.code ? 1 : 0}`,
         bad.code ? 'სწორი პაროლი, არასწორი კოდი' : 'ადმინის პაროლს ცდილობენ', `ბოლო საათში ${bad.n} წარუმატებელი ცდა`);
     }
-    for (const d of await q(`SELECT id,name,car,plate FROM drivers WHERE status='pending' ORDER BY id DESC LIMIT 20`)) {
-      add('driver', d.id, `driver-${d.id}`, 'ახალი მძღოლი ელოდება დადასტურებას', `${d.name} · ${d.car} · ${d.plate}`);
+    for (const d of await q(`SELECT d.id,d.name,d.car,d.plate,d.status,r.class AS wants
+        FROM drivers d LEFT JOIN class_requests r ON r.driver_id=d.id AND r.status='pending'
+        WHERE ${WAITING} ORDER BY d.id DESC LIMIT 20`)) {
+      const who = d.status === 'pending' ? 'ახალი მძღოლი' : 'მძღოლი';
+      add('driver', d.id, `driver-${d.id}`,
+        d.wants ? `${who} ითხოვს: ${CLASS_NAMES[d.wants]}` : 'ახალი მძღოლი ელოდება დადასტურებას', `${d.name} · ${d.car} · ${d.plate}`);
     }
     // გასაღები ვადის თარიღია: აპი თითო ვადაზე ერთხელ შეატყობინებს.
     const due = dueOf(await getSettings());

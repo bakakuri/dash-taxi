@@ -91,6 +91,14 @@ export default function Settings({ settings, blocked, fees, addresses, staff, ru
           </div>
           <p className="ahint">რეიტინგი მძღოლს მანძილს მაქსიმუმ 20%-ით „უმოკლებს“.</p>
         </Card>
+        <Card icon="car" title="მანქანის კლასის პირობები" hint="ამით მოწმდება მძღოლის მოთხოვნა">
+          <div className="agrid2">
+            {number('eco_seats', 'სამგზავრო ადგილი', 'ც', 'მინიმუმი ყველა კლასისთვის')}
+            {number('van_seats', 'მინივენი: ადგილი', 'ც', 'ამდენი მაინც')}
+            {number('comfort_year', 'კომფორტი: წელი', 'წ', 'ამ წლიდან, კონდიციონერით')}
+            {number('business_year', 'ბიზნესი: წელი', 'წ', 'ამ წლიდან, მუქი ფერით')}
+          </div>
+        </Card>
         <Card icon="users" title="VIP მძღოლები" hint="უპირატესობა ახლო შეკვეთებზე">
           <div className="agrid2">
             {number('vip_radius_km', 'რადიუსი', 'კმ', 'მაქსიმუმ 5; 0 = გამორთული')}

@@ -1,0 +1,72 @@
+'use client';
+// მძღოლის რეგისტრაცია ორ ნაბიჯად, და კლასის (მანქანის) შეცვლის მოთხოვნა.
+import { useState } from 'react';
+import CarClass, { emptyCar, picked } from '@/components/CarClass';
+import { api, usePoll } from '@/lib/client';
+import { carModel } from '@/lib/classes';
+
+export default function DriverRegister({ onDone, onLogin }) {
+  const { data: config } = usePoll('/api/config', 600_000);
+  const [step, setStep] = useState(1);
+  const [me, setMe] = useState({ name: '', phone: '', password: '' });
+  const [car, setCar] = useState(emptyCar);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (key) => (e) => setMe({ ...me, [key]: e.target.value });
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (step === 1) { setStep(2); return; }
+    const cls = picked(car, config.rules);
+    if (!cls) { setError('აირჩიე მანქანის კლასი'); return; }
+    setBusy(true);
+    try {
+      await api('/api/driver/register', { ...me, ...car, class: cls });
+      // პირდაპირ კაბინეტში, სადაც ფოტოები უნდა ატვირთოს.
+      await api('/api/driver/login', { phone: me.phone, password: me.password }).then(onDone, () => onLogin('განაცხადი მიღებულია. შედი და ატვირთე ფოტოები.'));
+    } catch (err) { setError(err.message); }
+    setBusy(false);
+  };
+  return (
+    <form className="box" onSubmit={submit}>
+      <h1>მძღოლის რეგისტრაცია</h1>
+      <p className="meta">ნაბიჯი {step}/2: {step === 1 ? 'შენ შესახებ' : 'მანქანა და კლასი'}</p>
+      {step === 1 ? (
+        <>
+          <input value={me.name} onChange={set('name')} placeholder="სახელი და გვარი" aria-label="სახელი და გვარი" autoComplete="name" minLength={2} required />
+          <input value={me.phone} onChange={set('phone')} placeholder="5XX XX XX XX" aria-label="მობილური" inputMode="tel" autoComplete="tel" required />
+          <input value={me.password} onChange={set('password')} type="password" placeholder="პაროლი (მინ. 8)" aria-label="პაროლი" autoComplete="new-password" minLength={8} required />
+        </>
+      ) : <CarClass value={car} onChange={setCar} rules={config?.rules} />}
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="btn" disabled={busy || (step === 2 && !config)}>{step === 1 ? 'შემდეგი' : 'განაცხადის გაგზავნა'}</button>
+      {step === 2 && <button type="button" className="link" onClick={() => { setStep(1); setError(''); }}>უკან</button>}
+    </form>
+  );
+}
+
+// კაბინეტიდან: ახალი მანქანა ან სხვა კლასი. from: წინა მონაცემები ფორმის შესავსებად.
+export function CarRequest({ from, rules, reload }) {
+  const [car, setCar] = useState(() => ({
+    car: carModel(from.car ?? '', from.color), plate: from.plate ?? '', color: from.color ?? '',
+    year: String(from.year ?? ''), seats: String(from.seats ?? ''), ac: !!from.ac, class: from.class ?? '',
+  }));
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    const cls = picked(car, rules);
+    if (!cls) { setError('აირჩიე მანქანის კლასი'); return; }
+    setBusy(true); setError('');
+    try { await api('/api/driver/class', { ...car, class: cls }); await reload(); }
+    catch (err) { setError(err.message); }
+    setBusy(false);
+  };
+  return (
+    <form className="box" onSubmit={submit}>
+      <CarClass value={car} onChange={setCar} rules={rules} />
+      {error && <p className="error" role="alert">{error}</p>}
+      <button className="btn" disabled={busy}>მოთხოვნის გაგზავნა</button>
+    </form>
+  );
+}

@@ -9,6 +9,7 @@ import { parseWindows, clockMinutes } from '@/lib/surge';
 import { overdueSql, balanceSql, dueOf, COMPLETE_SQL } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { CAN_SERVE } from '@/lib/pricing';
+import { carName } from '@/lib/classes';
 import { phone, point, text } from '@/lib/validate';
 
 const int = (v, name, min = 0, max = 10_000_000) => {
@@ -53,6 +54,8 @@ function checkSettings(b) {
     if (key === 'night_percent' && Number(v) > 200) fail(400, 'ღამის ნამატი მაქსიმუმ 200%');
     if (['night_fixed', 'surge_fixed', 'fixed_on'].includes(key) && !['0', '1'].includes(v)) fail(400, 'არასწორი მნიშვნელობა');
     if (key === 'price_round' && !['10', '50', '100'].includes(v)) fail(400, 'დამრგვალება: 0.10, 0.50 ან 1 ₾');
+    if (['comfort_year', 'business_year'].includes(key) && !(Number(v) >= 1980 && Number(v) <= 2100)) fail(400, 'წელი ჩაწერე ასე: 2010');
+    if (['eco_seats', 'van_seats'].includes(key) && !(Number(v) >= 1 && Number(v) <= 20)) fail(400, 'ადგილები: 1-დან 20-მდე');
     save.push([key, v]);
   }
   return save;
@@ -195,7 +198,27 @@ const ACTIONS = {
       throw e;
     }
   },
-  // კლასს მძღოლი რეგისტრაციისას თვითონ ირჩევს; ადმინი ასწორებს.
+  // მძღოლის მოთხოვნა: დადასტურება (სხვა კლასითაც შეიძლება) ან უარი მიზეზით.
+  async 'class.decide'(b) {
+    const id = int(b.request, 'id');
+    const [r] = await q(`SELECT * FROM class_requests WHERE id=$1 AND status='pending'`, [id]);
+    if (!r) fail(409, 'მოთხოვნა უკვე განხილულია');
+    if (!b.approve) {
+      await q(`UPDATE class_requests SET status='rejected', reason=$2, decided_at=now() WHERE id=$1 AND status='pending'`,
+        [id, text(b.reason, 'მიზეზი', 200)]);
+      return;
+    }
+    if (!Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
+    const rows = await q(`WITH r AS (UPDATE class_requests SET status='approved', granted=$2, decided_at=now()
+        WHERE id=$1 AND status='pending' RETURNING *)
+      UPDATE drivers d SET class=$2, car=$3, plate=r.plate, color=r.color, car_year=r.car_year, seats=r.seats, ac=r.ac,
+        status=CASE WHEN d.status='pending' THEN 'approved' ELSE d.status END
+      FROM r WHERE d.id=r.driver_id AND d.status <> 'blocked' RETURNING d.id`, [id, b.class, carName(r.car, r.color)]);
+    if (!rows.length) fail(409, 'მოთხოვნა უკვე განხილულია ან მძღოლი დაბლოკილია');
+    await q(`UPDATE orders SET offered_to=NULL, offered_at=NULL WHERE offered_to=$1 AND status='searching'`, [rows[0].id]);
+    await dispatch(true);
+  },
+  // კლასის ხელით შეცვლა მძღოლის ბარათიდან.
   async 'driver.class'(b) {
     if (!Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
     const id = int(b.id, 'id');

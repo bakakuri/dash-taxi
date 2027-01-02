@@ -1,4 +1,6 @@
 import { q } from '@/lib/db';
+import { classRules } from '@/lib/classes';
+import { REQUEST_FIELDS } from '@/lib/carrequest';
 import { route } from '@/lib/http';
 import { requireDriver } from '@/lib/auth';
 import { straightKm } from '@/lib/geo';
@@ -22,8 +24,11 @@ export const GET = route(async ({ req }) => {
   const d = await requireDriver(req);
   const s = await getSettings();
   const me = { name: d.name, car: d.car, plate: d.plate, class: d.class, status: d.status, online: d.online, located: d.lat != null,
+    color: d.color, year: d.car_year, seats: d.seats, ac: d.ac,
     vip: d.vip, paused: !d.online && missedLimit(s) > 0 && d.missed >= missedLimit(s) ? d.missed : 0 };
   const docs = (await q('SELECT kind FROM driver_docs WHERE driver_id=$1', [d.id])).map((r) => r.kind);
+  const [request = null] = await q(`SELECT ${REQUEST_FIELDS} FROM class_requests WHERE driver_id=$1 ORDER BY id DESC LIMIT 1`, [d.id]);
+  const car = { request, rules: classRules(s) };
   const mine = await q(
     `SELECT ${FIELDS},queued,customer_name,customer_phone, ${PASSENGER} AS passenger, ${UID} AS uid,
        EXTRACT(EPOCH FROM now() - GREATEST(arrived_at, scheduled_at))::int AS waited,
@@ -31,7 +36,7 @@ export const GET = route(async ({ req }) => {
      FROM orders o WHERE driver_id=$1 AND status IN ('assigned','arrived','ongoing')`, [d.id]);
   // დაუდასტურებელს შეკვეთები არ ეჩვენება; დაბლოკილს — მხოლოდ უკვე დაწყებული მგზავრობა.
   if (d.status !== 'approved' && !mine.some((o) => d.status === 'blocked' && o.status === 'ongoing')) {
-    return { me, docs, order: null, next: null, available: [], trips: [], rating: null, dispatcher: s.dispatcher_phone, support: await unread(d.id) };
+    return { me, docs, ...car, order: null, next: null, available: [], trips: [], rating: null, dispatcher: s.dispatcher_phone, support: await unread(d.id) };
   }
   const order = mine.find((o) => !o.queued) ?? null;
   const next = mine.find((o) => o.queued) ?? null;
@@ -61,7 +66,7 @@ export const GET = route(async ({ req }) => {
   const [{ rating }] = await q('SELECT round(avg(rating),2)::float AS rating FROM orders WHERE driver_id=$1 AND rating IS NOT NULL', [d.id]);
   const due = dueOf(s);
   const [{ balance, overdue }] = await q(`SELECT ${balanceSql('$1')} AS balance, ${overdueSql('$1', due)} AS overdue`, [d.id]);
-  return { me, docs, order, next, available, today: sums, trips, rating, balance, overdue, payDay: due.day, payHour: due.hour,
+  return { me, docs, ...car, order, next, available, today: sums, trips, rating, balance, overdue, payDay: due.day, payHour: due.hour,
     support: await unread(d.id),
     wait: { free: Number(s.wait_free_min) || 0, perMin: Number(s.wait_per_min) || 0 }, dispatcher: s.dispatcher_phone };
 });

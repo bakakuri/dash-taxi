@@ -413,6 +413,22 @@ INSERT INTO passengers (phone, name, created_at)
   ON CONFLICT (phone) DO NOTHING;
 UPDATE passengers p SET name = (SELECT customer_name FROM orders WHERE customer_phone = p.phone ORDER BY id DESC LIMIT 1)
   WHERE p.name = '' AND EXISTS (SELECT 1 FROM orders WHERE customer_phone = p.phone);
+
+-- მანქანის მონაცემები და კლასის მოთხოვნა (რეგისტრაცია ან შეცვლა), რომელსაც ადმინი განიხილავს.
+ALTER TABLE drivers ADD COLUMN IF NOT EXISTS color text, ADD COLUMN IF NOT EXISTS car_year int,
+  ADD COLUMN IF NOT EXISTS seats int, ADD COLUMN IF NOT EXISTS ac boolean;
+CREATE TABLE IF NOT EXISTS class_requests (
+  id serial PRIMARY KEY, driver_id int NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  class text NOT NULL REFERENCES tariffs(id), car text NOT NULL, plate text NOT NULL, color text NOT NULL,
+  car_year int NOT NULL, seats int NOT NULL, ac boolean NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  reason text NOT NULL DEFAULT '', granted text, created_at timestamptz NOT NULL DEFAULT now(), decided_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS class_requests_open ON class_requests(driver_id) WHERE status='pending';
+CREATE INDEX IF NOT EXISTS class_requests_driver ON class_requests(driver_id);
+ALTER TABLE driver_docs DROP CONSTRAINT IF EXISTS driver_docs_kind_check;
+ALTER TABLE driver_docs ADD CONSTRAINT driver_docs_kind_check
+  CHECK (kind IN ('selfie','license','car','registration','salon','salon_back','seats'));
 `;
 
 async function init() {

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { gel, stamp, usePoll } from '@/lib/client';
-import { DOCS } from '@/components/DriverDocs';
+import { DOC_LABELS, docsFor, classChecks } from '@/lib/classes';
 import Earnings from '@/components/Earnings';
 import { CLASSES, Ico, Tag, Trip, Chips, Tiles, Sheet, Empty, Loading, Money, formData, tetri } from './ui';
 import { AdminMap } from './Orders';
@@ -13,7 +13,7 @@ export const pay = (save, id, amount, question) => {
   const v = window.prompt(question, amount);
   if (v) save('/api/admin/manage', { action: 'driver.payment', id, amount: tetri(v.replace(',', '.')) });
 };
-const approve = (save, d) => (d.docs.length === 4 || confirm('დოკუმენტები არასრულია. მაინც დავადასტუროთ?'))
+const approve = (save, d) => (docsFor(d.class).every((k) => d.docs.includes(k)) || confirm('დოკუმენტები არასრულია. მაინც დავადასტუროთ?'))
   && save(`/api/admin/drivers/${d.id}`, { status: 'approved' });
 
 const Avatar = ({ d }) => <span className={`aavatar ${d.status === 'approved' && d.online ? (d.busy ? 'busy' : 'on') : ''}`} aria-hidden="true">{d.name.slice(0, 1)}</span>;
@@ -36,6 +36,7 @@ export default function Drivers({ data, admin, save, go, find, setFind, filter, 
               <b>{d.name} {d.vip && <span className="tag vip">VIP</span>}</b>
               <small>{d.car} · {d.plate} · {CLASSES[d.class]}{d.rating ? ` · ★${d.rating}` : ''}</small>
               <small>{d.status !== 'approved' ? '' : d.online ? (d.busy ? 'მგზავრობაზეა' : 'ხაზზეა, თავისუფალია') : 'ხაზგარეშე'}</small>
+              {d.wants && <small><span className="tag wants">ითხოვს: {CLASSES[d.wants]}</span></small>}
             </span>
             <span className="end">
               {d.status !== 'approved' && <Tag status={d.status} />}
@@ -45,7 +46,8 @@ export default function Drivers({ data, admin, save, go, find, setFind, filter, 
           </button>
           <div className="actions">
             <a className="abtn" href={`tel:${d.phone}`}><Ico name="phone" /> {d.phone}</a>
-            {admin && d.status === 'pending' && <button className="abtn primary" onClick={() => approve(save, d)}>დადასტურება</button>}
+            {admin && d.wants ? <button className="abtn primary" onClick={() => go(`drivers/${d.id}`)}>განხილვა</button>
+              : admin && d.status === 'pending' && <button className="abtn primary" onClick={() => approve(save, d)}>დადასტურება</button>}
             {admin && d.overdue > 0 && <button className="abtn primary" onClick={() => pay(save, d.id, (-d.balance / 100).toFixed(2), `${d.name}: მიიღე გადახდა? თანხა ₾`)}>გადახდა</button>}
           </div>
         </div>
@@ -53,6 +55,56 @@ export default function Drivers({ data, admin, save, go, find, setFind, filter, 
     </>
   );
 }
+
+// მძღოლის მოთხოვნა: პირობები, ფოტოები და გადაწყვეტილება.
+function RequestCard({ d, request, rules, docDates, save, notify }) {
+  const [cls, setCls] = useState(request.class);
+  useEffect(() => setCls(request.class), [request.id, request.class]);
+  const checks = classChecks(cls, request, rules), kinds = docsFor(cls);
+  const ready = kinds.filter((k) => d.docs.includes(k)).length;
+  const decide = async (body, done) => {
+    if (await save('/api/admin/manage', { action: 'class.decide', request: request.id, ...body })) notify(done);
+  };
+  const accept = () => {
+    const short = ready < kinds.length || checks.some(([ok]) => ok === false);
+    if (confirm(short ? `პირობები ან ფოტოები სრული არ არის. მაინც დავადასტუროთ (${CLASSES[cls]})?` : `დავადასტუროთ: ${d.name}, ${CLASSES[cls]}?`)) decide({ approve: true, class: cls }, 'დადასტურდა');
+  };
+  const reject = () => {
+    const reason = window.prompt('უარის მიზეზი (მძღოლი დაინახავს):');
+    if (reason?.trim()) decide({ approve: false, reason }, 'უარი გაიგზავნა');
+  };
+  return (
+    <div className="acard areq">
+      <h3>კლასის მოთხოვნა: {CLASSES[request.class]}</h3>
+      <p className="who"><b>{request.car}</b>, {request.color} · {request.plate}</p>
+      <p className="meta">{request.year} წელი · {request.seats} ადგილი · {request.ac ? 'კონდიციონერი აქვს' : 'კონდიციონერი არ აქვს'} · {stamp(request.created_at)}</p>
+      <label className="meta">რომელი კლასით დავადასტუროთ
+        <ClassSelect value={cls} key={cls} onChange={(e) => setCls(e.target.value)} />
+      </label>
+      <ul className="achecks">
+        {checks.map(([ok, label]) => (
+          <li key={label} className={ok === false ? 'no' : ok ? 'yes' : 'see'}><Ico name={ok === false ? 'x' : ok ? 'check' : 'eye'} size={18} /> {label}{ok === null && ' (ნახე ფოტოზე)'}</li>
+        ))}
+        <li className={ready < kinds.length ? 'no' : 'yes'}><Ico name={ready < kinds.length ? 'x' : 'check'} size={18} /> ფოტოები {ready}/{kinds.length}</li>
+      </ul>
+      <Photos d={d} kinds={kinds} docDates={docDates} />
+      <div className="actions">
+        <button className="abtn primary" onClick={accept}>დადასტურება: {CLASSES[cls]}</button>
+        <button className="abtn danger" onClick={reject}>უარი მიზეზით</button>
+      </div>
+    </div>
+  );
+}
+
+const Photos = ({ d, kinds, docDates }) => (
+  <div className="adocs">{kinds.map((k) => (d.docs.includes(k)
+    ? (
+      <a key={k} href={`/api/admin/drivers/${d.id}/docs/${k}`} target="_blank" rel="noreferrer">
+        <img src={`/api/admin/drivers/${d.id}/docs/${k}?v=${encodeURIComponent(docDates[k] ?? '')}`} alt="" loading="lazy" />{DOC_LABELS[k]}
+        {docDates[k] && <small>{stamp(docDates[k]).slice(0, 10)}</small>}
+      </a>
+    ) : <span key={k}>— {DOC_LABELS[k]}</span>))}</div>
+);
 
 function ClassSelect({ value, ...rest }) {
   return <select name="class" defaultValue={value} aria-label="მანქანის კლასი" {...rest}>{Object.entries(CLASSES).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
@@ -90,6 +142,9 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
     [d?.online, d?.fresh, d?.lat, d?.lon]);
   if (!d) return <Sheet title="მძღოლი" onClose={close}>{error ? <p className="error">{error.message}</p> : <Loading />}</Sheet>;
   const s = data.stats;
+  const request = admin ? data.request : null;
+  // საჭირო ფოტოები კლასის მიხედვით და რაც ზედმეტად ატვირთულია.
+  const kinds = [...new Set([...docsFor(d.class), ...d.docs])];
   const act = (question, url, body) => confirm(question) && save(url, body);
   const manage = (question, body) => act(question, '/api/admin/manage', { id: d.id, ...body });
   const status = (question, value) => act(question, `/api/admin/drivers/${d.id}`, { status: value });
@@ -111,7 +166,7 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
       </div>
       <div className="acard">
         <p className="who"><b>{d.car}</b> {d.plate} · {CLASSES[d.class]}</p>
-        <p className="meta">№{d.id} · დარეგისტრირდა {stamp(d.created_at).slice(0, 10)}</p>
+        <p className="meta">№{d.id} · დარეგისტრირდა {stamp(d.created_at).slice(0, 10)}{d.year ? ` · ${d.year} წელი · ${d.seats} ადგილი${d.ac ? ' · კონდიციონერი' : ''}` : ''}</p>
         {d.note && <p className="anote">{d.note}</p>}
         <div className="actions">
           <a className="abtn" href={`tel:${d.phone}`}><Ico name="phone" /> {d.phone}</a>
@@ -119,6 +174,7 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
           {admin && <button className="abtn" aria-expanded={edit} onClick={() => setEdit(!edit)}>რედაქტირება</button>}
         </div>
       </div>
+      {request && <RequestCard d={d} request={request} rules={data.rules} docDates={data.docDates} save={save} notify={notify} />}
       {edit && (
         <form className="acard aform" onSubmit={submit}>
           <input name="name" defaultValue={d.name} aria-label="სახელი" required />
@@ -143,12 +199,10 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
           </div>
         </div>
       )}
-      {admin && (
+      {admin && !request && (
         <div className="acard">
           <h3>დოკუმენტები</h3>
-          <div className="adocs">{DOCS.map(([k, label]) => (d.docs.includes(k)
-            ? <a key={k} href={`/api/admin/drivers/${d.id}/docs/${k}`} target="_blank" rel="noreferrer"><img src={`/api/admin/drivers/${d.id}/docs/${k}`} alt="" loading="lazy" />{label}</a>
-            : <span key={k}>— {label}</span>))}</div>
+          <Photos d={d} kinds={kinds} docDates={data.docDates} />
         </div>
       )}
       {admin && <div className="acard"><h3>ნამუშევარი</h3><Earnings url={`/api/admin/drivers/${d.id}/earnings`} /></div>}
@@ -164,10 +218,10 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
       </div>
       {admin && (
         <div className="actions">
-          {d.status !== 'approved'
-            ? <button className="abtn primary" onClick={() => approve(save, d)}>დადასტურება</button>
-            : <button className="abtn danger" onClick={() => status(`დავბლოკოთ ${d.name}?`, 'blocked')}>დაბლოკვა</button>}
-          {d.status === 'pending' && <button className="abtn danger" onClick={() => status(`უარვყოთ განაცხადი: ${d.name}?`, 'blocked')}>უარყოფა</button>}
+          {d.status === 'approved'
+            ? <button className="abtn danger" onClick={() => status(`დავბლოკოთ ${d.name}?`, 'blocked')}>დაბლოკვა</button>
+            : !request && <button className="abtn primary" onClick={() => approve(save, d)}>დადასტურება</button>}
+          {d.status === 'pending' && <button className="abtn danger" onClick={() => status(`დავბლოკოთ ${d.name}? განაცხადი დაიხურება.`, 'blocked')}>დაბლოკვა</button>}
           <button className="abtn" onClick={() => manage(d.vip ? `მოვხსნათ VIP: ${d.name}?` : `მივანიჭოთ VIP: ${d.name}?`, { action: 'driver.vip', vip: !d.vip })}>{d.vip ? 'VIP მოხსნა' : 'VIP მინიჭება'}</button>
           <button className="abtn" onClick={reset}>ახალი პაროლი</button>
         </div>

@@ -280,3 +280,10 @@ button.aunsaved{width:100%;border:0;background:#fff3d6;color:#7a5200;font-weight
 .alogins li small{color:var(--muted)}
 .alogins li.bad b{color:#b3261e}
 @media(max-width:699px){.asec form.tariffrow>input{flex-basis:100%}}
+/* მძღოლის კლასის მოთხოვნა. */
+.tag.wants{background:var(--brand);color:#fff}
+.areq{border:2px solid var(--brand)}.areq label{display:flex;flex-direction:column;gap:4px}.areq select{background:#f4f3ef}
+.achecks{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700}
+.achecks li{display:flex;align-items:center;gap:8px}.achecks svg{flex:none}
+.achecks .yes{color:#1c6b3a}.achecks .no{color:#a4241d}.achecks .see{color:#7a5200}
+.adocs small{font-size:11px;font-weight:500;color:var(--muted)}

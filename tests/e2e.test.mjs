@@ -74,6 +74,8 @@ async function call(path, { body, cookie, headers = {}, guest = false } = {}) {
   return { status: res.status, data: await res.json().catch(() => null), cookie: res.headers.get('set-cookie')?.split(';')[0] };
 }
 
+// მანქანა, რომელიც ყველა კლასის პირობას აკმაყოფილებს.
+const CAR = { color: 'შავი', year: 2018, seats: 7, ac: true };
 const from = { lat: 41.697, lon: 44.799, label: 'რუსთაველის გამზირი' };
 const to = { lat: 41.669, lon: 44.955, label: 'აეროპორტი' };
 const order = (phone, extra = {}) => call('/api/orders', { body: { from, to, tariff: 'eco', name: 'ნინო', phone, ...extra } });
@@ -81,7 +83,7 @@ const order = (phone, extra = {}) => call('/api/orders', { body: { from, to, tar
 test('შეკვეთის სრული ციკლი', { skip }, async () => {
   const drivers = [];
   for (const phone of ['555100001', '555100002']) {
-    const reg = { name: 'ლევანი', phone, password: 'long-password', car: 'Toyota Prius', plate: 'ta-123-xi', class: 'eco' };
+    const reg = { name: 'ლევანი', phone, password: 'long-password', car: 'Toyota Prius', plate: 'ta-123-xi', class: 'eco', ...CAR };
     assert.equal((await call('/api/driver/register', { body: reg })).status, 200);
     assert.equal((await call('/api/driver/register', { body: reg })).status, 409);
     const login = await call('/api/driver/login', { body: { phone, password: 'long-password' } });
@@ -178,7 +180,7 @@ test('განახლებები: ფასები, შეკვეთ�
   const create = (phone, extra = {}) => call('/api/orders', { body: { from: home, to: village, tariff: 'eco', name: 'ანა', phone, ...extra } });
 
   // მძღოლი + დოკუმენტი
-  const reg = { name: 'გიო', phone: '555300001', password: 'long-password', car: 'Ford', plate: 'aa-111-aa', class: 'eco' };
+  const reg = { name: 'გიო', phone: '555300001', password: 'long-password', car: 'Ford', plate: 'aa-111-aa', class: 'eco', ...CAR };
   await call('/api/driver/register', { body: reg });
   const driver = (await call('/api/driver/login', { body: reg })).cookie;
   const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200)]).toString('base64');
@@ -263,7 +265,7 @@ test('განახლებები: ფასები, შეკვეთ�
   // შორს მყოფი მძღოლი შეკვეთას ვერ ხედავს და ვერ იღებს; ახლომყოფი ხედავს
   await manage({ action: 'settings', dispatch_radius_km: '20' });
   const login = async (phone) => {
-    const r = { name: 'ნიკა', phone, password: 'long-password', car: 'Ford', plate: 'bb-1', class: 'eco' };
+    const r = { name: 'ნიკა', phone, password: 'long-password', car: 'Ford', plate: 'bb-1', class: 'eco', ...CAR };
     await call('/api/driver/register', { body: r });
     const cookie = (await call('/api/driver/login', { body: r })).cookie;
     const d = (await overview()).drivers.find((x) => x.phone === `+995${phone}`);
@@ -344,7 +346,7 @@ test('ლოდინი, გაუქმების საფასური, 
     const home = { lat: 41.5953, lon: 44.0914, label: 'წალკა' }, there = { lat: 41.62, lon: 44.09, label: 'ბოლო' };
     const create = (phone, extra = {}) => call('/api/orders', { body: { from: home, to: there, tariff: 'eco', name: 'ანა', phone, ...extra } });
     const driver = async (phone, lat = home.lat) => {
-      const r = { name: 'მძღოლი ' + phone, phone, password: 'long-password', car: 'Ford', plate: 'cc-1', class: 'eco' };
+      const r = { name: 'მძღოლი ' + phone, phone, password: 'long-password', car: 'Ford', plate: 'cc-1', class: 'eco', ...CAR };
       await call('/api/driver/register', { body: r });
       const cookie = (await call('/api/driver/login', { body: r })).cookie;
       const [{ id }] = await sql('SELECT id FROM drivers WHERE phone=$1', [`+995${phone}`]);
@@ -541,7 +543,7 @@ test('განაწილება: მანძილი, რეიტინ�
       return r.data;
     };
     const driver = async (phone) => {
-      const r = { name: 'მძღოლი', phone, password: 'long-password', car: 'Ford', plate: 'dd-1', class: 'eco' };
+      const r = { name: 'მძღოლი', phone, password: 'long-password', car: 'Ford', plate: 'dd-1', class: 'eco', ...CAR };
       await call('/api/driver/register', { body: r });
       const cookie = (await call('/api/driver/login', { body: r })).cookie;
       const [{ id }] = await sql('SELECT id FROM drivers WHERE phone=$1', [`+995${phone}`]);
@@ -667,7 +669,7 @@ test('აუდიტის შესწორებები: დაცვა, 
     const home = { lat: 42.0, lon: 43.0, label: 'სახლი' }, there = { lat: 42.02, lon: 43.0, label: 'იქით' };
     const create = (phone, extra = {}) => call('/api/orders', { body: { from: home, to: there, tariff: 'eco', name: 'თეა', phone, ...extra } });
     const driver = async (phone, cls = 'eco') => {
-      const r = { name: 'აუდიტი ' + phone, phone, password: 'long-password', car: 'Kia', plate: 'dd-1', class: cls };
+      const r = { name: 'აუდიტი ' + phone, phone, password: 'long-password', car: 'Kia', plate: 'dd-1', class: cls, ...CAR };
       await call('/api/driver/register', { body: r });
       const cookie = (await call('/api/driver/login', { body: r })).cookie;
       const [{ id }] = await sql('SELECT id FROM drivers WHERE phone=$1', [`+995${phone}`]);
@@ -781,7 +783,7 @@ test('შეტყობინებები, რეისები, საჩ�
     const home = { lat: 41.5953, lon: 44.0914, label: 'წალკა' }, there = { lat: 41.62, lon: 44.09, label: 'ბოლო' };
     const create = (phone, extra = {}) => call('/api/orders', { body: { from: home, to: there, tariff: 'eco', name: 'ანა', phone, ...extra } });
     const driver = async (phone) => {
-      const r = { name: 'რეისი მძღოლი', phone, password: 'long-password', car: 'Delica', plate: 'dd-1', class: 'eco' };
+      const r = { name: 'რეისი მძღოლი', phone, password: 'long-password', car: 'Delica', plate: 'dd-1', class: 'eco', ...CAR };
       await call('/api/driver/register', { body: r });
       const cookie = (await call('/api/driver/login', { body: r })).cookie;
       const [{ id }] = await sql('SELECT id FROM drivers WHERE phone=$1', [`+995${phone}`]);
@@ -979,7 +981,7 @@ test('აუდიტი: წილადი პარამეტრი, და
     assert.equal((await call(`/api/orders/${token}`)).status, 200);
     assert.equal((await call(`/api/orders/${token}/cancel`, { body: {} })).status, 200);
 
-    const reg = { name: 'ვალი', phone: '555870002', password: 'long-password', car: 'Ford', plate: 'dd-1', class: 'eco' };
+    const reg = { name: 'ვალი', phone: '555870002', password: 'long-password', car: 'Ford', plate: 'dd-1', class: 'eco', ...CAR };
     assert.equal((await call('/api/driver/register', { body: reg })).status, 200);
     const cookie = (await call('/api/driver/login', { body: reg })).cookie;
     const { rows: [{ id }] } = await db.query("SELECT id FROM drivers WHERE phone='+995555870002'");
@@ -1045,7 +1047,7 @@ test('ადმინის აპის შეტყობინებები
     const now = await keys();
     assert.ok(now.includes(`lost-${id}`) && !now.includes(`stuck-${id}`) && !now.includes(`order-${id}`));
 
-    const reg = { name: 'ახალი', phone: '555880002', password: 'long-password', car: 'Prius', plate: 'al-1', class: 'eco' };
+    const reg = { name: 'ახალი', phone: '555880002', password: 'long-password', car: 'Prius', plate: 'al-1', class: 'eco', ...CAR };
     assert.equal((await call('/api/driver/register', { body: reg })).status, 200);
     const { rows: [{ id: driver }] } = await db.query("SELECT id FROM drivers WHERE phone='+995555880002'");
     assert.ok((await keys()).includes(`driver-${driver}`));
@@ -1518,7 +1520,7 @@ test('აუდიტი 2: გაჭედილი რიგი, ანგა�
     await call(`/api/orders/${second.data.token}/cancel`, { body: {} });
 
     // საფასური შემკვეთს ერიცხება და არა ჩაწერილ ნომერს.
-    const reg = { name: 'მძღოლი', phone: '555920100', password: 'long-password', car: 'Ford', plate: 'dd-1', class: 'eco' };
+    const reg = { name: 'მძღოლი', phone: '555920100', password: 'long-password', car: 'Ford', plate: 'dd-1', class: 'eco', ...CAR };
     await call('/api/driver/register', { body: reg });
     const cookie = (await call('/api/driver/login', { body: reg })).cookie;
     const [{ id: driver }] = await sql(`SELECT id FROM drivers WHERE phone='+995555920100'`);
@@ -1633,4 +1635,61 @@ test('ადმინის კოდი ტელეფონის აპი�
   assert.equal((await security({ action: 'off', code: '12' })).status, 400);
   assert.equal((await security({ action: 'off', code: totp(secret, step + 1) })).status, 200);
   assert.equal((await login({ password: ADMIN })).status, 200);
+});
+
+test('კლასის მოთხოვნა: პირობები, უარი, დადასტურება და შეცვლა', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const manage = (body, cookie = admin) => call('/api/admin/manage', { body, cookie });
+  const overview = async () => (await call('/api/admin/overview?t=drivers&f=pending', { cookie: admin })).data;
+  const reg = { name: 'კლასი', phone: '555930001', password: 'long-password', car: 'Toyota Camry', plate: 'kk-930-kk', class: 'comfort', ...CAR };
+  assert.equal((await call('/api/driver/register', { body: { ...reg, year: 2008 } })).status, 400, 'ძველი მანქანა კომფორტში');
+  assert.equal((await call('/api/driver/register', { body: { ...reg, ac: false } })).status, 400, 'კონდიციონერის გარეშე');
+  assert.equal((await call('/api/driver/register', { body: { ...reg, class: 'business', color: 'თეთრი' } })).status, 400, 'ღია ფერი');
+  assert.equal((await call('/api/driver/register', { body: { ...reg, class: 'van', seats: 4 } })).status, 400, 'ადგილები');
+  assert.equal((await call('/api/driver/register', { body: reg })).status, 200);
+  const driver = (await call('/api/driver/login', { body: reg })).cookie;
+  const state = async () => (await call('/api/driver/state', { cookie: driver })).data;
+  let me = (await overview()).drivers.find((d) => d.phone === '+995555930001');
+  assert.deepEqual([me.wants, me.car, me.status], ['comfort', 'Toyota Camry, შავი', 'pending']);
+  const alerts = (await call('/api/admin/alerts', { cookie: admin })).data.items;
+  assert.equal(alerts.some((x) => x.type === 'driver' && x.id === me.id && x.title.includes('კომფორტი')), true);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200)]).toString('base64');
+  assert.equal((await call('/api/driver/docs', { body: { kind: 'salon', data: jpeg }, cookie: driver })).status, 200);
+
+  // უარი მიზეზით: მძღოლი ხედავს და რიგიდან ქრება, სანამ თავიდან არ გაგზავნის.
+  let request = (await call(`/api/admin/drivers/${me.id}`, { cookie: admin })).data.request;
+  assert.equal((await manage({ action: 'class.decide', request: request.id, approve: false, reason: '' })).status, 400);
+  assert.equal((await manage({ action: 'class.decide', request: request.id, approve: false, reason: 'ფოტო ბუნდოვანია' })).status, 200);
+  assert.deepEqual([(await state()).request.status, (await state()).request.reason], ['rejected', 'ფოტო ბუნდოვანია']);
+  assert.equal((await overview()).drivers.some((d) => d.id === me.id), false);
+  assert.equal((await call('/api/driver/class', { body: { ...reg, class: 'business' }, cookie: driver })).status, 200);
+
+  // სხვა კლასით დადასტურება.
+  request = (await call(`/api/admin/drivers/${me.id}`, { cookie: admin })).data.request;
+  assert.equal(request.class, 'business');
+  assert.equal((await manage({ action: 'class.decide', request: request.id, approve: true, class: 'comfort' })).status, 200);
+  assert.equal((await manage({ action: 'class.decide', request: request.id, approve: true, class: 'comfort' })).status, 409);
+  let now = await state();
+  assert.deepEqual([now.me.status, now.me.class, now.request.status, now.request.granted], ['approved', 'comfort', 'approved', 'comfort']);
+
+  // აქტიური მძღოლი ახალ მანქანას ითხოვს: დადასტურებამდე ძველი რჩება.
+  const van = { ...reg, car: 'Mercedes Vito', plate: 'vv-930-vv', color: 'თეთრი', seats: 8, class: 'van' };
+  assert.equal((await call('/api/driver/class', { body: van, cookie: driver })).status, 200);
+  now = await state();
+  assert.deepEqual([now.me.class, now.me.car, now.request.class, now.request.status], ['comfort', 'Toyota Camry, შავი', 'van', 'pending']);
+  me = (await overview()).drivers.find((d) => d.phone === '+995555930001');
+  assert.equal(me.wants, 'van');
+  assert.equal((await manage({ action: 'staff.save', name: 'კლასის-დისპეტჩერი', password: 'long-password' })).status, 200);
+  const staff = (await call('/api/admin/login', { body: { name: 'კლასის-დისპეტჩერი', password: 'long-password' } })).cookie;
+  request = (await call(`/api/admin/drivers/${me.id}`, { cookie: admin })).data.request;
+  assert.equal((await manage({ action: 'class.decide', request: request.id, approve: true, class: 'van' }, staff)).status, 403);
+  assert.equal((await call(`/api/admin/drivers/${me.id}`, { cookie: staff })).data.request, null);
+  assert.equal((await manage({ action: 'class.decide', request: request.id, approve: true, class: 'van' })).status, 200);
+  now = await state();
+  assert.deepEqual([now.me.class, now.me.car, now.me.plate, now.me.seats], ['van', 'Mercedes Vito, თეთრი', 'VV-930-VV', 8]);
+
+  // პირობა ადმინის პარამეტრებიდან იცვლება.
+  assert.equal((await manage({ action: 'settings', comfort_year: '2019' })).status, 200);
+  assert.equal((await call('/api/driver/class', { body: reg, cookie: driver })).status, 400);
+  assert.equal((await manage({ action: 'settings', comfort_year: '2010' })).status, 200);
 });

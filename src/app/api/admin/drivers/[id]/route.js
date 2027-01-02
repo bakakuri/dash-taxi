@@ -5,11 +5,20 @@ import { route, fail } from '@/lib/http';
 import { requireAdmin, requireStaff } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { overdueSql, dueOf } from '@/lib/money';
+import { classRules } from '@/lib/classes';
+import { REQUEST_FIELDS } from '@/lib/carrequest';
 
 export const POST = route(async ({ req, params, body }) => {
   await requireAdmin(req);
   if (!['approved', 'blocked'].includes(body.status)) fail(400, 'უცნობი სტატუსი');
   const id = rowId(params.id);
+  // განაცხადის პირდაპირ დადასტურება მოთხოვნილ კლასს ამტკიცებს; დაბლოკვა მოთხოვნას ხურავს.
+  if (body.status === 'approved') {
+    await q(`UPDATE class_requests r SET status='approved', granted=d.class, decided_at=now() FROM drivers d
+      WHERE r.driver_id=$1 AND d.id=r.driver_id AND d.status='pending' AND r.status='pending'`, [id]);
+  } else {
+    await q(`UPDATE class_requests SET status='rejected', decided_at=now() WHERE driver_id=$1 AND status='pending'`, [id]);
+  }
   const rows = await q(`UPDATE drivers SET status=$2, online = online AND $2='approved' WHERE id=$1 RETURNING id`,
     [id, body.status]);
   if (!rows.length) fail(404, 'მძღოლი ვერ მოიძებნა');
@@ -31,8 +40,9 @@ export const POST = route(async ({ req, params, body }) => {
 export const GET = route(async ({ req, params }) => {
   const staff = await requireStaff(req);
   const id = rowId(params.id);
-  const due = dueOf(await getSettings());
-  const [d] = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.vip,d.note,d.online,d.seen_at,d.lat,d.lon,d.created_at,
+  const settings = await getSettings();
+  const due = dueOf(settings);
+  const [d] = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.color,d.car_year AS year,d.seats,d.ac,d.status,d.vip,d.note,d.online,d.seen_at,d.lat,d.lon,d.created_at,
       d.balance, ${overdueSql('d.id', due)} AS overdue, (d.seen_at > now() - interval '2 minutes') AS fresh,
       ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs
     FROM drivers d WHERE d.id=$1`, [id]);
@@ -44,8 +54,12 @@ export const GET = route(async ({ req, params }) => {
     FROM orders WHERE driver_id=$1`, [id]);
   const orders = await q(`SELECT id,status,price,from_label,to_label,rating,created_at FROM orders
     WHERE driver_id=$1 ORDER BY id DESC LIMIT 20`, [id]);
+  let request = null, docDates = {};
   if (staff.role !== 'admin') {
     delete d.balance; delete d.overdue; delete stats.turnover_30; d.docs = []; d.note = '';
+  } else {
+    [request = null] = await q(`SELECT ${REQUEST_FIELDS} FROM class_requests WHERE driver_id=$1 AND status='pending'`, [id]);
+    docDates = Object.fromEntries((await q('SELECT kind,uploaded_at FROM driver_docs WHERE driver_id=$1', [id])).map((r) => [r.kind, r.uploaded_at]));
   }
-  return { driver: d, stats, orders };
+  return { driver: d, stats, orders, request, docDates, rules: classRules(settings) };
 });

@@ -1,8 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api } from '@/lib/client';
-
-export const DOCS = [['selfie', 'სახის ფოტო'], ['license', 'მართვის მოწმობა'], ['car', 'მანქანის ფოტო'], ['registration', 'ტექპასპორტი']];
+import { DOC_LABELS } from '@/lib/classes';
 
 // ტელეფონის დიდი ფოტო გაგზავნამდე პატარავდება და JPEG-ად გარდაიქმნება.
 async function toJpeg(file) {
@@ -15,7 +14,8 @@ async function toJpeg(file) {
   return canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
 }
 
-export default function DriverDocs({ docs, reload }) {
+// kinds: რომელი ფოტოებია საჭირო (კლასის მიხედვით).
+export default function DriverDocs({ docs, kinds, reload }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const upload = async (kind, file) => {
@@ -27,9 +27,9 @@ export default function DriverDocs({ docs, reload }) {
   };
   return (
     <div className="docs">
-      {DOCS.map(([kind, label]) => (
+      {kinds.map((kind) => (
         <label key={kind} className={docs.includes(kind) ? 'done' : ''}>
-          <span>{docs.includes(kind) ? '✓' : '＋'} {label}</span>
+          <span>{docs.includes(kind) ? '✓' : '＋'} {DOC_LABELS[kind]}</span>
           <small>{busy === kind ? 'იტვირთება…' : docs.includes(kind) ? 'ატვირთულია, შესაცვლელად დააჭირე' : 'გადაუღე ან აირჩიე ფოტო'}</small>
           <input type="file" accept="image/*" disabled={!!busy} onChange={(e) => { upload(kind, e.target.files[0]); e.target.value = ''; }} />
         </label>

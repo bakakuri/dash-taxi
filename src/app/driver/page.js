@@ -8,6 +8,8 @@ import Icon from '@/components/Icon';
 import { ChatScreen, PersonCard } from '@/components/trip';
 import DriverSupport from '@/components/DriverSupport';
 import DriverDocs from '@/components/DriverDocs';
+import DriverRegister, { CarRequest } from '@/components/DriverRegister';
+import { CLASS_NAMES, docsFor } from '@/lib/classes';
 import Earnings from '@/components/Earnings';
 import NavSearch from '@/components/NavSearch';
 import DriverRides from '@/components/DriverRides';
@@ -22,7 +24,6 @@ import Extras from '@/components/Extras';
 
 const Navigator = dynamic(() => import('@/components/Navigator'), { ssr: false });
 const Map = dynamic(() => import('@/components/DriverMap'), { ssr: false, loading: () => <div className="map" /> });
-const CLASSES = [['eco', 'ეკონომი'], ['comfort', 'კომფორტი'], ['business', 'ბიზნესი'], ['van', 'მინივენი']];
 const STEPS = {
   assigned: ['arrived', 'ადგილზე ვარ', 'მიდიხარ მგზავრთან'],
   arrived: ['start', 'მგზავრობის დაწყება', 'ელოდები მგზავრს'],
@@ -46,33 +47,27 @@ function Auth({ onDone }) {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-    const form = Object.fromEntries(new FormData(e.target));
-    try {
-      if (mode === 'register') {
-        await api('/api/driver/register', form);
-        setMode('login');
-        setNote('განაცხადი მიღებულია. შედი და დაელოდე ადმინისტრატორის დადასტურებას.');
-      } else { await api('/api/driver/login', form); onDone(); }
-    } catch (err) { setError(err.message); }
+    try { await api('/api/driver/login', Object.fromEntries(new FormData(e.target))); onDone(); }
+    catch (err) { setError(err.message); }
   };
+  const swap = (next, text = '') => { setMode(next); setNote(text); setError(''); };
+  if (mode === 'register') {
+    return (
+      <>
+        <DriverRegister onDone={onDone} onLogin={(text) => swap('login', text)} />
+        <button type="button" className="link" onClick={() => swap('login')}>უკვე გაქვს ანგარიში? შესვლა</button>
+      </>
+    );
+  }
   return (
     <form className="box" onSubmit={submit}>
-      <h1>{mode === 'login' ? 'მძღოლის შესვლა' : 'მძღოლის რეგისტრაცია'}</h1>
+      <h1>მძღოლის შესვლა</h1>
       {note && <p>{note}</p>}
-      {mode === 'register' && <>
-        <input name="name" id="name" placeholder="სახელი და გვარი" aria-label="სახელი და გვარი" required />
-        <input name="car" id="car" placeholder="მანქანა (მარკა, მოდელი, ფერი)" aria-label="მანქანა" required />
-        <input name="plate" id="plate" placeholder="სახელმწიფო ნომერი" aria-label="სახელმწიფო ნომერი" required />
-        <select name="class" id="class" aria-label="მანქანის კლასი">{CLASSES.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>
-      </>}
       <input name="phone" id="phone" placeholder="5XX XX XX XX" aria-label="მობილური" inputMode="tel" autoComplete="tel" required />
-      <input name="password" id="password" type="password" placeholder="პაროლი (მინ. 8)" aria-label="პაროლი" required minLength={8}
-        autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+      <input name="password" id="password" type="password" placeholder="პაროლი (მინ. 8)" aria-label="პაროლი" required minLength={8} autoComplete="current-password" />
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="btn">{mode === 'login' ? 'შესვლა' : 'განაცხადის გაგზავნა'}</button>
-      <button type="button" className="link" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError(''); }}>
-        {mode === 'login' ? 'ახალი მძღოლი ხარ? დარეგისტრირდი' : 'უკვე გაქვს ანგარიში? შესვლა'}
-      </button>
+      <button className="btn">შესვლა</button>
+      <button type="button" className="link" onClick={() => swap('register')}>ახალი მძღოლი ხარ? დარეგისტრირდი</button>
     </form>
   );
 }
@@ -84,13 +79,16 @@ export default function DriverPage() {
     return <main className="center"><Logo /><p>{error ? error.message : 'იტვირთება…'}</p></main>;
   }
   if (data.me.status !== 'approved' && !data.order) {
+    const request = data.request, rejected = request?.status === 'rejected';
+    const wanted = request?.status === 'pending' ? request.class : data.me.class;
     return (
       <main className="center"><Logo /><h1>{data.me.name}</h1>
-        <p className="notice">{data.me.status === 'pending'
-          ? 'განაცხადი განიხილება. დადასტურების შემდეგ შეძლებ შეკვეთების მიღებას.'
-          : 'ანგარიში დაბლოკილია. დაუკავშირდი ადმინისტრატორს.'}</p>
+        <p className="notice">{data.me.status !== 'pending' ? 'ანგარიში დაბლოკილია. დაუკავშირდი ადმინისტრატორს.'
+          : rejected ? <><b>განაცხადი არ დადასტურდა:</b> {request.reason}. შეასწორე და თავიდან გაგზავნე.</>
+            : `განაცხადი განიხილება (კლასი: ${CLASS_NAMES[wanted]}). ატვირთე ყველა ფოტო, რომ დაგიდასტურონ.`}</p>
         {data.dispatcher && <a className="btn grey box" href={`tel:${data.dispatcher}`}><Icon name="phone" size={18} /> დარეკვა</a>}
-        {data.me.status === 'pending' && <div className="box"><h3>ატვირთე დოკუმენტები</h3><DriverDocs docs={data.docs} reload={reload} /></div>}
+        {data.me.status === 'pending' && rejected && <CarRequest from={request} rules={data.rules} reload={reload} />}
+        {data.me.status === 'pending' && <div className="box"><h3>ფოტოები</h3><DriverDocs docs={data.docs} kinds={docsFor(wanted)} reload={reload} /></div>}
         <button className="link" onClick={async () => { await api('/api/driver/logout', {}).catch(() => {}); reload(); }}>გასვლა</button>
       </main>
     );
@@ -117,7 +115,7 @@ function Offer({ offer, onAccept, onSkip }) {
       <div className="countdown"><i style={{ animationDuration: `${seconds}s` }} /></div>
       <div className="row">
         <p className="price">{gel(offer.price)}</p>
-        <span className="chip">{KINDS[offer.kind] ? `${KINDS[offer.kind]} · ` : ''}{CLASSES.find(([v]) => v === offer.tariff)?.[1]} · {offer.invoice ? 'ინვოისი' : 'ნაღდი'}{offer.passenger ? ` · ★${offer.passenger}` : ''}{offer.surge > 1 ? ` · ×${Number(offer.surge.toFixed(2))}` : ''}{offer.night > 0 ? ' · ღამის ნამატი' : ''}</span>
+        <span className="chip">{KINDS[offer.kind] ? `${KINDS[offer.kind]} · ` : ''}{CLASS_NAMES[offer.tariff]} · {offer.invoice ? 'ინვოისი' : 'ნაღდი'}{offer.passenger ? ` · ★${offer.passenger}` : ''}{offer.surge > 1 ? ` · ×${Number(offer.surge.toFixed(2))}` : ''}{offer.night > 0 ? ' · ღამის ნამატი' : ''}</span>
       </div>
       <ul className="way">
         <li><b>{offer.from_label}</b><small>{offer.away_km == null ? 'ასაყვანი' : `${offer.next ? 'დანიშნულებიდან' : 'შენგან'} ${offer.away_km.toFixed(1)} კმ`}</small></li>
@@ -154,7 +152,7 @@ function AddAddress({ at, onClose }) {
 }
 
 function DriverApp({ data, offline, reload }) {
-  const { me, docs, order, next, available, today, trips, rating, balance, overdue, payDay, payHour, wait, dispatcher } = data;
+  const { request, rules, me, docs, order, next, available, today, trips, rating, balance, overdue, payDay, payHour, wait, dispatcher } = data;
   const { data: config } = usePoll('/api/config', 600_000);
   const [problem, setProblem] = useState('');
   const [gps, setGps] = useState('');
@@ -175,6 +173,7 @@ function DriverApp({ data, offline, reload }) {
   const [guide, setGuide] = useState(null); // 'order' | 'search' | {lat,lon,label}
   const sheet = useRef(null), sent = useRef(0), audio = useRef(null);
   const online = me.online;
+  const kinds = docsFor(request?.status === 'pending' ? request.class : me.class);
 
   // შეთავაზებას სერვერი ირჩევს; მგზავრობისას ის „შემდეგი შეკვეთაა“ და მიმდინარეს ქვემოთ ჩანს.
   const offer = online ? available[0] ?? null : null;
@@ -463,7 +462,7 @@ function DriverApp({ data, offline, reload }) {
           <aside onClick={(e) => e.stopPropagation()}>
             <button className="round" onClick={() => setMenu(false)} aria-label="დახურვა"><Icon name="close" /></button>
             <h2>{me.name}{me.vip && <> <span className="tag vip">VIP</span></>}</h2>
-            <p className="meta">{me.car} · {me.plate} · {CLASSES.find(([v]) => v === me.class)?.[1]}</p>
+            <p className="meta">{me.car} · {me.plate} · {CLASS_NAMES[me.class]}</p>
             <div className="tiles">
               <div><small>დღეს</small><b>{gel(today.sum)}</b></div>
               <div><small>მგზავრობა</small><b>{today.count}</b></div>
@@ -479,7 +478,12 @@ function DriverApp({ data, offline, reload }) {
             <details><summary><Icon name="chart" size={20} />ნამუშევარი</summary><Earnings url="/api/driver/earnings" /></details>
             <details onToggle={(e) => setRides(e.target.open)}><summary><Icon name="route" size={20} />ქალაქთაშორისი რეისები</summary>{rides && <DriverRides />}</details>
             <details onToggle={(e) => setHelp(e.target.open)}><summary><Icon name="headset" size={20} />საჩივრები და დისპეტჩერი{data.support > 0 && <em className="badge">{data.support}</em>}</summary>{help && <DriverSupport version={data.support} />}</details>
-            <details><summary><Icon name="file" size={20} />დოკუმენტები ({docs.length}/4)</summary><DriverDocs docs={docs} reload={reload} /></details>
+            <details><summary><Icon name="car" size={20} />მანქანა და კლასი{request?.status === 'pending' && <em className="badge">1</em>}</summary>
+              {request?.status === 'pending' && <p className="note">მოთხოვნა განიხილება: <b>{CLASS_NAMES[request.class]}</b>. დადასტურებამდე რჩები კლასში „{CLASS_NAMES[me.class]}“. ახალი მანქანის ფოტოები „დოკუმენტებში“ ატვირთე.</p>}
+              {request?.status === 'rejected' && <p className="note">ბოლო მოთხოვნა არ დადასტურდა: {request.reason}</p>}
+              {request?.status !== 'pending' && <details className="inner"><summary>კლასის ან მანქანის შეცვლა</summary><CarRequest from={me} rules={rules} reload={reload} /></details>}
+            </details>
+            <details><summary><Icon name="file" size={20} />დოკუმენტები ({kinds.filter((k) => docs.includes(k)).length}/{kinds.length})</summary><DriverDocs docs={docs} kinds={kinds} reload={reload} /></details>
             <details><summary><Icon name="lock" size={20} />პაროლის შეცვლა</summary>
               <form className="box" onSubmit={changePassword}>
                 <input type="password" name="old" placeholder="ძველი პაროლი" aria-label="ძველი პაროლი" autoComplete="current-password" required />

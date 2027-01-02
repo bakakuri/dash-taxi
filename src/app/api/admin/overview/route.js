@@ -1,4 +1,5 @@
 import { q } from '@/lib/db';
+import { WAITING } from '@/lib/carrequest';
 import { route } from '@/lib/http';
 import { requireStaff } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
@@ -41,7 +42,7 @@ export const GET = route(async ({ req, query }) => {
     (SELECT count(*)::int FROM drivers d WHERE d.status='approved' AND ${ONLINE}) AS online,
     (SELECT count(*)::int FROM orders WHERE status='completed' AND ${today}) AS done,
     (SELECT COALESCE(sum(price),0)::int FROM orders WHERE status='completed' AND ${today}) AS turnover,
-    (SELECT count(*)::int FROM drivers WHERE status='pending') AS pending,
+    (SELECT count(*)::int FROM drivers d WHERE ${WAITING}) AS pending,
     (SELECT count(*)::int FROM reports WHERE resolved_at IS NULL) AS reports,
     (SELECT count(*)::int FROM drivers d WHERE balance < 0 AND ${overdueSql('d.id', due)} > 0) AS unpaid,
     (SELECT count(*)::int FROM drivers WHERE balance < 0) AS owing,
@@ -61,20 +62,21 @@ export const GET = route(async ({ req, query }) => {
   const where = [];
   if (driverFind.length) where.push(matches(DRIVER_TEXT));
   if (filter === 'online') where.push(ONLINE);
-  else if (filter === 'pending') where.push(`d.status='pending'`);
+  else if (filter === 'pending') where.push(WAITING);
   else if (filter === 'blocked') where.push(`d.status='blocked'`);
   else if (filter === 'unpaid') where.push('d.balance < 0');
   if (!where.length) {
-    where.push(`d.id IN (SELECT d.id FROM drivers d WHERE d.status='pending' OR ${ONLINE}
+    where.push(`d.id IN (SELECT d.id FROM drivers d WHERE d.status='pending' OR ${WAITING} OR ${ONLINE}
       UNION (SELECT id FROM drivers ORDER BY id DESC LIMIT 200))`);
   }
   const drivers = await q(`SELECT d.id,d.name,d.phone,d.car,d.plate,d.class,d.status,d.vip,d.lat,d.lon,
       (${ONLINE}) AS online,
       ARRAY(SELECT kind FROM driver_docs x WHERE x.driver_id=d.id ORDER BY kind) AS docs,
       d.balance, ${overdueSql('d.id', due)} AS overdue,
+      (SELECT r.class FROM class_requests r WHERE r.driver_id=d.id AND r.status='pending' AND d.status <> 'blocked') AS wants,
       EXISTS (SELECT 1 FROM orders a WHERE a.driver_id=d.id AND a.status IN ('assigned','arrived','ongoing')) AS busy
     FROM drivers d WHERE ${where.join(' AND ')}
-    ORDER BY (d.status='pending') DESC, (${ONLINE}) DESC NULLS LAST, d.id DESC LIMIT 1500`, driverFind.length ? [driverFind] : []);
+    ORDER BY ${WAITING} DESC, (d.status='pending') DESC, (${ONLINE}) DESC NULLS LAST, d.id DESC LIMIT 1500`, driverFind.length ? [driverFind] : []);
 
   const stars = await ratings();
   for (const d of drivers) d.rating = stars.get(d.id) ?? null;
@@ -82,7 +84,7 @@ export const GET = route(async ({ req, query }) => {
   // დისპეტჩერს ფული და დოკუმენტები არ ეჩვენება.
   if (staff.role !== 'admin') {
     delete stats.turnover; delete stats.unpaid; delete stats.owing; delete stats.owed; stats.pending = 0;
-    for (const d of drivers) { delete d.balance; delete d.overdue; d.docs = []; }
+    for (const d of drivers) { delete d.balance; delete d.overdue; d.docs = []; d.wants = null; }
   }
   return { role: staff.role, staffName: staff.name ?? null, stats, orders, drivers, tariffs: await q('SELECT * FROM tariffs ORDER BY sort') };
 });
