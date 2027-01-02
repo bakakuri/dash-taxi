@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { gel, stamp, usePoll } from '@/lib/client';
-import { COLORS, DOC_LABELS, docsFor, carModel, carTitle, findCar, OTHER } from '@/lib/classes';
+import { COLORS, DOC_LABELS, docsFor, classify, classChecks, carModel, carTitle, findCar, OTHER } from '@/lib/classes';
 import { CAN_SERVE, accepts } from '@/lib/pricing';
 import CarSelect from '@/components/CarSelect';
 import Earnings from '@/components/Earnings';
@@ -62,16 +62,24 @@ export default function Drivers({ data, admin, save, go, find, setFind, filter, 
 function RequestCard({ d, request, check, docDates, save, notify }) {
   // „auto“: კატეგორია წესით; სხვა არჩევანი ხელით მინიჭებაა.
   const [pick, setPick] = useState('auto');
-  useEffect(() => setPick('auto'), [request.id]);
-  const cls = pick === 'auto' ? request.class : pick;
-  const { target, checks } = check, kinds = docsFor(cls);
+  // „სხვა“ არჩეული: ადმინი ზუსტ სახელს წერს (იმავე ნომრის ადრე ჩაწერილი რჩება).
+  const [name, setName] = useState('');
+  const { data: rules } = usePoll(request.unnamed ? '/api/driver/rules' : null, 600_000);
+  useEffect(() => {
+    setPick('auto');
+    setName(request.unnamed && !d.unnamed && d.plate === request.plate ? carModel(d.car, d.color) : '');
+  }, [request.id]);
+  const typed = request.unnamed && rules && name.trim().length > 1 ? { ...request, model: name.trim() } : null;
+  const auto = typed ? classify(typed, rules) : request.class;
+  const cls = pick === 'auto' ? auto : pick;
+  const { target, checks } = typed ? classChecks(typed, rules) : check, kinds = docsFor(cls);
   const ready = kinds.filter((k) => d.docs.includes(k)).length;
   const decide = async (body, done) => {
     if (await save('/api/admin/manage', { action: 'class.decide', request: request.id, ...body })) notify(done);
   };
   const accept = () => {
-    const note = ready < kinds.length ? 'ფოტოები სრული არ არის. ' : cls !== request.class ? 'კატეგორიას ხელით ანიჭებ. ' : '';
-    if (confirm(`${note}დავადასტუროთ: ${d.name}, ${CLASSES[cls]}?`)) decide({ approve: true, class: pick }, 'დადასტურდა');
+    const note = ready < kinds.length ? 'ფოტოები სრული არ არის. ' : cls !== auto ? 'კატეგორიას ხელით ანიჭებ. ' : '';
+    if (confirm(`${note}დავადასტუროთ: ${d.name}, ${CLASSES[cls]}?`)) decide({ approve: true, class: pick, car: name }, 'დადასტურდა');
   };
   const reject = () => {
     const reason = window.prompt('უარის მიზეზი (მძღოლი დაინახავს):');
@@ -82,8 +90,13 @@ function RequestCard({ d, request, check, docDates, save, notify }) {
       <h3>მანქანის მოთხოვნა: {CLASSES[request.class]}</h3>
       <p className="who"><b>{request.car}</b>, {request.color} · {request.plate}</p>
       <p className="meta">{request.year} წელი · {request.seats} ადგილი · {request.ac ? 'კონდიციონერი აქვს' : 'კონდიციონერი არ აქვს'} · {stamp(request.created_at)}</p>
+      {request.unnamed && (
+        <label className="meta">მოდელი სიაში არ არის: ნახე ტექპასპორტში და ჩაწერე
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="მაგ.: Toyota Aqua" aria-label="მანქანის ზუსტი სახელი" maxLength={40} />
+        </label>
+      )}
       <label className="meta">კატეგორია
-        <ClassSelect key={request.id} value="auto" auto={CLASSES[request.class]} onChange={(e) => setPick(e.target.value)} />
+        <ClassSelect key={request.id} value="auto" auto={CLASSES[auto]} onChange={(e) => setPick(e.target.value)} />
       </label>
       <p className="meta">{target === 'eco' ? 'ეს მოდელი სიაში კომფორტი ან ბიზნესი არ არის.' : `${CLASSES[target].slice(0, -1)}ის პირობები:`}</p>
       <ul className="achecks">
@@ -119,18 +132,23 @@ function ClassSelect({ value, auto, ...rest }) {
 }
 
 // მარკა-მოდელი სიიდან. car: ახლანდელი სახელი; სანამ სიიდან არ აირჩევ, ის რჩება.
+// სიაში არმყოფ მანქანას ადმინი ზუსტ სახელს ხელით უწერს (custom).
 function CarFields({ car }) {
   const { data: rules } = usePoll('/api/driver/rules', 600_000);
   const [pick, setPick] = useState({ brand: '', model: '' });
+  // მხოლოდ ზუსტად სიის სახელი ირჩევა თვითონ, რომ ხელით ჩაწერილი შენახვისას არ გადაიწეროს.
+  const found = car && rules ? findCar(car, rules.brands) : null;
+  const inList = !!found && carTitle(found.brand, found.model) === car;
   useEffect(() => {
-    const found = car && rules && findCar(car, rules.brands);
-    if (found && (found.model !== OTHER || car === carTitle(found.brand, OTHER))) setPick((p) => (p.brand ? p : { brand: found.brand, model: found.model }));
+    if (inList) setPick((p) => (p.brand ? p : { brand: found.brand, model: found.model }));
   }, [rules]);
+  const own = pick.model === OTHER || (!!car && !!rules && !pick.brand && !inList);
   return (
     <>
       {car && <input type="hidden" name="car" value={car} />}
       {car && !pick.brand && <p className="meta">ახლა: {car}. სიიდან აირჩიე, რომ შეიცვალოს.</p>}
       <CarSelect named brands={rules?.brands} value={pick} onChange={setPick} required={!car} />
+      {own && <input name="custom" defaultValue={inList ? '' : car} placeholder="ზუსტი სახელი, მაგ.: Toyota Aqua" aria-label="მანქანის ზუსტი სახელი" maxLength={40} />}
     </>
   );
 }
@@ -209,6 +227,7 @@ export function DriverSheet({ id, config, admin, save, go, close, notify, versio
         {d.status === 'approved' && CAN_SERVE[d.class].length > 1 && <p className="meta">იღებს: {accepts({ class: d.class, tariffs_off: d.off }).map((t) => CLASSES[t]).join(', ')}</p>}
         <p className="meta">№{d.id} · დარეგისტრირდა {stamp(d.created_at).slice(0, 10)}{d.year ? ` · ${d.year} წელი · ${d.seats} ადგილი${d.ac ? ' · კონდიციონერი' : ''}` : ''}</p>
         {d.note && <p className="anote">{d.note}</p>}
+        {admin && d.unnamed && !request && <p className="anote">მანქანის ზუსტი სახელი არ ჩანს. ნახე ტექპასპორტში და „რედაქტირებაში“ ჩაწერე.</p>}
         <div className="actions">
           <a className="abtn" href={`tel:${d.phone}`}><Ico name="phone" /> {d.phone}</a>
           {d.online && <button className="abtn" onClick={() => manage(`გამოვიყვანოთ ხაზიდან ${d.name}?`, { action: 'driver.offline' })}>ხაზიდან გამოყვანა</button>}

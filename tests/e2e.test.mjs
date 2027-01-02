@@ -1803,6 +1803,39 @@ test('კატეგორიის ჩართვა-გამორთვა
   await db.end();
 });
 
+test('„სხვა“ მოდელი: ზუსტ სახელს ადმინი წერს და კატეგორიაც მისით დგინდება', { skip }, async () => {
+  const admin = (await call('/api/admin/login', { body: { password: ADMIN } })).cookie;
+  const manage = (body) => call('/api/admin/manage', { body, cookie: admin });
+  const register = async (phone, brand) => {
+    const reg = { name: 'სხვა', phone, password: 'long-password', plate: 'oo-950-oo', ...CAR, brand, model: OTHER };
+    assert.equal((await call('/api/driver/register', { body: reg })).status, 200);
+    return (await call(`/api/admin/overview?t=drivers&q=${phone}`, { cookie: admin })).data.drivers[0].id;
+  };
+  const card = async (id) => (await call(`/api/admin/drivers/${id}`, { cookie: admin })).data;
+
+  const id = await register('555950001', 'Toyota');
+  let { driver, request } = await card(id);
+  assert.deepEqual([driver.car, driver.unnamed, request.car, request.unnamed, request.class], ['Toyota, შავი', true, 'Toyota', true, 'eco']);
+  assert.equal((await manage({ action: 'class.decide', request: request.id, approve: true, car: 'x'.repeat(41) })).status, 400);
+  assert.equal((await manage({ action: 'class.decide', request: request.id, approve: true, class: 'auto', car: 'Toyota Camry' })).status, 200);
+  ({ driver } = await card(id));
+  assert.deepEqual([driver.car, driver.class, driver.manual, driver.unnamed], ['Toyota Camry, შავი', 'comfort', false, false]);
+
+  const other = await register('555950002', OTHER_BRAND);
+  ({ driver, request } = await card(other));
+  assert.deepEqual([driver.car, driver.unnamed, request.unnamed], ['სხვა მარკა, შავი', true, true]);
+  assert.equal((await manage({ action: 'class.decide', request: request.id, approve: true, car: '' })).status, 200);
+  const edit = { action: 'driver.save', id: other, name: 'სხვა', phone: '555950002', car: 'სხვა მარკა', plate: 'oo-950-oo', color: 'შავი', year: '2018', seats: '4', ac: 'on', car_data: true };
+  assert.equal((await manage({ ...edit, brand: OTHER_BRAND, model: OTHER, custom: 'Aiqar eQ7' })).status, 200);
+  ({ driver } = await card(other));
+  assert.deepEqual([driver.car, driver.class, driver.unnamed], ['Aiqar eQ7, შავი', 'eco', false]);
+
+  const added = await manage({ action: 'driver.add', name: 'სახელით', phone: '555950003', brand: 'BMW', model: OTHER, custom: 'BMW 320 GT', plate: 'bm-1', class: 'auto', color: 'თეთრი', year: '2018', seats: '4', ac: 'on', car_data: true });
+  assert.equal(added.status, 200);
+  ({ driver } = await card(added.data.id));
+  assert.deepEqual([driver.car, driver.class], ['BMW 320 GT, თეთრი', 'comfort']);
+});
+
 test('ცარიელი ტარიფი იმალება და მძღოლთან ერთად ბრუნდება', { skip }, async () => {
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await db.connect();

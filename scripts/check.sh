@@ -63,6 +63,7 @@ fi
 echo "cron: $(systemctl is-active cron 2>/dev/null)"
 F=$(ls -1t /root/dashtaxi-backups/dash-*.sql.gz 2>/dev/null | head -1)
 echo "ბოლო ასლი: ${F:-არ არის}"
+echo "სერვერის გარეთ ბოლოს წაღებული: $(cat /root/dashtaxi-backups/.offsite 2>/dev/null || echo არასდროს)"
 
 echo "== სერვერი"
 echo "ჩართვისას თავისით ეშვება: docker $(systemctl is-enabled docker 2>/dev/null), caddy $(systemctl is-enabled caddy 2>/dev/null)"

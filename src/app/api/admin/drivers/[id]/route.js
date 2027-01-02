@@ -5,8 +5,8 @@ import { route, fail } from '@/lib/http';
 import { requireAdmin, requireStaff } from '@/lib/auth';
 import { getSettings } from '@/lib/settings';
 import { overdueSql, dueOf } from '@/lib/money';
-import { classChecks } from '@/lib/classes';
-import { classRules } from '@/lib/classrules';
+import { classChecks, carModel } from '@/lib/classes';
+import { classRules, unnamed } from '@/lib/classrules';
 import { REQUEST_FIELDS } from '@/lib/carrequest';
 
 export const POST = route(async ({ req, params, body }) => {
@@ -64,5 +64,7 @@ export const GET = route(async ({ req, params }) => {
   }
   // პირობები აქვე ითვლება, რომ კატალოგი ყოველ განახლებაზე არ გაიგზავნოს.
   const check = request && classChecks({ ...request, model: request.car }, classRules(settings));
+  d.unnamed = unnamed(carModel(d.car, d.color));
+  if (request) request.unnamed = unnamed(request.car);
   return { driver: d, stats, orders, request, docDates, check };
 });

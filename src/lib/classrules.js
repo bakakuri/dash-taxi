@@ -39,4 +39,7 @@ export function listed(rules, brand, model) {
   return models && (model === OTHER || models.some(([m]) => m === model)) ? carTitle(brand, model) : null;
 }
 
+// მძღოლმა „სხვა“ აირჩია: ზუსტი სახელი ადმინმა უნდა ჩაწეროს. name: მანქანა ფერის გარეშე.
+export const unnamed = (name) => name === carTitle(OTHER_BRAND, OTHER) || Object.hasOwn(CATALOG, name);
+
 export const classRules = (s = {}) => ({ ecoSeats: Number(s.eco_seats ?? 4), vanSeats: Number(s.van_seats ?? 6), brands: merge(ownCars(s)) });

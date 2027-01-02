@@ -81,7 +81,18 @@ npm run build && DATABASE_URL=postgres://.../empty_db npm test
 ## ასლები და აღდგენა
 
 `deploy.sh` აყენებს ყოველდღიურ ასლს (`/root/dashtaxi-backups`, ბოლო 14) და მეთვალყურეს (ყოველ 5 წუთში).
-ასლი იმავე სერვერზეა, ამიტომ დროდადრო ჩამოტვირთე: `scp 'root@სერვერი:dashtaxi-backups/*' .`
+ასლი იმავე სერვერზეა. სერვერის გარეთ ყოველდღე რომ გადადიოდეს, ერთხელ გაუშვი იქიდან, საიდანაც ორივე სერვერზე შედიხარ (მაგ. Termux):
+
+```sh
+ssh root@მთავარი cat dashtaxi-web/scripts/offsite-backup.sh | sh -s -- root@მთავარი root@მეორე
+```
+
+მეორე სერვერი ყოველ ღამე თვითონ იღებს ასლს (`/root/dashtaxi-offsite`, ბოლო 30, ჟურნალი `/var/log/dashtaxi-offsite.log`).
+ერთჯერადად ტელეფონში ჩამოსატვირთად:
+
+```sh
+ssh root@მთავარი dashtaxi-web/scripts/backup.sh --stdout > dashtaxi-asli.sql.gz
+```
 
 აღდგენა: `gunzip -c ასლი.sql.gz | docker compose exec -T db psql -U postgres -d dash`
 

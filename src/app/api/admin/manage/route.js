@@ -9,7 +9,7 @@ import { parseWindows, clockMinutes } from '@/lib/surge';
 import { overdueSql, balanceSql, dueOf, COMPLETE_SQL } from '@/lib/money';
 import { dispatch } from '@/lib/dispatch';
 import { CAN_SERVE } from '@/lib/pricing';
-import { carName, classify, reclassify, COLORS } from '@/lib/classes';
+import { carName, carModel, classify, reclassify, COLORS } from '@/lib/classes';
 import { catalog, classRules, listed, ownCars } from '@/lib/classrules';
 import { phone, point, text } from '@/lib/validate';
 
@@ -34,9 +34,15 @@ const newPassword = () => randomBytes(6).toString('base64url') + '1a';
 const driverFields = (b, password = null) => [text(b.name, 'სახელი', 60), phone(b.phone), password,
   text(b.car, 'მანქანა', 60), text(b.plate, 'სახელმწიფო ნომერი', 12).toUpperCase()];
 
-// სიიდან არჩეული მანქანა (brand, model); მათ გარეშე რჩება გადმოცემული სახელი.
-const fromList = async (b) => (b.brand
-  ? { ...b, car: listed(classRules(await getSettings()), b.brand, b.model) ?? fail(400, 'აირჩიე მარკა და მოდელი სიიდან') } : b);
+// ადმინის ხელით ჩაწერილი ზუსტი სახელი (როცა მოდელი სიაში არ არის).
+const typedName = (v) => (String(v ?? '').trim() ? text(v, 'მანქანის სახელი', 40) : null);
+// მანქანა: ხელით ჩაწერილი, ან სიიდან არჩეული (brand, model); ორივეს გარეშე რჩება გადმოცემული სახელი.
+const pickCar = async (b) => {
+  const typed = typedName(b.custom);
+  if (typed) return { ...b, car: typed };
+  if (!b.brand) return b;
+  return { ...b, car: listed(classRules(await getSettings()), b.brand, b.model) ?? fail(400, 'აირჩიე მარკა და მოდელი სიიდან') };
+};
 // მანქანის მონაცემები ადმინის ფორმიდან; შეუვსებელი არ იცვლება.
 const carData = (b) => ({
   color: b.color ? (COLORS.includes(b.color) ? b.color : fail(400, 'აირჩიე ფერი')) : null,
@@ -193,7 +199,7 @@ const ACTIONS = {
   },
   async 'driver.add'(b) {
     if (b.class !== 'auto' && !Object.hasOwn(CAN_SERVE, b.class)) fail(400, 'აირჩიე მანქანის კლასი');
-    const values = await fromList(b), data = carData(b);
+    const values = await pickCar(b), data = carData(b);
     const title = data.color && values.car ? carName(values.car, data.color) : values.car;
     const password = newPassword();
     try {
@@ -209,10 +215,10 @@ const ACTIONS = {
     }
   },
   async 'driver.save'(b) {
-    const [name, tel, , model, plate] = driverFields(await fromList(b));
+    const [name, tel, , model, plate] = driverFields(await pickCar(b));
     // მანქანის მონაცემები: შევსებულის მიხედვით კატეგორია ავტომატურად გადაითვლება.
     const { color, year, seats, ac } = carData(b);
-    const car = color ? carName(model, color) : model;
+    const car = color ? carName(carModel(model, color), color) : model;
     try {
       const rows = await q(`UPDATE drivers SET name=$2, phone=$3, car=$4, plate=$5, note=$6,
           color=COALESCE($7,color), car_year=COALESCE($8,car_year), seats=COALESCE($9,seats), ac=COALESCE($10,ac) WHERE id=$1 RETURNING id`,
@@ -271,15 +277,17 @@ const ACTIONS = {
       await tell(r.driver_id, 'car_no');
       return;
     }
+    // „სხვა“ არჩეულზე ადმინი ზუსტ სახელს წერს; კატეგორიაც მისით დგინდება.
+    const car = typedName(b.car) ?? r.car;
     // 'auto' ან ცარიელი: კატეგორია წესით; სხვა არჩევანი ხელით მინიჭებად რჩება.
-    const auto = classify({ ...r, model: r.car, year: r.car_year }, classRules(await getSettings()));
+    const auto = classify({ ...r, model: car, year: r.car_year }, classRules(await getSettings()));
     const cls = !b.class || b.class === 'auto' ? auto : b.class;
     if (!Object.hasOwn(CAN_SERVE, cls)) fail(400, 'აირჩიე მანქანის კლასი');
-    const rows = await q(`WITH r AS (UPDATE class_requests SET status='approved', granted=$2, decided_at=now()
+    const rows = await q(`WITH r AS (UPDATE class_requests SET status='approved', granted=$2, car=$5, decided_at=now()
         WHERE id=$1 AND status='pending' RETURNING *)
       UPDATE drivers d SET class=$2, class_manual=$4, car=$3, plate=r.plate, color=r.color, car_year=r.car_year, seats=r.seats, ac=r.ac,
         status=CASE WHEN d.status='pending' THEN 'approved' ELSE d.status END
-      FROM r WHERE d.id=r.driver_id AND d.status <> 'blocked' RETURNING d.id`, [id, cls, carName(r.car, r.color), cls !== auto]);
+      FROM r WHERE d.id=r.driver_id AND d.status <> 'blocked' RETURNING d.id`, [id, cls, carName(car, r.color), cls !== auto, car]);
     if (!rows.length) fail(409, 'მოთხოვნა უკვე განხილულია ან მძღოლი დაბლოკილია');
     await moved([rows[0].id]);
     await tell(rows[0].id, 'car_ok');
